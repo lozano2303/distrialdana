@@ -27,6 +27,14 @@ updates:
     directory: /infra
     schedule:
       interval: weekly
+    ignore:
+      # La imagen de Flyway va en la misma versión que trae Spring Boot (pom.xml):
+      # sube junto con Spring Boot, no sola. Solo se aceptan parches
+      - dependency-name: flyway/flyway
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      # Cambiar de versión mayor de PostgreSQL exige migrar los datos: se decide aparte
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
     commit-message:
       prefix: chore
       include: scope
