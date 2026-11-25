@@ -1,0 +1,3 @@
+# Proceso del worker: tareas programadas y entrega del Outbox. Solo expone /actuator/health
+server:
+  port: 8091
