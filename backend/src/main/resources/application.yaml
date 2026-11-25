@@ -21,8 +21,25 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+  mail:
+    # Local y QA: Mailpit. Producción: el SMTP real con usuario y contraseña (10-devops/environments.md)
+    host: ${SPRING_MAIL_HOST:localhost}
+    port: ${SPRING_MAIL_PORT:1025}
+    username: ${SPRING_MAIL_USERNAME:}
+    password: ${SPRING_MAIL_PASSWORD:}
+  mvc:
+    problemdetails:
+      enabled: true
+
+distrialdana:
+  mail:
+    from: ${DISTRIALDANA_MAIL_FROM:no-responder@example.com}
 
 management:
+  health:
+    # Si el correo falla, la API sigue sana: no debe reiniciarse por eso
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

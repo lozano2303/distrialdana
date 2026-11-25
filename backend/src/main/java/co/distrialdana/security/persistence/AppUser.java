@@ -69,6 +69,12 @@ public class AppUser {
 		this.email = email;
 	}
 
+	/** Activa la cuenta: el correo quedó verificado con el código. */
+	public void activate(UserStatus active, Instant verifiedAt) {
+		this.status = active;
+		this.emailVerifiedAt = verifiedAt;
+	}
+
 	public UUID getId() {
 		return id;
 	}

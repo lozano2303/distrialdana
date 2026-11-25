@@ -72,6 +72,33 @@ public class VerificationCode {
 		this.ipAddress = ipAddress;
 	}
 
+	/** Máximo de intentos fallidos: al llegar aquí el código deja de servir (security-rules.md). */
+	public static final int MAX_ATTEMPTS = 5;
+
+	/** Todavía sirve: no se usó, no venció y no llegó al máximo de intentos. */
+	public boolean isUsable(Instant now) {
+		return usedAt == null && now.isBefore(expiresAt) && attempts < MAX_ATTEMPTS;
+	}
+
+	public void registerFailedAttempt() {
+		attempts++;
+	}
+
+	public void markUsed(Instant now) {
+		this.usedAt = now;
+	}
+
+	/**
+	 * Lo vence antes de tiempo, cuando se emite uno nuevo del mismo propósito. Solo si "ahora" es posterior a su
+	 * creación: la base exige expires_at &gt; created_at. Aunque no se pueda vencer, ya no sirve, porque solo
+	 * cuenta el último código emitido.
+	 */
+	public void expire(Instant now) {
+		if (now.isBefore(expiresAt) && createdAt != null && now.isAfter(createdAt)) {
+			this.expiresAt = now;
+		}
+	}
+
 	public Long getId() {
 		return id;
 	}
