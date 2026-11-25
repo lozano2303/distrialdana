@@ -41,15 +41,20 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
-      # Compila, corre las pruebas con Testcontainers y PostgreSQL 18
-      # (Docker ya viene en el runner) y la prueba de límites entre módulos
-      - name: Compilar y probar
+      # Compila; corre las pruebas con Testcontainers y PostgreSQL 18 (Docker ya viene
+      # en el runner) y la prueba de límites entre módulos; revisa la cobertura por capa
+      # con JaCoCo y el código con SpotBugs y FindSecBugs
+      - name: Compilar, probar y revisar
         run: ./mvnw -B -ntp verify
 
-      - name: Guardar los reportes de pruebas
-        if: failure()
+      - name: Guardar los reportes
+        if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: surefire-reports
-          path: backend/target/surefire-reports/
+          name: backend-reports
+          path: |
+            backend/target/surefire-reports/
+            backend/target/site/jacoco/
+            backend/target/spotbugsXml.xml
           retention-days: 7
+          if-no-files-found: ignore
