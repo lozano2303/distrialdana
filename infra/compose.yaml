@@ -29,7 +29,7 @@ services:
   # Aplica las migraciones con el usuario de migraciones y se detiene.
   # En local y QA también carga la semilla (db/seed).
   flyway:
-    image: flyway/flyway:12.11.0-alpine
+    image: flyway/flyway:13.13.0-alpine
     depends_on:
       postgres:
         condition: service_healthy
