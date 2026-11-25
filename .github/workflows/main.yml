@@ -1,0 +1,72 @@
+# Pipeline de main: construye una sola vez la imagen que después se prueba en QA
+# y se despliega. Nada se despliega aquí.
+#   1. Las mismas pruebas del PR, por si dos PR verdes juntos rompen algo.
+#   2. La imagen del backend (una para los tres procesos).
+#   3. Trivy sobre la imagen: falla con críticas y altas que ya tienen arreglo.
+#   4. Publicarla en GHCR con la etiqueta sha-<commit>.
+# La imagen de la entrada (Caddy con la web) se agrega cuando exista la web.
+# Diseño: distrialdana-docs, 10-devops/ci-cd.md#pipeline-de-main
+name: main
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/main.yml"
+      - ".github/workflows/backend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/distrialdana-backend
+
+jobs:
+  backend:
+    name: Pruebas
+    uses: ./.github/workflows/backend.yml
+
+  image:
+    name: Imagen del backend
+    needs: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Etiqueta de la imagen
+        id: tag
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Construir
+        run: >
+          docker build backend
+          --tag "$IMAGE:${{ steps.tag.outputs.tag }}"
+          --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
+          --label "org.opencontainers.image.revision=${{ github.sha }}"
+
+      - name: Revisar la imagen con Trivy
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.76.2
+          image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --no-progress
+          "$IMAGE:${{ steps.tag.outputs.tag }}"
+
+      - name: Entrar a GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Publicar
+        run: docker push "$IMAGE:${{ steps.tag.outputs.tag }}"
+
+      - name: Resumen
+        run: |
+          echo "Imagen publicada: \`$IMAGE:${{ steps.tag.outputs.tag }}\`" >> "$GITHUB_STEP_SUMMARY"
