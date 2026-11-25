@@ -75,6 +75,10 @@ public class AppUser {
 		this.emailVerifiedAt = verifiedAt;
 	}
 
+	public void recordLogin(Instant now) {
+		this.lastLoginAt = now;
+	}
+
 	public UUID getId() {
 		return id;
 	}

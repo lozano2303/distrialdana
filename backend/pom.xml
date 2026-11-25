@@ -50,6 +50,11 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-mail</artifactId>
 		</dependency>
+		<!-- Firma y valida el JWT de acceso (HS256, ADR-006) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+		</dependency>
 		<!-- Argon2PasswordEncoder de Spring Security usa la implementación de Bouncy Castle -->
 		<dependency>
 			<groupId>org.bouncycastle</groupId>

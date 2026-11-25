@@ -1,7 +1,16 @@
 package co.distrialdana.security.persistence;
 
+import java.util.List;
+import java.util.UUID;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface UserRoleRepository extends JpaRepository<UserRole, UserRoleId> {
+
+	/** Los códigos de los roles de un usuario, para el token de acceso. */
+	@Query("select ur.role.code from UserRole ur where ur.appUser.id = :userId order by ur.role.code")
+	List<String> findRoleCodes(@Param("userId") UUID userId);
 
 }

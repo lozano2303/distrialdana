@@ -22,12 +22,15 @@ import co.distrialdana.platform.ApiException;
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	@ExceptionHandler(ApiException.class)
-	ProblemDetail handleApiException(ApiException ex) {
+	ResponseEntity<ProblemDetail> handleApiException(ApiException ex) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
 		problem.setTitle(ex.getTitle());
 		problem.setType(type(ex.getCode()));
 		problem.setProperty("code", ex.getCode());
-		return problem;
+		ResponseEntity.BodyBuilder response = ResponseEntity.status(ex.getStatus());
+		ex.getRetryAfter()
+			.ifPresent(wait -> response.header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1, wait.toSeconds()))));
+		return response.body(problem);
 	}
 
 	@Override
