@@ -1,0 +1,7 @@
+# Solo entra a la imagen lo que copia el Dockerfile
+target/
+.idea/
+.vscode/
+*.iml
+.env
+.env.*

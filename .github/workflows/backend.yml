@@ -1,5 +1,5 @@
-# Compila y prueba el backend en cada pull request y en cada push a main,
-# solo si cambió backend/ o este archivo.
+# Compila y prueba el backend en cada pull request, solo si cambió backend/ o este archivo.
+# En main lo llama el workflow main antes de construir la imagen.
 # Qué revisa y por qué: distrialdana-docs, 10-devops/ci-cd.md#pipeline-de-pull-request
 name: backend
 
@@ -9,11 +9,7 @@ on:
     paths:
       - "backend/**"
       - ".github/workflows/backend.yml"
-  push:
-    branches: [main]
-    paths:
-      - "backend/**"
-      - ".github/workflows/backend.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -21,7 +17,8 @@ permissions:
 
 concurrency:
   group: backend-${{ github.ref }}
-  cancel-in-progress: true
+  # En un PR, un push nuevo cancela la corrida anterior; en main no se cancela nada
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:

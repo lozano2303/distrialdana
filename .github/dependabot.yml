@@ -15,6 +15,14 @@ updates:
       prefix: chore
       include: scope
 
+  - package-ecosystem: docker
+    directory: /backend
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+
   - package-ecosystem: docker-compose
     directory: /infra
     schedule:
