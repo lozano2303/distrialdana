@@ -1,0 +1,80 @@
+# Aplica las migraciones con Flyway, igual que en un despliegue: con el contenedor
+# de Flyway y su usuario propio (infra/compose.yaml).
+#   1. Sobre la base que deja main, para probar que la migración nueva cae bien encima.
+#   2. Sobre una base vacía, para probar que todo el historial sigue funcionando.
+# Qué revisa y por qué: distrialdana-docs, 10-devops/ci-cd.md#pipeline-de-pull-request
+name: migrations
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/src/main/resources/db/**"
+      - "infra/**"
+      - ".github/workflows/migrations.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/src/main/resources/db/**"
+      - "infra/**"
+      - ".github/workflows/migrations.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrations-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COMPOSE: docker compose --env-file .env -f infra/compose.yaml
+
+jobs:
+  flyway:
+    name: Migraciones (Flyway)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Usar los valores de ejemplo
+        run: cp .env.example .env
+
+      - name: Migrar la base que deja main
+        if: github.event_name == 'pull_request'
+        run: |
+          git worktree add "$RUNNER_TEMP/base" "origin/${{ github.base_ref }}"
+          $COMPOSE up -d --wait postgres
+          if [ -d "$RUNNER_TEMP/base/backend/src/main/resources/db/migration" ]; then
+            $COMPOSE run --rm \
+              -v "$RUNNER_TEMP/base/backend/src/main/resources/db/migration:/flyway/sql:ro" \
+              -v "$RUNNER_TEMP/base/backend/src/main/resources/db/seed:/flyway/seed:ro" \
+              flyway migrate
+          fi
+
+      - name: Migrar con los cambios del PR encima
+        if: github.event_name == 'pull_request'
+        run: |
+          $COMPOSE run --rm flyway migrate
+          $COMPOSE run --rm flyway validate
+
+      - name: Empezar de una base vacía
+        run: $COMPOSE down --volumes
+
+      - name: Migrar todo desde cero
+        run: |
+          $COMPOSE up -d --wait postgres
+          $COMPOSE run --rm flyway migrate
+          $COMPOSE run --rm flyway validate
+          $COMPOSE run --rm flyway info
+
+      - name: Registros de PostgreSQL
+        if: failure()
+        run: $COMPOSE logs postgres
+
+      - name: Apagar
+        if: always()
+        run: $COMPOSE down --volumes
