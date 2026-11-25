@@ -1,0 +1,94 @@
+package co.distrialdana.platform.web;
+
+import java.net.URI;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+import co.distrialdana.platform.ApiException;
+
+/** Convierte los errores en Problem Details con el código propio de la plataforma (07-api/guidelines.md#errores). */
+@RestControllerAdvice
+class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+	@ExceptionHandler(ApiException.class)
+	ProblemDetail handleApiException(ApiException ex) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+		problem.setTitle(ex.getTitle());
+		problem.setType(type(ex.getCode()));
+		problem.setProperty("code", ex.getCode());
+		return problem;
+	}
+
+	@Override
+	protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
+			HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Revisa los campos marcados.");
+		problem.setTitle("Los datos no son válidos");
+		problem.setType(type("validation_failed"));
+		problem.setProperty("code", "validation_failed");
+		List<Map<String, String>> errors = ex.getBindingResult()
+			.getFieldErrors()
+			.stream()
+			.map(error -> Map.of("field", error.getField(), "message", String.valueOf(error.getDefaultMessage())))
+			.toList();
+		problem.setProperty("errors", errors);
+		return ResponseEntity.badRequest().body(problem);
+	}
+
+	/**
+	 * Los demás errores que arma Spring (JSON mal formado, método o tipo de contenido no soportado...) salen con
+	 * título en español y con code, como pide el contrato.
+	 */
+	@Override
+	protected ResponseEntity<Object> handleExceptionInternal(Exception ex, Object body, HttpHeaders headers,
+			HttpStatusCode statusCode, WebRequest request) {
+		ResponseEntity<Object> response = super.handleExceptionInternal(ex, body, headers, statusCode, request);
+		if (response != null && response.getBody() instanceof ProblemDetail problem && !hasCode(problem)) {
+			StandardProblem standard = StandardProblem.of(statusCode.value());
+			problem.setTitle(standard.title());
+			problem.setDetail(standard.detail());
+			problem.setType(type(standard.code()));
+			problem.setProperty("code", standard.code());
+		}
+		return response;
+	}
+
+	private static boolean hasCode(ProblemDetail problem) {
+		Map<String, Object> properties = problem.getProperties();
+		return properties != null && properties.containsKey("code");
+	}
+
+	private record StandardProblem(String code, String title, String detail) {
+
+		static StandardProblem of(int status) {
+			return switch (status) {
+				case 400 -> new StandardProblem("malformed_request", "La petición está mal formada",
+						"Revisa que el cuerpo sea un JSON válido, en UTF-8.");
+				case 404 -> new StandardProblem("not_found", "No existe", "La ruta o el recurso no existe.");
+				case 405 -> new StandardProblem("method_not_allowed", "Método no permitido",
+						"Esta ruta no acepta ese método.");
+				case 406, 415 -> new StandardProblem("unsupported_media_type", "Formato no soportado",
+						"Usa application/json.");
+				default -> new StandardProblem("request_failed", "No se pudo atender la petición",
+						"Inténtalo de nuevo más tarde.");
+			};
+		}
+
+	}
+
+	private static URI type(String code) {
+		return URI.create("https://example.com/problems/" + code.replace('_', '-'));
+	}
+
+}

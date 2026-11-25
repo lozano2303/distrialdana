@@ -1,6 +1,6 @@
 # Servicios de apoyo para local (10-devops/local-setup.md).
 # Desde la raíz del monorepo:
-#   docker compose --env-file .env -f infra/compose.yaml up -d postgres flyway
+#   docker compose --env-file .env -f infra/compose.yaml up -d postgres flyway mailpit
 name: distrialdana
 
 services:
@@ -42,6 +42,18 @@ services:
       - ../backend/src/main/resources/db/migration:/flyway/sql:ro
       - ../backend/src/main/resources/db/seed:/flyway/seed:ro
     command: migrate
+
+  # Atrapa los correos en local: nada sale a internet. Se ven en http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
 volumes:
   postgres-data:

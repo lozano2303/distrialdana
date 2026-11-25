@@ -11,10 +11,10 @@
 
 	<!--
 	  java.net.InetAddress no tiene métodos para cambiarlo: devolverlo o recibirlo no expone nada.
-	  SpotBugs no lo conoce como inmutable y lo marca en cada entidad que guarda la IP.
+	  SpotBugs no lo conoce como inmutable y lo marca en cada clase que guarda la IP.
 	-->
 	<Match>
-		<Package name="co.distrialdana.security.persistence"/>
+		<Package name="~co\.distrialdana\..*"/>
 		<Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
 		<Field name="ipAddress" type="java.net.InetAddress"/>
 	</Match>
