@@ -1,0 +1,47 @@
+# Servicios de apoyo para local (10-devops/local-setup.md).
+# Desde la raíz del monorepo:
+#   docker compose --env-file .env -f infra/compose.yaml up -d postgres flyway
+name: distrialdana
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: distrialdana
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      FLYWAY_USER: ${FLYWAY_USER}
+      FLYWAY_PASSWORD: ${FLYWAY_PASSWORD}
+      APP_DB_USER: ${SPRING_DATASOURCE_USERNAME}
+      APP_DB_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
+      TZ: UTC
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init-users.sh:/docker-entrypoint-initdb.d/01-init-users.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d distrialdana"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Aplica las migraciones con el usuario de migraciones y se detiene.
+  # En local y QA también carga la semilla (db/seed).
+  flyway:
+    image: flyway/flyway:12.11.0-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres:5432/distrialdana
+      FLYWAY_USER: ${FLYWAY_USER}
+      FLYWAY_PASSWORD: ${FLYWAY_PASSWORD}
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql,filesystem:/flyway/seed
+    volumes:
+      - ../backend/src/main/resources/db/migration:/flyway/sql:ro
+      - ../backend/src/main/resources/db/seed:/flyway/seed:ro
+    command: migrate
+
+volumes:
+  postgres-data:

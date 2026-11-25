@@ -1,0 +1,4 @@
+# Ambiente local: lee el .env de la raíz del monorepo (copia de .env.example)
+spring:
+  config:
+    import: optional:file:../.env[.properties]

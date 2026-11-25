@@ -1,0 +1,3 @@
+# Proceso de tiempo real: WebSocket con STOMP en /ws
+server:
+  port: 8090

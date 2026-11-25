@@ -1,0 +1,17 @@
+# Variables de entorno con valores reales o locales
+.env
+.env.*
+!.env.example
+
+# Editores
+.idea/
+.vscode/
+*.iml
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Dependencias y compilados de JavaScript
+node_modules/
+dist/

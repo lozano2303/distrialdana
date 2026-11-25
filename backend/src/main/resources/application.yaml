@@ -1,3 +1,33 @@
+# Configuración común a los tres procesos (api, realtime y worker).
+# Cada proceso se elige con su perfil y cada ambiente con el suyo:
+#   local,api   local,realtime   local,worker
 spring:
   application:
     name: distrialdana
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/distrialdana}
+    username: ${SPRING_DATASOURCE_USERNAME:}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+  flyway:
+    # Las migraciones las aplica el contenedor de Flyway antes de arrancar,
+    # con su propio usuario. La aplicación nunca migra (06-data/migration-strategy.md).
+    enabled: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      # El esquema sale de las migraciones; Hibernate solo revisa que las entidades coincidan.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
