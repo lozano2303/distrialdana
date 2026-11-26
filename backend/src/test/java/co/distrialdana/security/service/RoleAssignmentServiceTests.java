@@ -174,7 +174,7 @@ class RoleAssignmentServiceTests {
 		assertThat(assignments.catalog()).hasSize(7)
 			.first()
 			.isEqualTo(new RoleView("admin", "Administrador",
-					"Gestiona usuarios, roles y configuración, e importa los datos del ERP", "internal"));
+					"Gestiona usuarios, roles y configuración, e importa los datos del ERP", "internal", List.of()));
 	}
 
 }

@@ -142,8 +142,9 @@ class AdminControllerTests {
 		assertThat(mvc.get().uri(BASE + "/roles").header(HttpHeaders.AUTHORIZATION, "Bearer " + token(advisor, "admin"))
 			.exchange()).hasStatus(HttpStatus.OK)
 			.bodyJson()
-			.hasPathSatisfying("$.length()", value -> value.assertThat().isEqualTo(7))
-			.hasPathSatisfying("$[0].userType", value -> value.assertThat().isEqualTo("internal"));
+			.hasPathSatisfying("$.items.length()", value -> value.assertThat().isEqualTo(7))
+			.hasPathSatisfying("$.items[0].userType", value -> value.assertThat().isEqualTo("internal"))
+			.hasPathSatisfying("$.items[0].permissions", value -> value.assertThat().asList().isEmpty());
 	}
 
 }
