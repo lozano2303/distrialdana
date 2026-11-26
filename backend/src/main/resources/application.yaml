@@ -42,6 +42,11 @@ distrialdana:
       # Los client ID de Google separados por coma (web y, cuando exista, la app de Android).
       # Vacío: POST /auth/google responde 503 y lo demás funciona igual.
       client-id: ${DISTRIALDANA_SECURITY_GOOGLE_CLIENT_ID:}
+    # TD-021: si ningún administrador ha entrado nunca, el proceso api crea uno con este correo al arrancar
+    bootstrap-admin-email: ${DISTRIALDANA_BOOTSTRAP_ADMIN_EMAIL:}
+  rate-limit:
+    # TD-012: límites por IP y por correo. Las pruebas los apagan, salvo las suyas
+    enabled: true
 
 management:
   health:
