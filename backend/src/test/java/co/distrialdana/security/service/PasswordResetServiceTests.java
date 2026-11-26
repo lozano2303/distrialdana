@@ -185,7 +185,7 @@ class PasswordResetServiceTests {
 		reset.confirmReset(email, requestCode(), PASSWORD);
 		assertThat(passwordEncoder.matches(PASSWORD, hashOf(userId))).isTrue();
 		assertThat(jdbc.queryForObject("select count(*) from security.password_history where app_user_id = ?", Long.class,
-				userId)).isEqualTo(PasswordResetService.PREVIOUS_PASSWORDS);
+				userId)).isEqualTo(PasswordChanges.PREVIOUS_PASSWORDS);
 	}
 
 	@Test

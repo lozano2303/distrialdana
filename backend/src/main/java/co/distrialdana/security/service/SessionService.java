@@ -10,7 +10,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -173,6 +175,72 @@ public class SessionService {
 	@Transactional
 	public void recordFailure(AppUser user, String email, LoginFailureReason reason, RequestOrigin origin) {
 		record(user, email, reason, origin);
+	}
+
+	/**
+	 * Revisa la contraseña de quien ya tiene sesión, antes de algo sensible (cambiar la contraseña o el correo). Una
+	 * equivocada cuenta para el bloqueo igual que al iniciar sesión: así un token robado no sirve para adivinarla.
+	 */
+	@Transactional(noRollbackFor = ApiException.class)
+	public void verifyPassword(AppUser user, String password, RequestOrigin origin) {
+		Instant now = now();
+		String hash = credentials.findById(user.getId())
+			.map(LoginCredentials::getPasswordHash)
+			.orElseThrow(() -> new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "password_not_set",
+					"Tu cuenta no tiene contraseña",
+					"Entras con Google. Para crear una contraseña usa \"¿Olvidaste tu contraseña?\"."));
+		AccountLockout lockout = lockouts.findById(user.getId()).orElseGet(() -> lockouts.save(new AccountLockout(user)));
+		if (lockout.isLocked(now)) {
+			record(user, user.getEmail(), LoginFailureReason.ACCOUNT_LOCKED, origin);
+			throw locked(Duration.between(now, lockout.getLockedUntil()));
+		}
+		if (!passwordEncoder.matches(password, hash)) {
+			record(user, user.getEmail(), LoginFailureReason.BAD_PASSWORD, origin);
+			if (lockout.registerFailure(now)) {
+				events.publishEvent(new AccountLocked(user.getId(), lockout.getLockedUntil()));
+			}
+			throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "invalid_current_password",
+					"La contraseña no es correcta", "Escribe la contraseña con la que entras hoy.");
+		}
+		lockout.reset();
+	}
+
+	/** Las sesiones abiertas y sin vencer, la más nueva primero. */
+	@Transactional(readOnly = true)
+	public List<SessionView> openSessions(UUID userId, UUID currentSessionId) {
+		Instant now = now();
+		return sessions.findByAppUserAndRevokedAtIsNull(users.getReferenceById(userId))
+			.stream()
+			.filter(session -> session.isActive(now))
+			.sorted(Comparator.comparing(AuthSession::getCreatedAt).thenComparing(AuthSession::getId).reversed())
+			.map(session -> new SessionView(session.getJti(), Devices.describe(session.getUserAgent()),
+					Devices.approximateIp(session.getIpAddress()), session.getCreatedAt(), session.getExpiresAt(),
+					session.getJti().equals(currentSessionId)))
+			.toList();
+	}
+
+	/** Cierra una sesión propia. Si no existe o es de otra persona, 404: no se revela que existe. */
+	@Transactional
+	public void revokeMine(UUID userId, UUID sessionId) {
+		Instant now = now();
+		AuthSession session = sessions.findByJti(sessionId)
+			.filter(found -> found.getAppUser().getId().equals(userId))
+			.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "not_found", "No existe esa sesión",
+					"No encontramos esa sesión."));
+		if (session.getRevokedAt() == null) {
+			revoke(session, SessionRevokeReason.LOGOUT, now);
+		}
+	}
+
+	/** Cierra todas las sesiones de la persona menos la indicada (la actual). */
+	@Transactional
+	public void revokeOthers(UUID userId, UUID currentSessionId, SessionRevokeReason reason) {
+		Instant now = now();
+		for (AuthSession session : sessions.findByAppUserAndRevokedAtIsNull(users.getReferenceById(userId))) {
+			if (!session.getJti().equals(currentSessionId)) {
+				revoke(session, reason, now);
+			}
+		}
 	}
 
 	/** Cambia el token de renovación por uno nuevo y entrega un token de acceso nuevo. */
