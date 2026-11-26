@@ -35,8 +35,11 @@ class AdminController {
 	}
 
 	@GetMapping("/roles")
-	List<RoleView> roles() {
-		return roles.catalog();
+	RolesResponse roles() {
+		return new RolesResponse(roles.catalog());
+	}
+
+	record RolesResponse(List<RoleView> items) {
 	}
 
 	@PutMapping("/users/{userId}/roles")

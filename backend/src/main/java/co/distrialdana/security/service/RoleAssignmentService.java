@@ -23,6 +23,7 @@ import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.AuditLog;
 import co.distrialdana.security.persistence.AuditLogRepository;
+import co.distrialdana.security.persistence.Permission;
 import co.distrialdana.security.persistence.Role;
 import co.distrialdana.security.persistence.RoleRepository;
 import co.distrialdana.security.persistence.UserRole;
@@ -63,7 +64,8 @@ public class RoleAssignmentService {
 		return roles.findAllByOrderByIdAsc()
 			.stream()
 			.map(role -> new RoleView(role.getCode(), role.getName(), role.getDescription(),
-					role.getUserType().code()))
+					role.getUserType().code(),
+					role.getPermissions().stream().map(Permission::getCode).sorted().toList()))
 			.toList();
 	}
 
