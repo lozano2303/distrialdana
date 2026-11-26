@@ -23,4 +23,11 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UserRoleId> 
 			""")
 	long countActiveWithRoleExcept(@Param("roleCode") String roleCode, @Param("userId") UUID userId);
 
+	/** Cuántas cuentas activas con el rol ya iniciaron sesión alguna vez. */
+	@Query("""
+			select count(ur) from UserRole ur
+			where ur.role.code = :roleCode and ur.appUser.status.code = 'active' and ur.appUser.lastLoginAt is not null
+			""")
+	long countActiveUsedWithRole(@Param("roleCode") String roleCode);
+
 }
