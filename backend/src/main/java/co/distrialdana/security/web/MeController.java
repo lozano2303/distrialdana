@@ -4,22 +4,28 @@ import java.net.InetAddress;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import co.distrialdana.security.persistence.SessionRevokeReason;
 import co.distrialdana.security.service.AccountChangeService;
+import co.distrialdana.security.service.LegalDocumentService;
 import co.distrialdana.security.service.MeService;
 import co.distrialdana.security.service.MeView;
+import co.distrialdana.security.service.ProfileChanges;
 import co.distrialdana.security.service.RequestOrigin;
 import co.distrialdana.security.service.SessionService;
 import co.distrialdana.security.service.SessionView;
@@ -37,15 +43,36 @@ class MeController {
 
 	private final SessionService sessions;
 
-	MeController(MeService me, AccountChangeService account, SessionService sessions) {
+	private final LegalDocumentService legalDocuments;
+
+	MeController(MeService me, AccountChangeService account, SessionService sessions,
+			LegalDocumentService legalDocuments) {
 		this.me = me;
 		this.account = account;
 		this.sessions = sessions;
+		this.legalDocuments = legalDocuments;
 	}
 
 	@GetMapping
-	MeView me(@AuthenticationPrincipal Jwt jwt) {
-		return me.me(TokenClaims.userId(jwt));
+	ResponseEntity<MeView> me(@AuthenticationPrincipal Jwt jwt) {
+		MeView view = me.me(TokenClaims.userId(jwt));
+		return ResponseEntity.ok().eTag(MeService.profileTag(view)).body(view);
+	}
+
+	@PatchMapping("/profile")
+	ResponseEntity<MeView> updateProfile(@AuthenticationPrincipal Jwt jwt,
+			@RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+			@Valid @RequestBody ProfileUpdateRequest request) {
+		MeView view = me.updateProfile(TokenClaims.userId(jwt), ifMatch, new ProfileChanges(request.firstName(),
+				request.lastName(), request.documentType(), request.documentNumber(), request.phone()));
+		return ResponseEntity.ok().eTag(MeService.profileTag(view)).body(view);
+	}
+
+	@PostMapping("/policy-acceptances")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void acceptPolicies(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PolicyAcceptanceRequest request,
+			HttpServletRequest http) {
+		legalDocuments.accept(TokenClaims.userId(jwt), request.legalDocumentIds(), origin(http));
 	}
 
 	@PostMapping("/password")

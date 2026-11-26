@@ -61,6 +61,15 @@ public class UserProfile {
 		this.lastName = lastName;
 	}
 
+	/** Reemplaza los datos editables. El documento va completo (tipo y número) o vacío. */
+	public void update(String firstName, String lastName, String documentType, String documentNumber, String phone) {
+		this.firstName = firstName;
+		this.lastName = lastName;
+		this.documentType = documentType;
+		this.documentNumber = documentNumber;
+		this.phone = phone;
+	}
+
 	public UUID getId() {
 		return id;
 	}

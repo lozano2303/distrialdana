@@ -48,6 +48,8 @@ class SecurityConfiguration {
 
 		http.authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.POST, PUBLIC_AUTH)
 			.permitAll()
+			.requestMatchers(HttpMethod.GET, "/api/v1/security/legal-documents/current")
+			.permitAll()
 			.requestMatchers("/actuator/health/**", "/error")
 			.permitAll()
 			.anyRequest()
