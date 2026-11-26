@@ -146,11 +146,33 @@ public class SessionService {
 		}
 
 		lockout.reset();
+		return openSession(user, email, origin);
+	}
+
+	/**
+	 * Abre una sesión para una cuenta que ya demostró quién es (con su contraseña o con Google) y está activa. Deja el
+	 * intento exitoso en login_attempt.
+	 */
+	@Transactional
+	public SessionTokens openSession(AppUser user, String email, RequestOrigin origin) {
+		Instant now = now();
 		user.recordLogin(now);
 		attempts.save(new LoginAttempt(user, email, true, null, origin.ipAddress(), origin.userAgent()));
 		AuthSession session = sessions.save(new AuthSession(user, UUID.randomUUID(), origin.ipAddress(),
 				origin.userAgent(), now, now.plus(AuthSession.MAX_DURATION)));
 		return issue(session, now, null);
+	}
+
+	/** 429 si desde la IP ya hubo 20 intentos en 15 minutos. El rechazo también queda en login_attempt. */
+	@Transactional(noRollbackFor = ApiException.class)
+	public void requireAttemptsAllowed(String email, RequestOrigin origin) {
+		requireIpBelowLimit(email, origin, now());
+	}
+
+	/** Deja un intento fallido en login_attempt. */
+	@Transactional
+	public void recordFailure(AppUser user, String email, LoginFailureReason reason, RequestOrigin origin) {
+		record(user, email, reason, origin);
 	}
 
 	/** Cambia el token de renovación por uno nuevo y entrega un token de acceso nuevo. */
