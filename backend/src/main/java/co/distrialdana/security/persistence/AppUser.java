@@ -75,6 +75,12 @@ public class AppUser {
 		this.emailVerifiedAt = verifiedAt;
 	}
 
+	/** Cambia el correo. Queda verificado porque el cambio se confirma con un código enviado al correo nuevo. */
+	public void changeEmail(String newEmail, Instant verifiedAt) {
+		this.email = newEmail;
+		this.emailVerifiedAt = verifiedAt;
+	}
+
 	public void recordLogin(Instant now) {
 		this.lastLoginAt = now;
 	}

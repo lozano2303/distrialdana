@@ -60,6 +60,49 @@ class MailAccountEmailSender implements AccountEmailSender {
 				""");
 	}
 
+	@Override
+	public void sendPasswordChanged(String email, String firstName) {
+		send(email, "Tu contraseña cambió", """
+				Hola {nombre}:
+
+				La contraseña de tu cuenta en Distrialdana acaba de cambiar y se cerraron tus otras sesiones.
+				Si no fuiste tú, recupera tu contraseña de inmediato con "¿Olvidaste tu contraseña?".
+				""".replace("{nombre}", firstName));
+	}
+
+	@Override
+	public void sendEmailChangeCode(String newEmail, String firstName, String code) {
+		send(newEmail, "Tu código para cambiar el correo", """
+				Hola {nombre}:
+
+				Tu código para usar este correo en tu cuenta de Distrialdana es:
+
+				{codigo}
+
+				Vence en 15 minutos y sirve una sola vez. Si no lo pediste, ignora este correo.
+				""".replace("{nombre}", firstName).replace("{codigo}", code));
+	}
+
+	@Override
+	public void sendEmailInUse(String email) {
+		send(email, "Este correo ya tiene una cuenta en Distrialdana", """
+				Hola:
+
+				Alguien quiso cambiar el correo de su cuenta a este, pero este correo ya tiene una cuenta.
+				No cambió nada. Si fuiste tú, usa otro correo. Si no, ignora este mensaje.
+				""");
+	}
+
+	@Override
+	public void sendEmailChanged(String oldEmail, String firstName, String maskedNewEmail) {
+		send(oldEmail, "El correo de tu cuenta cambió", """
+				Hola {nombre}:
+
+				Tu cuenta en Distrialdana ahora usa el correo {nuevo}. A este ya no llegarán mensajes de la cuenta.
+				Si no fuiste tú, comunícate con la empresa de inmediato.
+				""".replace("{nombre}", firstName).replace("{nuevo}", maskedNewEmail));
+	}
+
 	private void send(String to, String subject, String text) {
 		SimpleMailMessage message = new SimpleMailMessage();
 		message.setFrom(from);

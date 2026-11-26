@@ -38,20 +38,25 @@ class VerificationCodes {
 
 	/** Emite un código nuevo e invalida los anteriores del mismo propósito. Devuelve el código para el correo. */
 	String issue(AppUser user, VerificationPurpose purpose, Instant now, RequestOrigin origin) {
+		return issue(user, purpose, null, now, origin);
+	}
+
+	/** Igual, con el correo al que va el código cuando no es el de la cuenta (cambio de correo). */
+	String issue(AppUser user, VerificationPurpose purpose, String targetEmail, Instant now, RequestOrigin origin) {
 		for (VerificationCode previous : codes.findByAppUserAndPurposeAndUsedAtIsNull(user, purpose)) {
 			previous.expire(now);
 		}
 		String code = "%06d".formatted(random.nextInt(CODE_BOUND));
-		codes.save(new VerificationCode(user, purpose, passwordEncoder.encode(code), null, now.plus(VALIDITY),
+		codes.save(new VerificationCode(user, purpose, passwordEncoder.encode(code), targetEmail, now.plus(VALIDITY),
 				origin.ipAddress()));
 		return code;
 	}
 
 	/**
-	 * Gasta el código si es correcto. Si no, suma un intento y lanza invalid_code: quien llama no debe deshacer la
+	 * Gasta el código si es correcto y lo devuelve, por si trae el correo de destino. Si no, suma un intento y lanza invalid_code: quien llama no debe deshacer la
 	 * transacción, para que el intento quede guardado.
 	 */
-	void consume(AppUser user, VerificationPurpose purpose, String code, Instant now) {
+	VerificationCode consume(AppUser user, VerificationPurpose purpose, String code, Instant now) {
 		VerificationCode stored = codes.findFirstByAppUserAndPurposeAndUsedAtIsNullOrderByCreatedAtDescIdDesc(user, purpose)
 			.filter(found -> found.isUsable(now))
 			.orElseThrow(VerificationCodes::invalidCode);
@@ -60,6 +65,7 @@ class VerificationCodes {
 			throw invalidCode();
 		}
 		stored.markUsed(now);
+		return stored;
 	}
 
 	static ApiException invalidCode() {
