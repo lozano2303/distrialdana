@@ -37,6 +37,20 @@ class MailAccountEmailSender implements AccountEmailSender {
 	}
 
 	@Override
+	public void sendPasswordResetCode(String email, String firstName, String code) {
+		send(email, "Tu código para cambiar la contraseña", """
+				Hola {nombre}:
+
+				Tu código para cambiar la contraseña en Distrialdana es:
+
+				{codigo}
+
+				Vence en 15 minutos y sirve una sola vez. Al cambiarla se cierran todas tus sesiones.
+				Si no lo pediste, ignora este correo: tu contraseña sigue igual.
+				""".replace("{nombre}", firstName).replace("{codigo}", code));
+	}
+
+	@Override
 	public void sendAlreadyRegistered(String email) {
 		send(email, "Ya tienes una cuenta en Distrialdana", """
 				Hola:

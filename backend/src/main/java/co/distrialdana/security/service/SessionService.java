@@ -181,6 +181,15 @@ public class SessionService {
 		sessions.findByJti(sessionId).ifPresent(session -> revoke(session, SessionRevokeReason.LOGOUT, now));
 	}
 
+	/** Cierra todas las sesiones abiertas de un usuario, por ejemplo al cambiar la contraseña. */
+	@Transactional
+	public void revokeAll(AppUser user, SessionRevokeReason reason) {
+		Instant now = now();
+		for (AuthSession session : sessions.findByAppUserAndRevokedAtIsNull(user)) {
+			revoke(session, reason, now);
+		}
+	}
+
 	/** Emite los dos tokens. Si viene el token anterior, queda reemplazado por el nuevo. */
 	private SessionTokens issue(AuthSession session, Instant now, RefreshToken previous) {
 		String raw = newRefreshToken();

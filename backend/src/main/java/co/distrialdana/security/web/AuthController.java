@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import co.distrialdana.security.service.PasswordResetService;
 import co.distrialdana.security.service.RegisterCommand;
 import co.distrialdana.security.service.RegistrationService;
 import co.distrialdana.security.service.RequestOrigin;
@@ -22,8 +23,11 @@ class AuthController {
 
 	private final RegistrationService registration;
 
-	AuthController(RegistrationService registration) {
+	private final PasswordResetService passwordReset;
+
+	AuthController(RegistrationService registration, PasswordResetService passwordReset) {
 		this.registration = registration;
+		this.passwordReset = passwordReset;
 	}
 
 	@PostMapping("/register")
@@ -39,13 +43,30 @@ class AuthController {
 		registration.activate(request.email(), request.code());
 	}
 
-	/** Responde 202 siempre, exista o no la cuenta. La recuperación de contraseña (password_reset) llega con HU-SEC-003. */
+	/** Responde 202 siempre, exista o no la cuenta. */
 	@PostMapping("/codes/resend")
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	void resendCode(@Valid @RequestBody ResendCodeRequest request, HttpServletRequest http) {
 		if ("account_activation".equals(request.purpose())) {
 			registration.resendActivationCode(request.email(), origin(http));
 		}
+		else {
+			passwordReset.requestReset(request.email(), origin(http));
+		}
+	}
+
+	/** Responde 202 siempre, exista o no la cuenta (HU-SEC-003). */
+	@PostMapping("/password-reset")
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	void requestPasswordReset(@Valid @RequestBody PasswordResetRequest request, HttpServletRequest http) {
+		passwordReset.requestReset(request.email(), origin(http));
+	}
+
+	/** Cambia la contraseña con el código y cierra todas las sesiones. */
+	@PostMapping("/password-reset/confirm")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void confirmPasswordReset(@Valid @RequestBody PasswordResetConfirmRequest request) {
+		passwordReset.confirmReset(request.email(), request.code(), request.newPassword());
 	}
 
 	private static RequestOrigin origin(HttpServletRequest http) {

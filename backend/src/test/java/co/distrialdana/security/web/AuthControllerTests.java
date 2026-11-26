@@ -115,6 +115,34 @@ class AuthControllerTests {
 	}
 
 	@Test
+	void resetThePasswordThroughTheApi() {
+		post("/register", registerBody("una frase larga de prueba"));
+		ArgumentCaptor<String> activation = ArgumentCaptor.forClass(String.class);
+		verify(emails).sendActivationCode(eq(email), eq("Laura"), activation.capture());
+		post("/activate", "{\"email\": \"%s\", \"code\": \"%s\"}".formatted(email, activation.getValue()));
+
+		assertThat(post("/password-reset", "{\"email\": \"%s\"}".formatted(email))).hasStatus(HttpStatus.ACCEPTED);
+		assertThat(post("/password-reset", "{\"email\": \"nadie-%s\"}".formatted(email)))
+			.hasStatus(HttpStatus.ACCEPTED);
+		ArgumentCaptor<String> code = ArgumentCaptor.forClass(String.class);
+		verify(emails).sendPasswordResetCode(eq(email), eq("Laura"), code.capture());
+
+		assertThat(post("/password-reset/confirm", """
+				{"email": "%s", "code": "%s", "newPassword": "corta"}
+				""".formatted(email, code.getValue()))).hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.hasPathSatisfying("$.errors[0].field", value -> value.assertThat().isEqualTo("newPassword"));
+		assertThat(post("/password-reset/confirm", """
+				{"email": "%s", "code": "%s", "newPassword": "una frase larga de prueba"}
+				""".formatted(email, code.getValue()))).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+			.bodyJson()
+			.hasPathSatisfying("$.code", value -> value.assertThat().isEqualTo("password_recently_used"));
+		assertThat(post("/password-reset/confirm", """
+				{"email": "%s", "code": "%s", "newPassword": "otra frase larga distinta"}
+				""".formatted(email, code.getValue()))).hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	@Test
 	void springErrorsAlsoCarryACodeAndASpanishTitle() {
 		assertThat(post("/register", "{ esto no es json")).hasStatus(HttpStatus.BAD_REQUEST)
 			.bodyJson()
