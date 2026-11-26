@@ -36,6 +36,13 @@ class AuthControllerTests {
 
 	private static final String BASE = "/api/v1/security/auth";
 
+	// Contraseñas inventadas, solo para estas pruebas. Van en constantes y el JSON se arma con %s
+	private static final String PASSWORD = "una frase larga de prueba";
+
+	private static final String NEW_PASSWORD = "otra frase larga distinta";
+
+	private static final String SHORT_PASSWORD = "corta12345";
+
 	@Autowired
 	private MockMvcTester mvc;
 
@@ -60,6 +67,10 @@ class AuthControllerTests {
 		return mvc.post().uri(BASE + path).contentType(MediaType.APPLICATION_JSON).content(json).exchange();
 	}
 
+	private String confirmBody(String code, String newPassword) {
+		return "{\"email\": \"%s\", \"code\": \"%s\", \"newPassword\": \"%s\"}".formatted(email, code, newPassword);
+	}
+
 	private String registerBody(String password) {
 		return """
 				{"email": "%s", "password": "%s", "firstName": " Laura ", "lastName": "Pérez",
@@ -69,7 +80,7 @@ class AuthControllerTests {
 
 	@Test
 	void registerAndActivateThroughTheApi() {
-		assertThat(post("/register", registerBody("una frase larga de prueba"))).hasStatus(HttpStatus.ACCEPTED);
+		assertThat(post("/register", registerBody(PASSWORD))).hasStatus(HttpStatus.ACCEPTED);
 		ArgumentCaptor<String> code = ArgumentCaptor.forClass(String.class);
 		verify(emails).sendActivationCode(eq(email), eq("Laura"), code.capture());
 
@@ -80,7 +91,7 @@ class AuthControllerTests {
 
 	@Test
 	void aShortPasswordIsAValidationError() {
-		MvcTestResult result = post("/register", registerBody("corta12345"));
+		MvcTestResult result = post("/register", registerBody(SHORT_PASSWORD));
 
 		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST)
 			.hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -116,7 +127,7 @@ class AuthControllerTests {
 
 	@Test
 	void resetThePasswordThroughTheApi() {
-		post("/register", registerBody("una frase larga de prueba"));
+		post("/register", registerBody(PASSWORD));
 		ArgumentCaptor<String> activation = ArgumentCaptor.forClass(String.class);
 		verify(emails).sendActivationCode(eq(email), eq("Laura"), activation.capture());
 		post("/activate", "{\"email\": \"%s\", \"code\": \"%s\"}".formatted(email, activation.getValue()));
@@ -127,19 +138,16 @@ class AuthControllerTests {
 		ArgumentCaptor<String> code = ArgumentCaptor.forClass(String.class);
 		verify(emails).sendPasswordResetCode(eq(email), eq("Laura"), code.capture());
 
-		assertThat(post("/password-reset/confirm", """
-				{"email": "%s", "code": "%s", "newPassword": "corta"}
-				""".formatted(email, code.getValue()))).hasStatus(HttpStatus.BAD_REQUEST)
+		assertThat(post("/password-reset/confirm", confirmBody(code.getValue(), SHORT_PASSWORD)))
+			.hasStatus(HttpStatus.BAD_REQUEST)
 			.bodyJson()
 			.hasPathSatisfying("$.errors[0].field", value -> value.assertThat().isEqualTo("newPassword"));
-		assertThat(post("/password-reset/confirm", """
-				{"email": "%s", "code": "%s", "newPassword": "una frase larga de prueba"}
-				""".formatted(email, code.getValue()))).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+		assertThat(post("/password-reset/confirm", confirmBody(code.getValue(), PASSWORD)))
+			.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT)
 			.bodyJson()
 			.hasPathSatisfying("$.code", value -> value.assertThat().isEqualTo("password_recently_used"));
-		assertThat(post("/password-reset/confirm", """
-				{"email": "%s", "code": "%s", "newPassword": "otra frase larga distinta"}
-				""".formatted(email, code.getValue()))).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(post("/password-reset/confirm", confirmBody(code.getValue(), NEW_PASSWORD)))
+			.hasStatus(HttpStatus.NO_CONTENT);
 	}
 
 	@Test
