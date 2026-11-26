@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -22,9 +23,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Qué rutas son públicas y cómo se valida el token de acceso (Bearer, JWT HS256). Los roles del token se vuelven
- * ROLE_x para Spring Security.
+ * ROLE_x para Spring Security, y cada controlador pide el suyo con {@code @PreAuthorize("hasRole('x')")}.
  */
 @Configuration(proxyBeanMethods = false)
+@EnableMethodSecurity
 class SecurityConfiguration {
 
 	static final String[] PUBLIC_AUTH = { "/api/v1/security/auth/register", "/api/v1/security/auth/activate",
