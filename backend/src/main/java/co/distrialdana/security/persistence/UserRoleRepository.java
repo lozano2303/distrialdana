@@ -13,4 +13,14 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UserRoleId> 
 	@Query("select ur.role.code from UserRole ur where ur.appUser.id = :userId order by ur.role.code")
 	List<String> findRoleCodes(@Param("userId") UUID userId);
 
+	@Query("select ur from UserRole ur join fetch ur.role where ur.appUser.id = :userId")
+	List<UserRole> findByUserId(@Param("userId") UUID userId);
+
+	/** Cuántas cuentas activas tienen el rol, sin contar la indicada. */
+	@Query("""
+			select count(ur) from UserRole ur
+			where ur.role.code = :roleCode and ur.appUser.status.code = 'active' and ur.appUser.id <> :userId
+			""")
+	long countActiveWithRoleExcept(@Param("roleCode") String roleCode, @Param("userId") UUID userId);
+
 }
