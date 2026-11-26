@@ -1,10 +1,10 @@
 package co.distrialdana.security.persistence;
 
 import java.net.InetAddress;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
-import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -54,19 +54,35 @@ public class AuthSession {
 	@Column(name = "revoke_reason", columnDefinition = "security.session_revoke_reason_enum")
 	private SessionRevokeReason revokeReason;
 
-	@CreationTimestamp
+	// Lo pone quien crea la sesión, con el mismo reloj del vencimiento: la base exige expires_at <= created_at + 30 días
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
 
 	protected AuthSession() {
 	}
 
-	public AuthSession(AppUser appUser, UUID jti, InetAddress ipAddress, String userAgent, Instant expiresAt) {
+	public AuthSession(AppUser appUser, UUID jti, InetAddress ipAddress, String userAgent, Instant createdAt,
+			Instant expiresAt) {
 		this.appUser = appUser;
 		this.jti = jti;
 		this.ipAddress = ipAddress;
 		this.userAgent = userAgent;
+		this.createdAt = createdAt;
 		this.expiresAt = expiresAt;
+	}
+
+	/** Sesión máxima de 30 días: después hay que iniciar sesión otra vez (ADR-006). */
+	public static final Duration MAX_DURATION = Duration.ofDays(30);
+
+	public boolean isActive(Instant now) {
+		return revokedAt == null && now.isBefore(expiresAt);
+	}
+
+	public void revoke(SessionRevokeReason reason, Instant now) {
+		if (revokedAt == null) {
+			this.revokedAt = now;
+			this.revokeReason = reason;
+		}
 	}
 
 	public Long getId() {

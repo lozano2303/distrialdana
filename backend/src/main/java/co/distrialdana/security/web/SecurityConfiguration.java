@@ -1,40 +1,89 @@
 package co.distrialdana.security.web;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.access.AccessDeniedHandler;
+
+import co.distrialdana.security.service.AccessTokens;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Qué rutas son públicas. Todo lo demás pide sesión; mientras no exista el inicio de sesión,
- * esas rutas responden 401.
+ * Qué rutas son públicas y cómo se valida el token de acceso (Bearer, JWT HS256). Los roles del token se vuelven
+ * ROLE_x para Spring Security.
  */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfiguration {
 
 	static final String[] PUBLIC_AUTH = { "/api/v1/security/auth/register", "/api/v1/security/auth/activate",
-			"/api/v1/security/auth/codes/resend" };
+			"/api/v1/security/auth/codes/resend", "/api/v1/security/auth/login", "/api/v1/security/auth/refresh" };
+
+	@Bean
+	JwtDecoder jwtDecoder(AccessTokens accessTokens) {
+		return accessTokens::decode;
+	}
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+		JwtGrantedAuthoritiesConverter roles = new JwtGrantedAuthoritiesConverter();
+		roles.setAuthoritiesClaimName(AccessTokens.ROLES_CLAIM);
+		roles.setAuthorityPrefix("ROLE_");
+		JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+		converter.setJwtGrantedAuthoritiesConverter(roles);
+
 		http.authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.POST, PUBLIC_AUTH)
 			.permitAll()
 			.requestMatchers("/actuator/health/**", "/error")
 			.permitAll()
 			.anyRequest()
 			.authenticated())
-			// Estas rutas no usan cookies ni sesión: no hay nada que un sitio ajeno pueda aprovechar.
-			// La protección CSRF sigue activa para lo demás, y se revisa cuando llegue la cookie de renovación.
-			.csrf(csrf -> csrf.ignoringRequestMatchers(PUBLIC_AUTH))
+			.oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.jwtAuthenticationConverter(converter))
+				.authenticationEntryPoint(unauthorized())
+				.accessDeniedHandler(forbidden()))
+			// La API no usa cookies de sesión: las rutas piden Authorization: Bearer, que otro sitio no puede poner.
+			// La única cookie (la de renovación) solo viaja a /auth, con SameSite=Strict y X-Requested-With.
+			.csrf(csrf -> csrf.ignoringRequestMatchers("/api/**"))
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-			.exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+			.exceptionHandling(errors -> errors.authenticationEntryPoint(unauthorized()).accessDeniedHandler(forbidden()))
 			.httpBasic(basic -> basic.disable())
 			.formLogin(form -> form.disable());
 		return http.build();
+	}
+
+	private static AuthenticationEntryPoint unauthorized() {
+		return (request, response, ex) -> {
+			response.setHeader("WWW-Authenticate", "Bearer");
+			problem(response, HttpStatus.UNAUTHORIZED, "unauthorized", "Inicia sesión",
+					"Falta el token de acceso, no es válido o ya venció.");
+		};
+	}
+
+	private static AccessDeniedHandler forbidden() {
+		return (request, response, ex) -> problem(response, HttpStatus.FORBIDDEN, "forbidden", "No tienes permiso",
+				"Tu rol no puede hacer esto.");
+	}
+
+	/** Problem Details escrito a mano: estos errores pasan antes de llegar a los controladores. */
+	private static void problem(HttpServletResponse response, HttpStatus status, String code, String title,
+			String detail) throws IOException {
+		response.setStatus(status.value());
+		response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+		response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+		String json = "{\"type\":\"https://example.com/problems/" + code + "\",\"title\":\"" + title + "\",\"status\":"
+				+ status.value() + ",\"detail\":\"" + detail + "\",\"code\":\"" + code + "\"}";
+		response.getOutputStream().write(json.getBytes(StandardCharsets.UTF_8));
 	}
 
 }

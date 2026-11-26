@@ -1,5 +1,6 @@
 package co.distrialdana.security.persistence;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import org.hibernate.annotations.CreationTimestamp;
@@ -12,7 +13,6 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
 /** Token de renovación; rota en cada uso y se guarda solo su hash. */
@@ -32,9 +32,9 @@ public class RefreshToken {
 	@Column(name = "token_hash", length = 255, nullable = false)
 	private String tokenHash;
 
-	@OneToOne(fetch = FetchType.LAZY)
-	@JoinColumn(name = "replaced_by_id")
-	private RefreshToken replacedBy;
+	// Solo el id: el token nuevo no se navega desde aquí. La llave foránea sigue en la base
+	@Column(name = "replaced_by_id")
+	private Long replacedById;
 
 	@Column(name = "expires_at", nullable = false)
 	private Instant expiresAt;
@@ -55,6 +55,30 @@ public class RefreshToken {
 		this.expiresAt = expiresAt;
 	}
 
+	/** 7 días, sin pasar el vencimiento de la sesión (ADR-006). */
+	public static final Duration VALIDITY = Duration.ofDays(7);
+
+	/** Ya se usó o se revocó: si vuelve a llegar, es señal de robo. */
+	public boolean isSpent() {
+		return replacedById != null || revokedAt != null;
+	}
+
+	public boolean isExpired(Instant now) {
+		return !now.isBefore(expiresAt);
+	}
+
+	/** Al usarlo se cambia por uno nuevo y deja de servir. */
+	public void replaceWith(RefreshToken next, Instant now) {
+		this.replacedById = next.getId();
+		this.revokedAt = now;
+	}
+
+	public void revoke(Instant now) {
+		if (revokedAt == null) {
+			this.revokedAt = now;
+		}
+	}
+
 	public Long getId() {
 		return id;
 	}
@@ -67,8 +91,8 @@ public class RefreshToken {
 		return tokenHash;
 	}
 
-	public RefreshToken getReplacedBy() {
-		return replacedBy;
+	public Long getReplacedById() {
+		return replacedById;
 	}
 
 	public Instant getExpiresAt() {

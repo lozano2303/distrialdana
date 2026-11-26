@@ -34,6 +34,10 @@ spring:
 distrialdana:
   mail:
     from: ${DISTRIALDANA_MAIL_FROM:no-responder@example.com}
+  security:
+    jwt:
+      # Sin valor por defecto: si falta o mide menos de 256 bits, la API no arranca (ADR-006)
+      secret: ${DISTRIALDANA_SECURITY_JWT_SECRET:}
 
 management:
   health:

@@ -1,0 +1,264 @@
+package co.distrialdana.security.service;
+
+import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.UUID;
+
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import co.distrialdana.platform.ApiException;
+import co.distrialdana.security.AccountLocked;
+import co.distrialdana.security.persistence.AccountLockout;
+import co.distrialdana.security.persistence.AccountLockoutRepository;
+import co.distrialdana.security.persistence.AppUser;
+import co.distrialdana.security.persistence.AppUserRepository;
+import co.distrialdana.security.persistence.AuthSession;
+import co.distrialdana.security.persistence.AuthSessionRepository;
+import co.distrialdana.security.persistence.LoginAttempt;
+import co.distrialdana.security.persistence.LoginAttemptRepository;
+import co.distrialdana.security.persistence.LoginCredentials;
+import co.distrialdana.security.persistence.LoginCredentialsRepository;
+import co.distrialdana.security.persistence.LoginFailureReason;
+import co.distrialdana.security.persistence.RefreshToken;
+import co.distrialdana.security.persistence.RefreshTokenRepository;
+import co.distrialdana.security.persistence.SessionRevokeReason;
+import co.distrialdana.security.persistence.UserRoleRepository;
+
+/**
+ * Inicio de sesión con correo y contraseña, renovación y cierre (HU-SEC-002, HU-SEC-004, ADR-006,
+ * 07-api/authentication.md).
+ * <ul>
+ * <li>Correo inexistente y contraseña mala responden igual: 401 invalid_credentials.</li>
+ * <li>5 fallos en 15 minutos bloquean la cuenta 15 minutos (423); máximo 20 intentos por IP en 15 minutos (429).</li>
+ * <li>Cada intento queda en login_attempt. Los fallos se guardan aunque la respuesta sea un error.</li>
+ * <li>El token de renovación rota en cada uso. Si llega uno ya usado, se revoca la sesión completa.</li>
+ * </ul>
+ */
+@Service
+public class SessionService {
+
+	static final int MAX_ATTEMPTS_PER_IP = 20;
+
+	static final Duration IP_WINDOW = Duration.ofMinutes(15);
+
+	private static final String ACTIVE = "active";
+
+	private static final String PENDING_ACTIVATION = "pending_activation";
+
+	private static final int REFRESH_TOKEN_BYTES = 32;
+
+	private final SecureRandom random = new SecureRandom();
+
+	private final AppUserRepository users;
+
+	private final LoginCredentialsRepository credentials;
+
+	private final AccountLockoutRepository lockouts;
+
+	private final LoginAttemptRepository attempts;
+
+	private final AuthSessionRepository sessions;
+
+	private final RefreshTokenRepository refreshTokens;
+
+	private final UserRoleRepository userRoles;
+
+	private final PasswordEncoder passwordEncoder;
+
+	private final AccessTokens accessTokens;
+
+	private final ApplicationEventPublisher events;
+
+	private final Clock clock;
+
+	/** Para que un correo inexistente tarde lo mismo que una contraseña mala. */
+	private final String dummyHash;
+
+	SessionService(AppUserRepository users, LoginCredentialsRepository credentials, AccountLockoutRepository lockouts,
+			LoginAttemptRepository attempts, AuthSessionRepository sessions, RefreshTokenRepository refreshTokens,
+			UserRoleRepository userRoles, PasswordEncoder passwordEncoder, AccessTokens accessTokens,
+			ApplicationEventPublisher events, Clock clock) {
+		this.users = users;
+		this.credentials = credentials;
+		this.lockouts = lockouts;
+		this.attempts = attempts;
+		this.sessions = sessions;
+		this.refreshTokens = refreshTokens;
+		this.userRoles = userRoles;
+		this.passwordEncoder = passwordEncoder;
+		this.accessTokens = accessTokens;
+		this.events = events;
+		this.clock = clock;
+		this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
+	}
+
+	@Transactional(noRollbackFor = ApiException.class)
+	public SessionTokens login(String email, String password, RequestOrigin origin) {
+		Instant now = now();
+		requireIpBelowLimit(email, origin, now);
+
+		AppUser user = users.findByEmail(email).orElse(null);
+		if (user == null) {
+			passwordEncoder.matches(password, dummyHash);
+			record(null, email, LoginFailureReason.UNKNOWN_EMAIL, origin);
+			throw invalidCredentials();
+		}
+
+		AccountLockout lockout = lockouts.findById(user.getId()).orElseGet(() -> lockouts.save(new AccountLockout(user)));
+		if (lockout.isLocked(now)) {
+			record(user, email, LoginFailureReason.ACCOUNT_LOCKED, origin);
+			throw locked(Duration.between(now, lockout.getLockedUntil()));
+		}
+
+		String hash = credentials.findById(user.getId()).map(LoginCredentials::getPasswordHash).orElse(dummyHash);
+		if (!passwordEncoder.matches(password, hash)) {
+			record(user, email, LoginFailureReason.BAD_PASSWORD, origin);
+			if (lockout.registerFailure(now)) {
+				events.publishEvent(new AccountLocked(user.getId(), lockout.getLockedUntil()));
+			}
+			throw invalidCredentials();
+		}
+
+		// La contraseña es correcta: ahora sí se puede decir por qué no entra
+		String status = user.getStatus().getCode();
+		if (PENDING_ACTIVATION.equals(status)) {
+			record(user, email, LoginFailureReason.EMAIL_NOT_VERIFIED, origin);
+			throw new ApiException(HttpStatus.FORBIDDEN, "email_not_verified", "Falta activar la cuenta",
+					"Escribe el código que te llegó al correo para activar tu cuenta.");
+		}
+		if (!ACTIVE.equals(status)) {
+			record(user, email, LoginFailureReason.ACCOUNT_INACTIVE, origin);
+			throw new ApiException(HttpStatus.FORBIDDEN, "account_inactive", "La cuenta no está activa",
+					"Tu cuenta está suspendida o inactiva. Comunícate con la empresa.");
+		}
+
+		lockout.reset();
+		user.recordLogin(now);
+		attempts.save(new LoginAttempt(user, email, true, null, origin.ipAddress(), origin.userAgent()));
+		AuthSession session = sessions.save(new AuthSession(user, UUID.randomUUID(), origin.ipAddress(),
+				origin.userAgent(), now, now.plus(AuthSession.MAX_DURATION)));
+		return issue(session, now, null);
+	}
+
+	/** Cambia el token de renovación por uno nuevo y entrega un token de acceso nuevo. */
+	@Transactional(noRollbackFor = ApiException.class)
+	public SessionTokens refresh(String rawRefreshToken) {
+		Instant now = now();
+		RefreshToken token = refreshTokens.findByTokenHash(hash(rawRefreshToken))
+			.orElseThrow(SessionService::invalidRefreshToken);
+		AuthSession session = token.getSession();
+
+		if (token.isSpent()) {
+			// Alguien usó un token que ya se había cambiado: puede ser robado. Se cierra toda la sesión.
+			revoke(session, SessionRevokeReason.REFRESH_TOKEN_REUSE, now);
+			throw invalidRefreshToken();
+		}
+		if (token.isExpired(now) || !session.isActive(now)
+				|| !ACTIVE.equals(session.getAppUser().getStatus().getCode())) {
+			throw invalidRefreshToken();
+		}
+
+		return issue(session, now, token);
+	}
+
+	/** Cierra la sesión del token de acceso. Si ya estaba cerrada, no pasa nada. */
+	@Transactional
+	public void logout(UUID sessionId) {
+		Instant now = now();
+		sessions.findByJti(sessionId).ifPresent(session -> revoke(session, SessionRevokeReason.LOGOUT, now));
+	}
+
+	/** Emite los dos tokens. Si viene el token anterior, queda reemplazado por el nuevo. */
+	private SessionTokens issue(AuthSession session, Instant now, RefreshToken previous) {
+		String raw = newRefreshToken();
+		Instant refreshExpires = earliest(now.plus(RefreshToken.VALIDITY), session.getExpiresAt());
+		RefreshToken next = refreshTokens.save(new RefreshToken(session, hash(raw), refreshExpires));
+		if (previous != null) {
+			previous.replaceWith(next, now);
+		}
+		AppUser user = session.getAppUser();
+		String access = accessTokens.issue(user.getId(), session.getJti(), userRoles.findRoleCodes(user.getId()), now);
+		return new SessionTokens(access, AccessTokens.VALIDITY.toSeconds(), raw, refreshExpires);
+	}
+
+	private void revoke(AuthSession session, SessionRevokeReason reason, Instant now) {
+		session.revoke(reason, now);
+		for (RefreshToken open : refreshTokens.findBySessionAndRevokedAtIsNull(session)) {
+			open.revoke(now);
+		}
+	}
+
+	private void requireIpBelowLimit(String email, RequestOrigin origin, Instant now) {
+		InetAddress ip = origin.ipAddress();
+		Instant since = now.minus(IP_WINDOW);
+		if (attempts.countByIpAddressAndCreatedAtAfter(ip, since) >= MAX_ATTEMPTS_PER_IP) {
+			Duration wait = attempts.findFirstByIpAddressAndCreatedAtAfterOrderByCreatedAtAsc(ip, since)
+				.map(oldest -> Duration.between(now, oldest.getCreatedAt().plus(IP_WINDOW)))
+				.orElse(IP_WINDOW);
+			record(users.findByEmail(email).orElse(null), email, LoginFailureReason.IP_LIMIT_REACHED, origin);
+			throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "too_many_attempts", "Demasiados intentos",
+					"Hubo demasiados intentos desde esta conexión. Espera unos minutos.", wait);
+		}
+	}
+
+	private void record(AppUser user, String email, LoginFailureReason reason, RequestOrigin origin) {
+		attempts.save(new LoginAttempt(user, email, false, reason, origin.ipAddress(), origin.userAgent()));
+	}
+
+	private String newRefreshToken() {
+		byte[] bytes = new byte[REFRESH_TOKEN_BYTES];
+		random.nextBytes(bytes);
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+	}
+
+	/**
+	 * El token de renovación tiene 256 bits al azar: un SHA-256 basta para guardarlo sin que se pueda adivinar, y
+	 * permite buscarlo por su hash. Las contraseñas y los códigos, que son cortos, sí van con Argon2.
+	 */
+	static String hash(String rawToken) {
+		try {
+			byte[] digest = MessageDigest.getInstance("SHA-256").digest(rawToken.getBytes(StandardCharsets.UTF_8));
+			return HexFormat.of().formatHex(digest);
+		}
+		catch (NoSuchAlgorithmException ex) {
+			throw new IllegalStateException("La JVM no trae SHA-256", ex);
+		}
+	}
+
+	private static Instant earliest(Instant a, Instant b) {
+		return a.isBefore(b) ? a : b;
+	}
+
+	private Instant now() {
+		return clock.instant().truncatedTo(ChronoUnit.MICROS);
+	}
+
+	private static ApiException invalidCredentials() {
+		return new ApiException(HttpStatus.UNAUTHORIZED, "invalid_credentials", "Correo o contraseña incorrectos",
+				"Revisa tu correo y tu contraseña.");
+	}
+
+	private static ApiException locked(Duration wait) {
+		return new ApiException(HttpStatus.LOCKED, "account_locked", "Cuenta bloqueada por unos minutos",
+				"Hubo demasiados intentos fallidos. Vuelve a intentarlo en unos minutos.", wait);
+	}
+
+	private static ApiException invalidRefreshToken() {
+		return new ApiException(HttpStatus.UNAUTHORIZED, "invalid_refresh_token", "La sesión terminó",
+				"Inicia sesión otra vez.");
+	}
+
+}

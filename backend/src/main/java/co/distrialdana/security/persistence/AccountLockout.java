@@ -1,5 +1,6 @@
 package co.distrialdana.security.persistence;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -51,6 +52,40 @@ public class AccountLockout {
 
 	public AccountLockout(AppUser appUser) {
 		this.appUser = appUser;
+	}
+
+	/** 5 fallos dentro de una ventana de 15 minutos bloquean la cuenta 15 minutos (RNF-SEG-05). */
+	public static final int MAX_FAILURES = 5;
+
+	public static final Duration WINDOW = Duration.ofMinutes(15);
+
+	public static final Duration LOCK = Duration.ofMinutes(15);
+
+	public boolean isLocked(Instant now) {
+		return lockedUntil != null && now.isBefore(lockedUntil);
+	}
+
+	/** Suma un fallo. Devuelve true si con este fallo la cuenta quedó bloqueada. */
+	public boolean registerFailure(Instant now) {
+		if (windowStartedAt == null || !now.isBefore(windowStartedAt.plus(WINDOW))) {
+			windowStartedAt = now;
+			failedAttempts = 0;
+		}
+		failedAttempts++;
+		if (failedAttempts >= MAX_FAILURES) {
+			lockedUntil = now.plus(LOCK);
+			failedAttempts = 0;
+			windowStartedAt = null;
+			return true;
+		}
+		return false;
+	}
+
+	/** Entró bien: se olvidan los fallos anteriores. */
+	public void reset() {
+		failedAttempts = 0;
+		windowStartedAt = null;
+		lockedUntil = null;
 	}
 
 	public UUID getId() {

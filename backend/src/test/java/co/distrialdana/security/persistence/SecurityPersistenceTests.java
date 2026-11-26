@@ -171,7 +171,7 @@ class SecurityPersistenceTests {
 
 	@Test
 	void sessionAndRefreshTokenAreSaved() {
-		AuthSession session = new AuthSession(user, UUID.randomUUID(), IP, "Navegador de prueba",
+		AuthSession session = new AuthSession(user, UUID.randomUUID(), IP, "Navegador de prueba", Instant.now(),
 				Instant.now().plus(7, ChronoUnit.DAYS));
 		em.persist(session);
 		RefreshToken token = new RefreshToken(session, "hash-del-token", Instant.now().plus(7, ChronoUnit.DAYS));
@@ -190,7 +190,7 @@ class SecurityPersistenceTests {
 		assertThat(savedSession.getCreatedAt()).isNotNull();
 		assertThat(savedToken.getSession().getId()).isEqualTo(session.getId());
 		assertThat(savedToken.getTokenHash()).isEqualTo("hash-del-token");
-		assertThat(savedToken.getReplacedBy()).isNull();
+		assertThat(savedToken.getReplacedById()).isNull();
 		assertThat(savedToken.getExpiresAt()).isNotNull();
 		assertThat(savedToken.getRevokedAt()).isNull();
 		assertThat(savedToken.getCreatedAt()).isNotNull();
