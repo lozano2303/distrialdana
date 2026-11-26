@@ -33,6 +33,15 @@ class MailAccountEmailSenderTests {
 	}
 
 	@Test
+	void thePasswordResetEmailCarriesTheCode() {
+		sender.sendPasswordResetCode("laura@example.com", "Laura", "730154");
+
+		SimpleMailMessage message = sent();
+		assertThat(message.getSubject()).contains("contraseña");
+		assertThat(message.getText()).contains("Hola Laura", "730154", "se cierran todas tus sesiones");
+	}
+
+	@Test
 	void theAlreadyRegisteredEmailHasNoCode() {
 		sender.sendAlreadyRegistered("laura@example.com");
 

@@ -1,0 +1,70 @@
+package co.distrialdana.security.service;
+
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+
+import co.distrialdana.platform.ApiException;
+import co.distrialdana.security.persistence.AppUser;
+import co.distrialdana.security.persistence.VerificationCode;
+import co.distrialdana.security.persistence.VerificationCodeRepository;
+import co.distrialdana.security.persistence.VerificationPurpose;
+
+/**
+ * Los códigos de 6 dígitos que llegan por correo (security-rules.md): solo se guarda su hash, vencen a los 15
+ * minutos, aceptan 5 intentos, sirven una sola vez y solo vale el último emitido de cada propósito.
+ */
+@Component
+class VerificationCodes {
+
+	static final Duration VALIDITY = Duration.ofMinutes(15);
+
+	private static final int CODE_BOUND = 1_000_000;
+
+	private final SecureRandom random = new SecureRandom();
+
+	private final VerificationCodeRepository codes;
+
+	private final PasswordEncoder passwordEncoder;
+
+	VerificationCodes(VerificationCodeRepository codes, PasswordEncoder passwordEncoder) {
+		this.codes = codes;
+		this.passwordEncoder = passwordEncoder;
+	}
+
+	/** Emite un código nuevo e invalida los anteriores del mismo propósito. Devuelve el código para el correo. */
+	String issue(AppUser user, VerificationPurpose purpose, Instant now, RequestOrigin origin) {
+		for (VerificationCode previous : codes.findByAppUserAndPurposeAndUsedAtIsNull(user, purpose)) {
+			previous.expire(now);
+		}
+		String code = "%06d".formatted(random.nextInt(CODE_BOUND));
+		codes.save(new VerificationCode(user, purpose, passwordEncoder.encode(code), null, now.plus(VALIDITY),
+				origin.ipAddress()));
+		return code;
+	}
+
+	/**
+	 * Gasta el código si es correcto. Si no, suma un intento y lanza invalid_code: quien llama no debe deshacer la
+	 * transacción, para que el intento quede guardado.
+	 */
+	void consume(AppUser user, VerificationPurpose purpose, String code, Instant now) {
+		VerificationCode stored = codes.findFirstByAppUserAndPurposeAndUsedAtIsNullOrderByCreatedAtDescIdDesc(user, purpose)
+			.filter(found -> found.isUsable(now))
+			.orElseThrow(VerificationCodes::invalidCode);
+		if (!passwordEncoder.matches(code, stored.getCodeHash())) {
+			stored.registerFailedAttempt();
+			throw invalidCode();
+		}
+		stored.markUsed(now);
+	}
+
+	static ApiException invalidCode() {
+		return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "invalid_code", "El código no sirve",
+				"El código no es válido o ya venció. Pide uno nuevo.");
+	}
+
+}

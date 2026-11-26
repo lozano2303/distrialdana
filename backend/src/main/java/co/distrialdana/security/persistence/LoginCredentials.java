@@ -33,7 +33,7 @@ public class LoginCredentials {
 	private String passwordHash;
 
 	@CreationTimestamp
-	@Column(name = "password_changed_at", nullable = false, updatable = false)
+	@Column(name = "password_changed_at", nullable = false)
 	private Instant passwordChangedAt;
 
 	@CreationTimestamp
@@ -50,6 +50,11 @@ public class LoginCredentials {
 	public LoginCredentials(AppUser appUser, String passwordHash) {
 		this.appUser = appUser;
 		this.passwordHash = passwordHash;
+	}
+
+	public void changePassword(String newHash, Instant now) {
+		this.passwordHash = newHash;
+		this.passwordChangedAt = now;
 	}
 
 	public UUID getId() {

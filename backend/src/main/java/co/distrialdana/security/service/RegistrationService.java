@@ -1,8 +1,6 @@
 package co.distrialdana.security.service;
 
-import java.security.SecureRandom;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -38,8 +36,6 @@ import co.distrialdana.security.persistence.UserStatusHistory;
 import co.distrialdana.security.persistence.UserStatusHistoryRepository;
 import co.distrialdana.security.persistence.UserStatusRepository;
 import co.distrialdana.security.persistence.UserType;
-import co.distrialdana.security.persistence.VerificationCode;
-import co.distrialdana.security.persistence.VerificationCodeRepository;
 import co.distrialdana.security.persistence.VerificationPurpose;
 
 /**
@@ -53,17 +49,11 @@ import co.distrialdana.security.persistence.VerificationPurpose;
 @Service
 public class RegistrationService {
 
-	static final Duration CODE_VALIDITY = Duration.ofMinutes(15);
-
 	private static final String PENDING_ACTIVATION = "pending_activation";
 
 	private static final String ACTIVE = "active";
 
 	private static final String CUSTOMER_ROLE = "customer";
-
-	private static final int CODE_BOUND = 1_000_000;
-
-	private final SecureRandom random = new SecureRandom();
 
 	private final AppUserRepository users;
 
@@ -83,7 +73,7 @@ public class RegistrationService {
 
 	private final PolicyAcceptanceRepository acceptances;
 
-	private final VerificationCodeRepository codes;
+	private final VerificationCodes codes;
 
 	private final PasswordEncoder passwordEncoder;
 
@@ -97,7 +87,7 @@ public class RegistrationService {
 	RegistrationService(AppUserRepository users, UserProfileRepository profiles, LoginCredentialsRepository credentials,
 			UserStatusRepository statuses, UserStatusHistoryRepository statusHistory, RoleRepository roles,
 			UserRoleRepository userRoles, LegalDocumentRepository legalDocuments, PolicyAcceptanceRepository acceptances,
-			VerificationCodeRepository codes, PasswordEncoder passwordEncoder, AccountEmailSender emails,
+			VerificationCodes codes, PasswordEncoder passwordEncoder, AccountEmailSender emails,
 			ApplicationEventPublisher events, Clock clock) {
 		this.users = users;
 		this.profiles = profiles;
@@ -136,7 +126,7 @@ public class RegistrationService {
 			acceptances.save(new PolicyAcceptance(user, document, origin.ipAddress(), origin.userAgent()));
 		}
 
-		String code = issueCode(user, now, origin);
+		String code = codes.issue(user, VerificationPurpose.ACCOUNT_ACTIVATION, now, origin);
 		emails.sendActivationCode(user.getEmail(), command.firstName(), code);
 
 		events.publishEvent(new UserRegistered(user.getId()));
@@ -152,19 +142,9 @@ public class RegistrationService {
 		Instant now = now();
 		AppUser user = users.findByEmail(email)
 			.filter(found -> PENDING_ACTIVATION.equals(found.getStatus().getCode()))
-			.orElseThrow(RegistrationService::invalidCode);
-		VerificationCode stored = codes
-			.findFirstByAppUserAndPurposeAndUsedAtIsNullOrderByCreatedAtDescIdDesc(user,
-					VerificationPurpose.ACCOUNT_ACTIVATION)
-			.filter(found -> found.isUsable(now))
-			.orElseThrow(RegistrationService::invalidCode);
+			.orElseThrow(VerificationCodes::invalidCode);
+		codes.consume(user, VerificationPurpose.ACCOUNT_ACTIVATION, code, now);
 
-		if (!passwordEncoder.matches(code, stored.getCodeHash())) {
-			stored.registerFailedAttempt();
-			throw invalidCode();
-		}
-
-		stored.markUsed(now);
 		UserStatus active = status(ACTIVE);
 		user.activate(active, now);
 		statusHistory.save(new UserStatusHistory(user, active, null, "Activó la cuenta con el código del correo"));
@@ -181,19 +161,8 @@ public class RegistrationService {
 		}
 		AppUser user = pending.get();
 		String firstName = profiles.findById(user.getId()).map(UserProfile::getFirstName).orElse("");
-		String code = issueCode(user, now, origin);
+		String code = codes.issue(user, VerificationPurpose.ACCOUNT_ACTIVATION, now, origin);
 		emails.sendActivationCode(user.getEmail(), firstName, code);
-	}
-
-	private String issueCode(AppUser user, Instant now, RequestOrigin origin) {
-		for (VerificationCode previous : codes.findByAppUserAndPurposeAndUsedAtIsNull(user,
-				VerificationPurpose.ACCOUNT_ACTIVATION)) {
-			previous.expire(now);
-		}
-		String code = "%06d".formatted(random.nextInt(CODE_BOUND));
-		codes.save(new VerificationCode(user, VerificationPurpose.ACCOUNT_ACTIVATION, passwordEncoder.encode(code), null,
-				now.plus(CODE_VALIDITY), origin.ipAddress()));
-		return code;
 	}
 
 	/** Hay que aceptar exactamente los documentos vigentes: ni uno viejo ni que falte uno. */
@@ -215,11 +184,6 @@ public class RegistrationService {
 
 	private UserStatus status(String code) {
 		return statuses.findByCode(code).orElseThrow();
-	}
-
-	private static ApiException invalidCode() {
-		return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "invalid_code", "El código no sirve",
-				"El código no es válido o ya venció. Pide uno nuevo.");
 	}
 
 }
