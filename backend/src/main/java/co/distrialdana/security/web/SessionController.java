@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import co.distrialdana.platform.ApiException;
+import co.distrialdana.security.service.GoogleLoginService;
 import co.distrialdana.security.service.RequestOrigin;
 import co.distrialdana.security.service.SessionService;
 import co.distrialdana.security.service.SessionTokens;
@@ -47,10 +48,13 @@ class SessionController {
 
 	private final SessionService sessions;
 
+	private final GoogleLoginService google;
+
 	private final Clock clock;
 
-	SessionController(SessionService sessions, Clock clock) {
+	SessionController(SessionService sessions, GoogleLoginService google, Clock clock) {
 		this.sessions = sessions;
+		this.google = google;
 		this.clock = clock;
 	}
 
@@ -60,6 +64,15 @@ class SessionController {
 			@RequestHeader(name = "X-Client-Type", required = false) String clientType, HttpServletRequest http) {
 		requireRequestedWith(requestedWith);
 		SessionTokens tokens = sessions.login(request.email(), request.password(), origin(http));
+		return started(tokens, clientType);
+	}
+
+	@PostMapping("/google")
+	ResponseEntity<SessionResponse> google(@Valid @RequestBody GoogleLoginRequest request,
+			@RequestHeader(name = "X-Requested-With", required = false) String requestedWith,
+			@RequestHeader(name = "X-Client-Type", required = false) String clientType, HttpServletRequest http) {
+		requireRequestedWith(requestedWith);
+		SessionTokens tokens = google.login(request.idToken(), request.acceptedDocumentIds(), origin(http));
 		return started(tokens, clientType);
 	}
 

@@ -38,6 +38,10 @@ distrialdana:
     jwt:
       # Sin valor por defecto: si falta o mide menos de 256 bits, la API no arranca (ADR-006)
       secret: ${DISTRIALDANA_SECURITY_JWT_SECRET:}
+    google:
+      # Los client ID de Google separados por coma (web y, cuando exista, la app de Android).
+      # Vacío: POST /auth/google responde 503 y lo demás funciona igual.
+      client-id: ${DISTRIALDANA_SECURITY_GOOGLE_CLIENT_ID:}
 
 management:
   health:

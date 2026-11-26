@@ -30,7 +30,7 @@ import jakarta.servlet.http.HttpServletResponse;
 class SecurityConfiguration {
 
 	static final String[] PUBLIC_AUTH = { "/api/v1/security/auth/register", "/api/v1/security/auth/activate",
-			"/api/v1/security/auth/codes/resend", "/api/v1/security/auth/login", "/api/v1/security/auth/refresh",
+			"/api/v1/security/auth/codes/resend", "/api/v1/security/auth/login", "/api/v1/security/auth/google", "/api/v1/security/auth/refresh",
 			"/api/v1/security/auth/password-reset", "/api/v1/security/auth/password-reset/confirm" };
 
 	@Bean

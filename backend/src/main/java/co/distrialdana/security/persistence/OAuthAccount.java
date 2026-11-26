@@ -60,6 +60,12 @@ public class OAuthAccount {
 		this.email = email;
 	}
 
+	/** Cada inicio de sesión guarda cuándo y con qué correo lo reportó Google, que puede cambiar. */
+	public void recordUse(String reportedEmail, Instant now) {
+		this.email = reportedEmail;
+		this.lastUsedAt = now;
+	}
+
 	public Long getId() {
 		return id;
 	}
