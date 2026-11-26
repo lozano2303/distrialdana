@@ -1,11 +1,7 @@
 package co.distrialdana.security.service;
 
 import java.net.InetAddress;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.Collection;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -70,8 +66,8 @@ public class RoleAssignmentService {
 	}
 
 	/**
-	 * Reemplaza los roles del usuario y devuelve su versión nueva, para el ETag. {@code ifMatch} es opcional: si llega
-	 * y no es la versión actual, alguien los cambió antes y responde 412.
+	 * Reemplaza los roles del usuario y devuelve su versión nueva, para el ETag. {@code ifMatch} es opcional por ahora:
+	 * si llega y no es la versión actual de GET /users/{userId}, alguien cambió el usuario antes y responde 412.
 	 */
 	@Transactional
 	public String replaceRoles(UUID adminId, UUID userId, Collection<String> requested, String ifMatch,
@@ -81,9 +77,10 @@ public class RoleAssignmentService {
 		Set<String> before = current.stream()
 			.map(assigned -> assigned.getRole().getCode())
 			.collect(Collectors.toCollection(TreeSet::new));
-		if (ifMatch != null && !"*".equals(ifMatch) && !tag(before).equals(ifMatch)) {
-			throw new ApiException(HttpStatus.PRECONDITION_FAILED, "precondition_failed", "Alguien cambió los roles",
-					"Los roles de este usuario cambiaron mientras los editabas. Vuelve a cargarlos.");
+		String status = user.getStatus().getCode();
+		if (ifMatch != null && !"*".equals(ifMatch) && !UserTags.of(status, before).equals(ifMatch)) {
+			throw new ApiException(HttpStatus.PRECONDITION_FAILED, "precondition_failed", "Alguien cambió este usuario",
+					"Los roles o el estado de este usuario cambiaron mientras los editabas. Vuelve a cargarlo.");
 		}
 
 		Set<String> wanted = new TreeSet<>(requested);
@@ -104,7 +101,7 @@ public class RoleAssignmentService {
 			}
 		}
 		if (before.equals(wanted)) {
-			return tag(before);
+			return UserTags.of(status, before);
 		}
 		if (before.contains(ADMIN) && !wanted.contains(ADMIN)) {
 			requireAnotherAdmin(userId);
@@ -123,7 +120,7 @@ public class RoleAssignmentService {
 		}
 		audit.save(new AuditLog(admin, "security", "user_role.update", "app_user", userId.toString(),
 				rolesJson(before), rolesJson(wanted), ipAddress));
-		return tag(wanted);
+		return UserTags.of(status, wanted);
 	}
 
 	/** Con la fila del rol bloqueada, dos quitas a la vez no pueden dejar la plataforma sin administrador. */
@@ -138,17 +135,6 @@ public class RoleAssignmentService {
 	/** Los códigos salen del catálogo (minúsculas y guion bajo), así que no hace falta escaparlos. */
 	private static String rolesJson(Set<String> codes) {
 		return codes.stream().map(code -> "\"" + code + "\"").collect(Collectors.joining(",", "{\"roles\":[", "]}"));
-	}
-
-	private static String tag(Collection<String> codes) {
-		String joined = String.join(",", new TreeSet<>(codes));
-		try {
-			byte[] digest = MessageDigest.getInstance("SHA-256").digest(joined.getBytes(StandardCharsets.UTF_8));
-			return "\"" + HexFormat.of().formatHex(digest, 0, 8) + "\"";
-		}
-		catch (NoSuchAlgorithmException ex) {
-			throw new IllegalStateException("La JVM no tiene SHA-256", ex);
-		}
 	}
 
 	private static ApiException userNotFound() {

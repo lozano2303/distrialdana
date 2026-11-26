@@ -81,6 +81,11 @@ public class AppUser {
 		this.emailVerifiedAt = verifiedAt;
 	}
 
+	/** El administrador cambia el estado (suspender, reactivar o desactivar). */
+	public void changeStatus(UserStatus newStatus) {
+		this.status = newStatus;
+	}
+
 	public void recordLogin(Instant now) {
 		this.lastLoginAt = now;
 	}
