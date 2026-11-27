@@ -21,6 +21,7 @@
 		<findsecbugs.version>1.14.0</findsecbugs.version>
 		<bouncycastle.version>1.87</bouncycastle.version>
 		<bucket4j.version>8.22.0</bucket4j.version>
+		<awssdk.version>2.58.0</awssdk.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -71,6 +72,26 @@
 		<dependency>
 			<groupId>com.github.ben-manes.caffeine</groupId>
 			<artifactId>caffeine</artifactId>
+		</dependency>
+		<!-- Archivos en un almacenamiento compatible con S3: RustFS en local, pruebas y el VPS (ADR-011).
+		     Con el cliente HTTP del JDK: sin Netty ni Apache HttpClient -->
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>s3</artifactId>
+			<exclusions>
+				<exclusion>
+					<groupId>software.amazon.awssdk</groupId>
+					<artifactId>netty-nio-client</artifactId>
+				</exclusion>
+				<exclusion>
+					<groupId>software.amazon.awssdk</groupId>
+					<artifactId>apache-client</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>url-connection-client</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.flywaydb</groupId>
@@ -138,6 +159,13 @@
 	</dependencies>
 	<dependencyManagement>
 		<dependencies>
+			<dependency>
+				<groupId>software.amazon.awssdk</groupId>
+				<artifactId>bom</artifactId>
+				<version>${awssdk.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
 			<dependency>
 				<groupId>org.springframework.modulith</groupId>
 				<artifactId>spring-modulith-bom</artifactId>
