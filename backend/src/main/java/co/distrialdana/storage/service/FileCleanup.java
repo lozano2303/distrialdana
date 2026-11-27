@@ -1,7 +1,5 @@
 package co.distrialdana.storage.service;
 
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -11,11 +9,12 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import co.distrialdana.platform.AdvisoryLock;
 
 /**
  * La limpieza nocturna de archivos (02-storage.dbml, retención; RNF-AUD-02 y RNF-PRI-05).
@@ -49,7 +48,11 @@ public class FileCleanup {
 
 	private final Clock clock;
 
-	FileCleanup(NamedParameterJdbcTemplate jdbc, TransactionTemplate tx, ObjectStore objects, Clock clock) {
+	private final AdvisoryLock lock;
+
+	FileCleanup(NamedParameterJdbcTemplate jdbc, TransactionTemplate tx, ObjectStore objects, Clock clock,
+			AdvisoryLock lock) {
+		this.lock = lock;
 		this.jdbc = jdbc;
 		this.tx = tx;
 		this.objects = objects;
@@ -64,35 +67,17 @@ public class FileCleanup {
 	}
 
 	public Result run() {
-		// El candado vive en su propia conexión mientras dura la limpieza; el trabajo usa otras
-		Result result = jdbc.getJdbcTemplate().execute((ConnectionCallback<Result>) connection -> {
-			if (!lock(connection, "select pg_try_advisory_lock(?)")) {
-				return new Result(false, 0, 0, 0);
-			}
-			try {
-				Instant now = clock.instant();
-				int orphans = retireOrphans(now);
-				int[] purged = purgeContent(now);
-				return new Result(true, orphans, purged[0], purged[1]);
-			}
-			finally {
-				lock(connection, "select pg_advisory_unlock(?)");
-			}
-		});
-		if (result != null && result.ran()) {
+		Result result = lock.runExclusively(LOCK_KEY, () -> {
+			Instant now = clock.instant();
+			int orphans = retireOrphans(now);
+			int[] purged = purgeContent(now);
+			return new Result(true, orphans, purged[0], purged[1]);
+		}).orElse(new Result(false, 0, 0, 0));
+		if (result.ran()) {
 			log.info("Limpieza de archivos: {} huérfanos retirados, {} contenidos borrados, {} fallaron",
 					result.orphans(), result.purged(), result.failed());
 		}
 		return result;
-	}
-
-	private static boolean lock(java.sql.Connection connection, String sql) throws java.sql.SQLException {
-		try (PreparedStatement statement = connection.prepareStatement(sql)) {
-			statement.setLong(1, LOCK_KEY);
-			try (ResultSet rs = statement.executeQuery()) {
-				return rs.next() && rs.getBoolean(1);
-			}
-		}
 	}
 
 	/** Retira los huérfanos y deja su contenido listo para borrarse ya. */
