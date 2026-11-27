@@ -275,6 +275,20 @@ public class FileService {
 				insert into storage.file_change_log (stored_file_id, action, changed_by, ip_address, created_at)
 				values (:fileId, 'removed', :userId, cast(:ip as inet), :now)
 				""", params);
+		// El contenido se borra con el plazo de la categoría, como si lo hubieran reemplazado. Sin plazo (PDF de
+		// órdenes), no se borra nunca
+		FileRow file = find(fileId).orElseThrow();
+		Category category = categories.find(file.category()).orElseThrow();
+		Integer days = category.purgeAfterReplacedDays() != null ? category.purgeAfterReplacedDays()
+				: category.purgeAfterUploadDays();
+		if (days != null) {
+			jdbc.update("""
+					update storage.file_version
+					set purge_content_after = least(coalesce(purge_content_after, cast(:purge as timestamptz)),
+					                                cast(:purge as timestamptz))
+					where stored_file_id = :fileId and content_purged_at is null
+					""", params.addValue("purge", Timestamp.from(now.plus(Duration.ofDays(days)))));
+		}
 	}
 
 	/** La URL pública de una imagen del catálogo, o vacío si el archivo no es público o no existe. */
