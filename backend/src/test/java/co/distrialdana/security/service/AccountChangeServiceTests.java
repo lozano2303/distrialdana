@@ -143,7 +143,6 @@ class AccountChangeServiceTests {
 		assertThat(openReason(current)).isEqualTo("abierta");
 		assertThat(openReason(other)).isEqualTo("password_change");
 		assertThat(sessions.login(email, NEW_PASSWORD, origin).accessToken()).isNotBlank();
-		verify(emails).sendPasswordChanged(email, "Laura");
 	}
 
 	@Test
@@ -158,7 +157,6 @@ class AccountChangeServiceTests {
 
 		assertThat(failure(() -> account.changePassword(userId, current, PASSWORD, NEW_PASSWORD, origin)).getCode())
 			.isEqualTo("account_locked");
-		verify(emails, never()).sendPasswordChanged(anyString(), anyString());
 	}
 
 	@Test

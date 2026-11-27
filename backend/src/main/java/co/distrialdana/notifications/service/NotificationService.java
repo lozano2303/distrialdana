@@ -27,6 +27,7 @@ import co.distrialdana.platform.ApiException;
  * <ul>
  * <li>Cada aviso se guarda ya armado con su plantilla: queda como se vio aunque la plantilla cambie.</li>
  * <li>Un mismo evento no genera dos veces el mismo aviso para la misma persona.</li>
+ * <li>Si el tipo va también por correo, el correo se encola junto con el aviso (CA2).</li>
  * <li>Cada persona solo ve los suyos (CA4); borrar los esconde al instante y la purga los elimina después.</li>
  * </ul>
  */
@@ -41,9 +42,12 @@ public class NotificationService {
 
 	private final Clock clock;
 
-	NotificationService(NamedParameterJdbcTemplate jdbc, Clock clock) {
+	private final EmailQueue emails;
+
+	NotificationService(NamedParameterJdbcTemplate jdbc, Clock clock, EmailQueue emails) {
 		this.jdbc = jdbc;
 		this.clock = clock;
+		this.emails = emails;
 	}
 
 	public record NotificationView(UUID notificationId, String type, String title, String body, String linkPath,
@@ -80,11 +84,12 @@ public class NotificationService {
 		}
 		Template template = found.getFirst();
 		String title = render(template.subject(), notice.values());
-		int inserted = jdbc.update("""
+		List<UUID> inserted = jdbc.queryForList("""
 				insert into notifications.notification (notification_type_id, recipient_app_user_id, title, body,
 				  link_path, source_module, source_entity_id, source_event_id, created_at)
 				values (:typeId, :recipient, :title, :body, :link, :module, :entity, :event, :now)
 				on conflict (source_event_id, recipient_app_user_id, notification_type_id) do nothing
+				returning notification_id
 				""", new MapSqlParameterSource().addValue("typeId", template.typeId())
 			.addValue("recipient", notice.recipientId())
 			.addValue("title", title.length() > MAX_TITLE ? title.substring(0, MAX_TITLE) : title)
@@ -93,8 +98,13 @@ public class NotificationService {
 			.addValue("module", notice.sourceModule())
 			.addValue("entity", notice.sourceEntityId())
 			.addValue("event", notice.sourceEventId())
-			.addValue("now", Timestamp.from(clock.instant())));
-		return inserted == 1;
+			.addValue("now", Timestamp.from(clock.instant())), UUID.class);
+		if (inserted.isEmpty()) {
+			return false;
+		}
+		// En la misma transacción: si el Outbox entrega el evento otra vez, tampoco se repite el correo
+		emails.enqueue(template.typeId(), inserted.getFirst(), notice.recipientId(), notice.values());
+		return true;
 	}
 
 	/** Los avisos de una persona, los más nuevos primero, sin los que borró. */

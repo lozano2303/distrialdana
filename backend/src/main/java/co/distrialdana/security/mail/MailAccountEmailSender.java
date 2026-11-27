@@ -8,8 +8,9 @@ import org.springframework.stereotype.Component;
 import co.distrialdana.security.service.AccountEmailSender;
 
 /**
- * Envía los correos de la cuenta con Spring Mail: en local llegan a Mailpit. Es provisional: cuando exista el
- * módulo de notificaciones, los correos con código pasan por su cola, sin guardar su contenido.
+ * Envía los correos de la cuenta con Spring Mail: en local llegan a Mailpit. Estos se envían en el momento y
+ * no pasan por la cola de notificaciones: así los códigos nunca quedan guardados. Los avisos (por ejemplo, "tu
+ * contraseña cambió") sí salen de esa cola.
  */
 @Component
 class MailAccountEmailSender implements AccountEmailSender {
@@ -58,16 +59,6 @@ class MailAccountEmailSender implements AccountEmailSender {
 				Alguien intentó registrarse con este correo, pero ya tiene una cuenta.
 				Si fuiste tú, inicia sesión o recupera tu contraseña. Si no, ignora este correo.
 				""");
-	}
-
-	@Override
-	public void sendPasswordChanged(String email, String firstName) {
-		send(email, "Tu contraseña cambió", """
-				Hola {nombre}:
-
-				La contraseña de tu cuenta en Distrialdana acaba de cambiar y se cerraron tus otras sesiones.
-				Si no fuiste tú, recupera tu contraseña de inmediato con "¿Olvidaste tu contraseña?".
-				""".replace("{nombre}", firstName));
 	}
 
 	@Override

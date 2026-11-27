@@ -16,7 +16,7 @@ import co.distrialdana.platform.AdvisoryLock;
 
 /**
  * La purga nocturna de avisos (03-notifications.dbml, retención): los borrados por su dueño, los leídos a los 180 días
- * y los sin leer a los 365. Por tandas, con un candado para que dos workers no lo hagan a la vez.
+ * y los sin leer a los 365; y los correos ya enviados, fallidos o cancelados, a los 90. Por tandas, con un candado para que dos workers no lo hagan a la vez.
  */
 @Service
 public class NotificationPurge {
@@ -24,6 +24,8 @@ public class NotificationPurge {
 	static final Duration READ_KEPT = Duration.ofDays(180);
 
 	static final Duration UNREAD_KEPT = Duration.ofDays(365);
+
+	static final Duration EMAIL_KEPT = Duration.ofDays(90);
 
 	static final int BATCH = 1000;
 
@@ -69,12 +71,32 @@ public class NotificationPurge {
 					break;
 				}
 			}
-			return total;
+			int emails = purgeEmails(now);
+			log.info("Purga de avisos: {} avisos y {} correos borrados", total, emails);
+			return total + emails;
 		}).orElse(-1);
-		if (deleted >= 0) {
-			log.info("Purga de avisos: {} borrados", deleted);
-		}
 		return deleted;
+	}
+
+	/** Los correos enviados, fallidos o cancelados hace más de 90 días. Los pendientes nunca se borran. */
+	private int purgeEmails(Instant now) {
+		MapSqlParameterSource params = new MapSqlParameterSource().addValue("limit", BATCH)
+			.addValue("cutoff", Timestamp.from(now.minus(EMAIL_KEPT)));
+		int total = 0;
+		for (int batch = 0; batch < MAX_BATCHES; batch++) {
+			Integer count = tx.execute(status -> jdbc.update("""
+					delete from notifications.email_delivery where email_delivery_id in (
+					  select email_delivery_id from notifications.email_delivery
+					  where status in ('sent', 'failed', 'cancelled') and updated_at < :cutoff
+					  limit :limit)
+					""", params));
+			int rows = count == null ? 0 : count;
+			total += rows;
+			if (rows < BATCH) {
+				break;
+			}
+		}
+		return total;
 	}
 
 }

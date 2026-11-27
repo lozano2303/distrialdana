@@ -66,7 +66,7 @@ public class AccountChangeService {
 		passwords.requireNotRecent(user, newPassword);
 		passwords.apply(user, newPassword, now());
 		sessions.revokeOthers(userId, currentSessionId, SessionRevokeReason.PASSWORD_CHANGE);
-		emails.sendPasswordChanged(user.getEmail(), firstName(user));
+		// El correo de aviso sale de la cola de notificaciones, con el evento PasswordChanged
 	}
 
 	/** Envía el código al correo nuevo, o el aviso si ese correo ya tiene cuenta. Responde igual en los dos casos. */
