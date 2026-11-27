@@ -49,6 +49,9 @@ distrialdana:
       client-id: ${DISTRIALDANA_SECURITY_GOOGLE_CLIENT_ID:}
     # TD-021: si ningún administrador ha entrado nunca, el proceso api crea uno con este correo al arrancar
     bootstrap-admin-email: ${DISTRIALDANA_BOOTSTRAP_ADMIN_EMAIL:}
+    purge:
+      # Purga nocturna en el worker (hora de Colombia): intentos, sesiones y códigos vencidos (RNF-AUD-03)
+      cron: "0 15 2 * * *"
   storage:
     # RustFS (o cualquier servicio compatible con S3, ADR-011). Sin valores por defecto para las llaves
     endpoint: ${DISTRIALDANA_STORAGE_ENDPOINT:http://localhost:9000}
