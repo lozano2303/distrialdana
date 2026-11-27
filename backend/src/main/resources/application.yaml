@@ -30,6 +30,16 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  modulith:
+    events:
+      # El Outbox (ADR-002) vive en platform.event_publication, que crea Flyway
+      jdbc:
+        schema: platform
+        # Apagado a propósito: si falta, Modulith intenta crear la tabla (y el usuario de la aplicación no puede)
+        schema-initialization:
+          enabled: false
+      # Los pendientes los reenvía el worker cada pocos minutos; nadie los reenvía al arrancar
+      republish-outstanding-events-on-restart: false
   servlet:
     multipart:
       # El mayor de los tamaños por categoría (TD-013); cada categoría revisa el suyo

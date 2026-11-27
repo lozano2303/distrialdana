@@ -129,7 +129,7 @@ public class SessionService {
 		if (!passwordEncoder.matches(password, hash)) {
 			record(user, email, LoginFailureReason.BAD_PASSWORD, origin);
 			if (lockout.registerFailure(now)) {
-				events.publishEvent(new AccountLocked(user.getId(), lockout.getLockedUntil()));
+				events.publishEvent(AccountLocked.of(user.getId(), lockout.getLockedUntil()));
 			}
 			throw invalidCredentials();
 		}
@@ -197,7 +197,7 @@ public class SessionService {
 		if (!passwordEncoder.matches(password, hash)) {
 			record(user, user.getEmail(), LoginFailureReason.BAD_PASSWORD, origin);
 			if (lockout.registerFailure(now)) {
-				events.publishEvent(new AccountLocked(user.getId(), lockout.getLockedUntil()));
+				events.publishEvent(AccountLocked.of(user.getId(), lockout.getLockedUntil()));
 			}
 			throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "invalid_current_password",
 					"La contraseña no es correcta", "Escribe la contraseña con la que entras hoy.");
