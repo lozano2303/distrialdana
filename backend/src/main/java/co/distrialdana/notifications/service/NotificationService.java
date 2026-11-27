@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import co.distrialdana.notifications.Notifications.Notice;
 import co.distrialdana.platform.ApiException;
+import co.distrialdana.realtime.RealtimeSignals;
 
 /**
  * Los avisos dentro de la plataforma (HU-NOT-001).
@@ -28,6 +30,7 @@ import co.distrialdana.platform.ApiException;
  * <li>Cada aviso se guarda ya armado con su plantilla: queda como se vio aunque la plantilla cambie.</li>
  * <li>Un mismo evento no genera dos veces el mismo aviso para la misma persona.</li>
  * <li>Si el tipo va también por correo, el correo se encola junto con el aviso (CA2).</li>
+ * <li>Cada aviso nuevo le llega al instante a quien tenga la plataforma abierta ({@link NotificationPush}).</li>
  * <li>Cada persona solo ve los suyos (CA4); borrar los esconde al instante y la purga los elimina después.</li>
  * </ul>
  */
@@ -44,10 +47,13 @@ public class NotificationService {
 
 	private final EmailQueue emails;
 
-	NotificationService(NamedParameterJdbcTemplate jdbc, Clock clock, EmailQueue emails) {
+	private final RealtimeSignals signals;
+
+	NotificationService(NamedParameterJdbcTemplate jdbc, Clock clock, EmailQueue emails, RealtimeSignals signals) {
 		this.jdbc = jdbc;
 		this.clock = clock;
 		this.emails = emails;
+		this.signals = signals;
 	}
 
 	public record NotificationView(UUID notificationId, String type, String title, String body, String linkPath,
@@ -104,7 +110,22 @@ public class NotificationService {
 		}
 		// En la misma transacción: si el Outbox entrega el evento otra vez, tampoco se repite el correo
 		emails.enqueue(template.typeId(), inserted.getFirst(), notice.recipientId(), notice.values());
+		// Y el aviso al instante: PostgreSQL solo lo entrega si esta transacción se confirma (ADR-016)
+		signals.notify(NotificationPush.TYPE, Map.of("userId", notice.recipientId().toString(), "notificationId",
+				inserted.getFirst().toString()));
 		return true;
+	}
+
+	/** Un aviso de una persona, si es suyo y no lo borró. */
+	@Transactional(readOnly = true)
+	public Optional<NotificationView> find(UUID userId, UUID notificationId) {
+		return jdbc.query("""
+				select n.notification_id, t.code, n.title, n.body, n.link_path, n.read_at, n.created_at
+				from notifications.notification n
+				join notifications.notification_type t on t.notification_type_id = n.notification_type_id
+				where n.notification_id = :id and n.recipient_app_user_id = :userId and n.dismissed_at is null
+				""", new MapSqlParameterSource().addValue("id", notificationId).addValue("userId", userId),
+				(rs, row) -> row(rs).view()).stream().findFirst();
 	}
 
 	/** Los avisos de una persona, los más nuevos primero, sin los que borró. */
