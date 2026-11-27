@@ -1,6 +1,6 @@
 # Servicios de apoyo para local (10-devops/local-setup.md).
 # Desde la raíz del monorepo:
-#   docker compose --env-file .env -f infra/compose.yaml up -d postgres flyway mailpit
+#   docker compose --env-file .env -f infra/compose.yaml up -d postgres flyway rustfs mailpit
 name: distrialdana
 
 services:
@@ -43,6 +43,25 @@ services:
       - ../backend/src/main/resources/db/seed:/flyway/seed:ro
     command: migrate
 
+  # Archivos compatibles con S3 (ADR-011). API en el 9000 y consola en http://localhost:9001
+  rustfs:
+    image: rustfs/rustfs:1.0.5
+    environment:
+      RUSTFS_ACCESS_KEY: ${DISTRIALDANA_STORAGE_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${DISTRIALDANA_STORAGE_SECRET_KEY}
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: http://localhost:9001
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:9000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   # Atrapa los correos en local: nada sale a internet. Se ven en http://localhost:8025
   mailpit:
     image: axllent/mailpit:v1.34.0
@@ -57,3 +76,4 @@ services:
 
 volumes:
   postgres-data:
+  rustfs-data:

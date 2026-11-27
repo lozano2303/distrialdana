@@ -82,7 +82,10 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 				case 405 -> new StandardProblem("method_not_allowed", "Método no permitido",
 						"Esta ruta no acepta ese método.");
 				case 406, 415 -> new StandardProblem("unsupported_media_type", "Formato no soportado",
-						"Usa application/json.");
+						"Usa application/json, o multipart/form-data para subir archivos.");
+				// El límite general de subida (spring.servlet.multipart); cada categoría revisa además el suyo
+				case 413 -> new StandardProblem("file_too_large", "El archivo es muy grande",
+						"El máximo para cualquier archivo es 20 MB.");
 				default -> new StandardProblem("request_failed", "No se pudo atender la petición",
 						"Inténtalo de nuevo más tarde.");
 			};
