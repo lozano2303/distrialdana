@@ -81,6 +81,11 @@ class S3ObjectStore implements ObjectStore, DisposableBean {
 	}
 
 	@Override
+	public void delete(String bucket, String key) {
+		s3.deleteObject(request -> request.bucket(bucket).key(key));
+	}
+
+	@Override
 	public URI signedDownload(String bucket, String key, Duration ttl, String downloadName) {
 		String disposition = "attachment; filename=\"" + asciiName(downloadName) + "\"; filename*=UTF-8''"
 				+ UriUtils.encode(downloadName, StandardCharsets.UTF_8);

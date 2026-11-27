@@ -62,6 +62,9 @@ distrialdana:
     # Dónde se ven las imágenes del catálogo: en producción, la CDN delante del bucket público
     public-url: ${DISTRIALDANA_STORAGE_PUBLIC_URL:http://localhost:9000/distrialdana-public}
     download-link-ttl: 5m
+    cleanup:
+      # Limpieza nocturna en el worker (hora de Colombia): huérfanos y contenido vencido, antes del respaldo de las 3:00
+      cron: "0 30 2 * * *"
   rate-limit:
     # TD-012: límites por IP y por correo. Las pruebas los apagan, salvo las suyas
     enabled: true
