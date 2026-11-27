@@ -1,0 +1,112 @@
+// El token de acceso vive solo en memoria (07-api/authentication.md). Al cargar la página o antes de que venza,
+// se pide uno nuevo con la cookie de renovación, que es HttpOnly y solo viaja a /api/v1/security/auth.
+
+const REFRESH_URL = "/api/v1/security/auth/refresh";
+/** Se renueva un minuto antes de vencer. */
+const MARGIN_MS = 60_000;
+
+type Listener = (token: string | null) => void;
+
+export class TokenStore {
+  private token: string | null = null;
+  private expiresAt = 0;
+  private refreshing: Promise<boolean> | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly listeners = new Set<Listener>();
+
+  constructor(
+    private readonly doFetch: typeof fetch = (input, init) => fetch(input, init),
+    private readonly now: () => number = () => Date.now(),
+  ) {}
+
+  get current(): string | null {
+    return this.token;
+  }
+
+  set(token: string, expiresInSeconds: number): void {
+    this.token = token;
+    this.expiresAt = this.now() + expiresInSeconds * 1000;
+    clearTimeout(this.timer);
+    const wait = Math.max(this.expiresAt - this.now() - MARGIN_MS, 0);
+    this.timer = setTimeout(() => void this.refresh(), wait);
+    this.emit();
+  }
+
+  clear(): void {
+    this.token = null;
+    this.expiresAt = 0;
+    clearTimeout(this.timer);
+    this.emit();
+  }
+
+  /**
+   * Pide un token nuevo con la cookie. Si varias peticiones lo piden a la vez, comparten la misma renovación: el
+   * servidor rota el token de renovación y usar uno ya cambiado revocaría la sesión entera.
+   */
+  refresh(): Promise<boolean> {
+    this.refreshing ??= this.doRefresh().finally(() => {
+      this.refreshing = null;
+    });
+    return this.refreshing;
+  }
+
+  /** Un token que sirva al menos un minuto más, renovándolo si hace falta. */
+  async fresh(): Promise<string | null> {
+    if (this.token && this.expiresAt - this.now() > MARGIN_MS) {
+      return this.token;
+    }
+    return (await this.refresh()) ? this.token : null;
+  }
+
+  subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private async doRefresh(): Promise<boolean> {
+    try {
+      const response = await this.doFetch(REFRESH_URL, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+      });
+      if (!response.ok) {
+        this.clear();
+        return false;
+      }
+      const body = (await response.json()) as { accessToken: string; expiresIn: number };
+      this.set(body.accessToken, body.expiresIn);
+      return true;
+    } catch {
+      // Sin red: se deja como está y se vuelve a intentar con la siguiente petición
+      return false;
+    }
+  }
+
+  private emit(): void {
+    this.listeners.forEach((listener) => listener(this.token));
+  }
+}
+
+/**
+ * Un fetch que pone el token y el encabezado X-Requested-With. Si la API responde 401, renueva una sola vez y repite
+ * la petición; si no se puede renovar, devuelve el 401 para que la pantalla lleve a ingresar.
+ */
+export function authenticatedFetch(store: TokenStore, doFetch: typeof fetch = (i, n) => fetch(i, n)): typeof fetch {
+  return async (input, init) => {
+    const original = new Request(input, init);
+    const send = (token: string | null) => {
+      const request = original.clone();
+      request.headers.set("X-Requested-With", "XMLHttpRequest");
+      if (token) {
+        request.headers.set("Authorization", `Bearer ${token}`);
+      }
+      return doFetch(request);
+    };
+    const response = await send(store.current);
+    if (response.status !== 401 || !store.current || original.url.includes("/security/auth/")) {
+      return response;
+    }
+    return (await store.refresh()) ? send(store.current) : response;
+  };
+}

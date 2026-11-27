@@ -4,7 +4,7 @@ Código de la plataforma Distrialdana (fase 2): backend, web y app de campo en u
 
 El diseño (contexto, requisitos, arquitectura, modelos de datos y contratos de la API) está en [distrialdana-docs](https://github.com/lozano2303/distrialdana-docs). Si el código cambia una regla del negocio, un contrato o el modelo de datos, el documento cambia en el mismo trabajo.
 
-> **Estado:** en construcción. Por ahora solo existe este README.
+> **Estado:** en construcción. El backend tiene Security, Ubicaciones, Archivos, Avisos y Tiempo real; la web tiene la entrada (ingresar, registro, activar y recuperar) y la campana con el aviso al instante.
 
 ---
 
@@ -27,7 +27,16 @@ La base de datos es PostgreSQL 18 y sus migraciones se manejan con Flyway, en `b
 
 Requisitos: Git, Docker Desktop, JDK 25 (Temurin), Node.js 26 LTS y pnpm.
 
-Los pasos completos están en [local-setup.md](https://github.com/lozano2303/distrialdana-docs/blob/main/10-devops/local-setup.md). Se pasan aquí cuando exista el código.
+Los pasos completos están en [local-setup.md](https://github.com/lozano2303/distrialdana-docs/blob/main/10-devops/local-setup.md). La web, en corto:
+
+```bash
+pnpm install
+pnpm dev          # http://localhost:5173; manda /api a la API (8080) y /ws al tiempo real (8090)
+pnpm test         # incluye los contrastes de los colores de la marca
+pnpm api:generate # regenera los tipos de la API desde ../distrialdana-docs/07-api/contracts
+```
+
+Los colores salen del manual de marca y viven en `packages/tokens/src/tokens.json`. Si cambian, se regenera `tokens.css` con `pnpm --filter @distrialdana/tokens build`.
 
 ---
 

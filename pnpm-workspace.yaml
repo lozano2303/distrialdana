@@ -1,0 +1,4 @@
+# Espacios de trabajo de JavaScript (ADR-017, TD-004): la web, la futura app y lo compartido
+packages:
+  - web
+  - packages/*
