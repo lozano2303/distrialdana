@@ -5,11 +5,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import co.distrialdana.platform.ApiException;
+import co.distrialdana.security.PasswordChanged;
 import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.LoginCredentials;
 import co.distrialdana.security.persistence.LoginCredentialsRepository;
@@ -32,11 +34,14 @@ class PasswordChanges {
 
 	private final PasswordEncoder passwordEncoder;
 
+	private final ApplicationEventPublisher events;
+
 	PasswordChanges(LoginCredentialsRepository credentials, PasswordHistoryRepository history,
-			PasswordEncoder passwordEncoder) {
+			PasswordEncoder passwordEncoder, ApplicationEventPublisher events) {
 		this.credentials = credentials;
 		this.history = history;
 		this.passwordEncoder = passwordEncoder;
+		this.events = events;
 	}
 
 	/** 422 password_recently_used si es una de las últimas 5. */
@@ -70,6 +75,7 @@ class PasswordChanges {
 		if (all.size() > PREVIOUS_PASSWORDS) {
 			history.deleteAll(all.subList(PREVIOUS_PASSWORDS, all.size()));
 		}
+		events.publishEvent(PasswordChanged.of(user.getId(), now));
 	}
 
 }

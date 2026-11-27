@@ -10,11 +10,13 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.distrialdana.platform.ApiException;
+import co.distrialdana.security.UserRolesChanged;
 import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.AuditLog;
@@ -47,12 +49,15 @@ public class RoleAssignmentService {
 
 	private final AuditLogRepository audit;
 
+	private final ApplicationEventPublisher events;
+
 	RoleAssignmentService(AppUserRepository users, RoleRepository roles, UserRoleRepository userRoles,
-			AuditLogRepository audit) {
+			AuditLogRepository audit, ApplicationEventPublisher events) {
 		this.users = users;
 		this.roles = roles;
 		this.userRoles = userRoles;
 		this.audit = audit;
+		this.events = events;
 	}
 
 	@Transactional(readOnly = true)
@@ -108,8 +113,10 @@ public class RoleAssignmentService {
 		}
 
 		AppUser admin = users.getReferenceById(adminId);
+		List<String> removedNames = new java.util.ArrayList<>();
 		for (UserRole assigned : current) {
 			if (!wanted.contains(assigned.getRole().getCode())) {
+				removedNames.add(assigned.getRole().getName());
 				userRoles.delete(assigned);
 			}
 		}
@@ -120,6 +127,11 @@ public class RoleAssignmentService {
 		}
 		audit.save(new AuditLog(admin, "security", "user_role.update", "app_user", userId.toString(),
 				rolesJson(before), rolesJson(wanted), ipAddress));
+		List<String> addedNames = wanted.stream()
+			.filter(code -> !before.contains(code))
+			.map(code -> found.get(code).getName())
+			.toList();
+		events.publishEvent(UserRolesChanged.of(userId, addedNames, removedNames));
 		return UserTags.of(status, wanted);
 	}
 
