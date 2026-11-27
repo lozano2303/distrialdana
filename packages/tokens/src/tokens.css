@@ -1,0 +1,96 @@
+/* Generado desde src/tokens.json con scripts/build-css.mjs. No editar a mano. */
+:root {
+  --color-bg: #f4f6f4;
+  --color-surface: #ffffff;
+  --color-text: #1a1a1a;
+  --color-text-soft: #444444;
+  --color-text-muted: #555555;
+  --color-accent: #44693d;
+  --color-accent-strong: #2e4a29;
+  --color-accent-mid: #557f42;
+  --color-accent-light: #6ba539;
+  --color-accent-pale: #eef5e6;
+  --color-accent-pale-2: #dce8cf;
+  --color-border: #e0e0e0;
+  --color-border-control: #8a8a8a;
+  --color-on-accent: #ffffff;
+  --color-focus: #2e4a29;
+  --color-success: #44693d;
+  --color-error: #c62828;
+  --color-error-bg: #ffebee;
+  --color-warning: #8d5a00;
+  --color-warning-bg: #fff8e1;
+  --color-info: #1565c0;
+  --color-info-bg: #e3f2fd;
+  --font-heading: "Blinker", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 2px 8px rgba(0,0,0,.08);
+  --shadow-md: 0 6px 20px rgba(0,0,0,.12);
+  --content-max: 1140px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-bg: #0b160d;
+    --color-surface: #132416;
+    --color-text: #e3ece4;
+    --color-text-soft: #c4d2c6;
+    --color-text-muted: #a5b8a7;
+    --color-accent: #6ba539;
+    --color-accent-strong: #eef5e6;
+    --color-accent-mid: #8bc25a;
+    --color-accent-light: #6ba539;
+    --color-accent-pale: #1f3319;
+    --color-accent-pale-2: #28401f;
+    --color-border: #2a3d2d;
+    --color-border-control: #6f8a73;
+    --color-on-accent: #0b160d;
+    --color-focus: #8bc25a;
+    --color-success: #6ba539;
+    --color-error: #ef9a9a;
+    --color-error-bg: #3b1414;
+    --color-warning: #ffcc80;
+    --color-warning-bg: #3a2a0a;
+    --color-info: #90caf9;
+    --color-info-bg: #0d2640;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --color-bg: #0b160d;
+  --color-surface: #132416;
+  --color-text: #e3ece4;
+  --color-text-soft: #c4d2c6;
+  --color-text-muted: #a5b8a7;
+  --color-accent: #6ba539;
+  --color-accent-strong: #eef5e6;
+  --color-accent-mid: #8bc25a;
+  --color-accent-light: #6ba539;
+  --color-accent-pale: #1f3319;
+  --color-accent-pale-2: #28401f;
+  --color-border: #2a3d2d;
+  --color-border-control: #6f8a73;
+  --color-on-accent: #0b160d;
+  --color-focus: #8bc25a;
+  --color-success: #6ba539;
+  --color-error: #ef9a9a;
+  --color-error-bg: #3b1414;
+  --color-warning: #ffcc80;
+  --color-warning-bg: #3a2a0a;
+  --color-info: #90caf9;
+  --color-info-bg: #0d2640;
+  color-scheme: dark;
+}

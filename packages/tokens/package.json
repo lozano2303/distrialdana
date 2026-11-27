@@ -1,0 +1,19 @@
+{
+  "name": "@distrialdana/tokens",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tokens.css": "./src/tokens.css"
+  },
+  "scripts": {
+    "build": "node scripts/build-css.mjs",
+    "test": "node --test scripts/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo sin lint"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
