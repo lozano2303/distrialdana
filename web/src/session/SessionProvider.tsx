@@ -16,6 +16,8 @@ interface SessionApi {
   session: Session;
   login(email: string, password: string): Promise<void>;
   logout(): Promise<void>;
+  /** Vuelve a leer la cuenta, por ejemplo después de cambiar el nombre o el correo. */
+  refreshMe(): Promise<void>;
 }
 
 const SessionContext = createContext<SessionApi | null>(null);
@@ -69,7 +71,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [queryClient]);
 
-  const value = useMemo(() => ({ session, login, logout }), [session, login, logout]);
+  const value = useMemo(() => ({ session, login, logout, refreshMe: loadMe }), [session, login, logout, loadMe]);
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

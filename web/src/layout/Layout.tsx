@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router";
+import { Link, NavLink, Outlet } from "react-router";
 
 import logoDark from "../assets/logo-oscuro.png";
 import logo from "../assets/logo.png";
@@ -7,13 +7,13 @@ import { Button } from "../components/ui";
 import { NotificationBell } from "../notifications/NotificationBell";
 import { useRealtime } from "../notifications/useRealtime";
 import { useSession } from "../session/SessionProvider";
+import { useSignOut } from "../session/useSignOut";
 import styles from "./Layout.module.css";
 import { applyTheme, LABEL, NEXT, readTheme, type ThemeChoice } from "./theme";
 
 /** El marco de todas las pantallas: encabezado con el logo, la campana y la sesión, y el pie. */
 export function Layout() {
-  const { session, logout } = useSession();
-  const navigate = useNavigate();
+  const { session } = useSession();
   const [theme, setTheme] = useState<ThemeChoice>(readTheme);
   const authenticated = session.status === "authenticated";
   const realtime = useRealtime(authenticated);
@@ -24,10 +24,7 @@ export function Layout() {
     setTheme(next);
   };
 
-  const signOut = async () => {
-    await logout();
-    navigate("/ingresar", { state: { notice: "Cerraste la sesión." } });
-  };
+  const signOut = useSignOut();
 
   return (
     <div className={styles.shell}>
@@ -47,8 +44,18 @@ export function Layout() {
             {session.status === "authenticated" && (
               <>
                 <NotificationBell realtime={realtime} />
-                <span className={styles.hello}>Hola, {session.me.firstName ?? session.me.email}</span>
-                <Button variant="secondary" onClick={signOut}>
+                <NavLink to="/cuenta" className={styles.navLink} title="Mi cuenta">
+                  <span className={styles.hello}>Hola, {session.me.firstName ?? session.me.email}</span>
+                  <span className={styles.helloShort}>
+                    <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+                      <circle cx="12" cy="8" r="4" />
+                      <path d="M4 21a8 8 0 0 1 16 0" />
+                    </svg>
+                    <span className="visually-hidden">Mi cuenta</span>
+                  </span>
+                </NavLink>
+                {/* En el celular no cabe: ahí se sale desde Mi cuenta */}
+                <Button variant="secondary" onClick={signOut} className={styles.signOut}>
                   Salir
                 </Button>
               </>

@@ -126,7 +126,14 @@
 
 .hello {
   font-weight: 600;
-  color: var(--color-text-soft);
+}
+
+.helloShort {
+  display: none;
+}
+
+.navLink[aria-current="page"] {
+  background: var(--color-accent-pale);
 }
 
 .main {
@@ -157,6 +164,18 @@
 
 @media (max-width: 600px) {
   .hello {
+    display: none;
+  }
+
+  .helloShort {
+    display: inline-flex;
+  }
+
+  .nav {
+    gap: var(--space-1);
+  }
+
+  .signOut {
     display: none;
   }
 
