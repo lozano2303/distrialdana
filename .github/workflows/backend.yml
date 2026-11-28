@@ -32,11 +32,13 @@ jobs:
       - uses: actions/checkout@v7
 
       # Los contratos de 07-api (TD-002): las pruebas validan cada respuesta contra el de su módulo.
-      # Es el main de distrialdana-docs: si un PR de código necesita un cambio de contrato, el de docs se mezcla antes
+      # Es el main de distrialdana-docs: si un PR de código necesita un cambio de contrato, el de docs se mezcla antes.
+      # distrialdana-docs es privado: se lee con una deploy key de solo lectura (secreto DOCS_DEPLOY_KEY)
       - name: Traer los contratos de distrialdana-docs
         uses: actions/checkout@v7
         with:
           repository: lozano2303/distrialdana-docs
+          ssh-key: ${{ secrets.DOCS_DEPLOY_KEY }}
           path: distrialdana-docs
           sparse-checkout: 07-api/contracts
 
