@@ -10,6 +10,10 @@ on:
       - "backend/**"
       - ".github/workflows/backend.yml"
   workflow_call:
+    # main.yml lo llama como workflow reutilizable: los secretos no llegan solos
+    secrets:
+      DOCS_DEPLOY_KEY:
+        required: true
   workflow_dispatch:
 
 permissions:
