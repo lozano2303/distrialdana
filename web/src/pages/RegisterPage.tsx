@@ -1,6 +1,5 @@
 import type { Problem } from "@distrialdana/api-client";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router";
@@ -9,6 +8,8 @@ import { z } from "zod";
 import { api, problemOf } from "../api/api";
 import { applyProblem, PASSWORD_HINT } from "../components/forms";
 import { AuthCard, Button, checkClass, ProblemAlert, TextField } from "../components/ui";
+import { GoogleSignIn } from "../session/GoogleSignIn";
+import { AcceptanceText, useLegalDocuments } from "./legal";
 
 const schema = z.object({
   firstName: z.string().trim().min(1, "Escribe tu nombre.").max(80, "Máximo 80 caracteres."),
@@ -23,14 +24,7 @@ type Values = z.input<typeof schema>;
 export function RegisterPage() {
   const navigate = useNavigate();
   const [problem, setProblem] = useState<Problem | null>(null);
-  const documents = useQuery({
-    queryKey: ["legal-documents"],
-    queryFn: async () => {
-      const { data, error } = await api.security.GET("/legal-documents/current");
-      if (!data) throw problemOf(error);
-      return data.items;
-    },
-  });
+  const documents = useLegalDocuments();
   const {
     register,
     handleSubmit,
@@ -81,18 +75,7 @@ export function RegisterPage() {
         />
         <label className={checkClass}>
           <input type="checkbox" {...register("accepted")} aria-invalid={errors.accepted ? true : undefined} />
-          <span>
-            Acepto{" "}
-            {(documents.data ?? []).map((d, i, all) => (
-              <span key={d.legalDocumentId}>
-                <a href={d.contentUrl} target="_blank" rel="noreferrer">
-                  {d.title}
-                </a>
-                {i < all.length - 2 ? ", " : i === all.length - 2 ? " y " : ""}
-              </span>
-            ))}
-            {documents.isPending && "los documentos legales"}.
-          </span>
+          <AcceptanceText documents={documents.data} pending={documents.isPending} />
         </label>
         {errors.accepted && (
           <p role="alert" style={{ color: "var(--color-error)", marginTop: 0 }}>
@@ -103,6 +86,7 @@ export function RegisterPage() {
           {isSubmitting ? "Creando…" : "Crear cuenta"}
         </Button>
       </form>
+      <GoogleSignIn context="signup" />
     </AuthCard>
   );
 }

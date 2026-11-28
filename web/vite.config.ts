@@ -6,6 +6,8 @@ import { defineConfig } from "vite";
 // (05-architecture/deployment.md): así la cookie de renovación (SameSite=Strict, ruta /api/v1/security/auth) funciona igual.
 export default defineConfig({
   plugins: [react()],
+  // El .env es el de la raíz del monorepo, el mismo del backend. Vite solo le pasa a la web las variables VITE_*
+  envDir: "..",
   server: {
     port: 5173,
     proxy: {
