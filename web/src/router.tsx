@@ -12,8 +12,10 @@ import { HomePage, NotFoundPage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { RecoverPage } from "./pages/RecoverPage";
 import { RegisterPage } from "./pages/RegisterPage";
-import { canUsePanel, hasAnyRole } from "./panel/access";
+import { canEditLocations, canSeeLocations, canUsePanel, hasAnyRole } from "./panel/access";
 import { AuditPage } from "./panel/audit/AuditPage";
+import { AgencyPage, NewAgencyPage } from "./panel/locations/AgencyPage";
+import { LocationsPage } from "./panel/locations/LocationsPage";
 import { PanelHome, PanelLayout } from "./panel/PanelLayout";
 import { RequireRole } from "./panel/RequireRole";
 import { UserDetailPage } from "./panel/users/UserDetailPage";
@@ -62,6 +64,9 @@ export const routes = [
         element: <RequireSession><RequireRole allow={canUsePanel}><PanelLayout /></RequireRole></RequireSession>,
         children: [
           { index: true, element: <PanelHome /> },
+          { path: "ubicaciones", element: <RequireRole allow={canSeeLocations}><LocationsPage /></RequireRole> },
+          { path: "ubicaciones/nueva", element: <RequireRole allow={canEditLocations}><NewAgencyPage /></RequireRole> },
+          { path: "ubicaciones/:agencyId", element: <RequireRole allow={canSeeLocations}><AgencyPage /></RequireRole> },
           { path: "usuarios", element: <RequireRole allow={admin}><UsersPage /></RequireRole> },
           { path: "usuarios/:userId", element: <RequireRole allow={admin}><UserDetailPage /></RequireRole> },
           { path: "auditoria", element: <RequireRole allow={admin}><AuditPage /></RequireRole> },
