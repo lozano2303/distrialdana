@@ -31,6 +31,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # Los contratos de 07-api (TD-002): las pruebas validan cada respuesta contra el de su módulo.
+      # Es el main de distrialdana-docs: si un PR de código necesita un cambio de contrato, el de docs se mezcla antes
+      - name: Traer los contratos de distrialdana-docs
+        uses: actions/checkout@v7
+        with:
+          repository: lozano2303/distrialdana-docs
+          path: distrialdana-docs
+          sparse-checkout: 07-api/contracts
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -43,6 +52,8 @@ jobs:
       # con JaCoCo y el código con SpotBugs y FindSecBugs
       - name: Compilar, probar y revisar
         run: ./mvnw -B -ntp verify
+        env:
+          DISTRIALDANA_DOCS: ${{ github.workspace }}/distrialdana-docs
 
       - name: Guardar los reportes
         if: always()

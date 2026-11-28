@@ -33,7 +33,8 @@ import io.opentelemetry.sdk.trace.data.SpanData;
  * que tienen {@code outcome=SERVER_ERROR} (infra/alloy/config.alloy).
  */
 @Import({ TestcontainersConfiguration.class, TracingTests.ExporterConfig.class })
-@SpringBootTest(properties = "spring.flyway.enabled=true")
+// Simula un 503 que el contrato de ubicaciones no tiene: aquí no se valida contra el contrato (TD-002)
+@SpringBootTest(properties = { "spring.flyway.enabled=true", "distrialdana.test.contract-validation=false" })
 @AutoConfigureMockMvc
 @AutoConfigureTracing
 class TracingTests {
