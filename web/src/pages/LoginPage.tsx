@@ -8,6 +8,7 @@ import { z } from "zod";
 import { problemOf } from "../api/api";
 import { applyProblem } from "../components/forms";
 import { Alert, AuthCard, Button, ProblemAlert, TextField } from "../components/ui";
+import { GoogleSignIn } from "../session/GoogleSignIn";
 import { useSession } from "../session/SessionProvider";
 
 const schema = z.object({
@@ -76,6 +77,7 @@ export function LoginPage() {
       <p style={{ textAlign: "center", marginTop: "var(--space-4)" }}>
         <Link to="/recuperar">¿Olvidaste tu contraseña?</Link>
       </p>
+      <GoogleSignIn context="signin" />
     </AuthCard>
   );
 }

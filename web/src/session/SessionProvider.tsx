@@ -15,6 +15,8 @@ type Session =
 interface SessionApi {
   session: Session;
   login(email: string, password: string): Promise<void>;
+  /** Entrar con el token de identidad que dio Google; la primera vez, con los documentos que aceptó. */
+  loginWithGoogle(idToken: string, acceptedDocumentIds?: number[]): Promise<void>;
   logout(): Promise<void>;
   /** Vuelve a leer la cuenta, por ejemplo después de cambiar el nombre o el correo. */
   refreshMe(): Promise<void>;
@@ -62,6 +64,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [loadMe],
   );
 
+  const loginWithGoogle = useCallback(
+    async (idToken: string, acceptedDocumentIds?: number[]) => {
+      const { data, error } = await api.security.POST("/auth/google", {
+        params: { header: AJAX },
+        body: acceptedDocumentIds ? { idToken, acceptedDocumentIds } : { idToken },
+      });
+      if (!data) throw problemOf(error);
+      tokens.set(data.accessToken, data.expiresIn);
+      await loadMe();
+    },
+    [loadMe],
+  );
+
   const logout = useCallback(async () => {
     try {
       await api.security.POST("/auth/logout", { params: { header: AJAX } });
@@ -71,7 +86,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [queryClient]);
 
-  const value = useMemo(() => ({ session, login, logout, refreshMe: loadMe }), [session, login, logout, loadMe]);
+  const value = useMemo(
+    () => ({ session, login, loginWithGoogle, logout, refreshMe: loadMe }),
+    [session, login, loginWithGoogle, logout, loadMe],
+  );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

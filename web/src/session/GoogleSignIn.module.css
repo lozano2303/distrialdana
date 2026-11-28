@@ -1,0 +1,48 @@
+/* "o" y el botón oficial de Google debajo del formulario de ingresar o crear cuenta */
+
+.google {
+  margin-top: var(--space-4);
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--color-border);
+}
+
+.slot {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+  /* El botón de Google es un iframe claro: si la página está en modo oscuro, el navegador le pinta un fondo blanco.
+     Con el mismo color-scheme del iframe, su fondo queda transparente y solo se ve el botón */
+  color-scheme: light;
+}
+
+.muted {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.error {
+  color: var(--color-error);
+  font-weight: 500;
+  font-size: 0.875rem;
+  margin-top: 0;
+}
+
+.center {
+  text-align: center;
+  margin: var(--space-2) 0 0;
+}
