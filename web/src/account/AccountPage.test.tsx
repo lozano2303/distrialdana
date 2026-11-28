@@ -90,6 +90,16 @@ describe("Mi cuenta", () => {
     expect(router.state.location.pathname).toBe("/cuenta/sesiones");
   });
 
+  it("el enlace de los avisos de seguridad lleva a las sesiones", async () => {
+    serve((request) => {
+      if (request.url.endsWith("/me/sessions")) return json(200, { items: [] });
+    });
+    const router = renderAt("/cuenta/seguridad");
+
+    expect(await screen.findByRole("heading", { name: "Sesiones abiertas" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/cuenta/sesiones");
+  });
+
   it("al cerrar la sesión desde Mi cuenta llega a ingresar con el aviso", async () => {
     serve((request) => {
       if (request.url.endsWith("/auth/logout")) return json(204, null);
