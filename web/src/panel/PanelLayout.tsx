@@ -1,0 +1,58 @@
+import { Link, NavLink, Outlet } from "react-router";
+
+import { useSession } from "../session/SessionProvider";
+import { sectionsFor } from "./access";
+import styles from "./Panel.module.css";
+
+/** El marco del panel interno: el menú lateral solo muestra lo que el rol puede usar. */
+export function PanelLayout() {
+  const { session } = useSession();
+  const sections = session.status === "authenticated" ? sectionsFor(session.me) : [];
+  return (
+    <div className={styles.layout}>
+      <nav className={styles.menu} aria-label="Secciones del panel">
+        <NavLink to="/panel" end className={styles.menuLink}>
+          Inicio
+        </NavLink>
+        {sections.map((section) => (
+          <NavLink key={section.to} to={`/panel/${section.to}`} className={styles.menuLink}>
+            {section.label}
+          </NavLink>
+        ))}
+      </nav>
+      <div className={styles.content}>
+        <Outlet />
+      </div>
+    </div>
+  );
+}
+
+export function PanelHome() {
+  const { session } = useSession();
+  if (session.status !== "authenticated") return null;
+  const sections = sectionsFor(session.me);
+  return (
+    <>
+      <h1>Panel</h1>
+      {sections.length === 0 ? (
+        <p className={styles.muted}>
+          Todavía no hay secciones para tus roles. Irán apareciendo a medida que estén listas (cotizaciones, clientes,
+          mercadeo y compras).
+        </p>
+      ) : (
+        <ul className={styles.cards}>
+          {sections.map((section) => (
+            <li key={section.to}>
+              <Link to={`/panel/${section.to}`} className={styles.card}>
+                <h2>{section.label}</h2>
+                <p>{section.description}</p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+export const panelStyles = styles;

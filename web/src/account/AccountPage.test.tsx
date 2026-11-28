@@ -1,74 +1,17 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { routes } from "../router";
-import { SessionProvider } from "../session/SessionProvider";
+import { customer as me, json, renderAt, serve } from "../test/fakeServer";
 
 // El tiempo real no hace falta aquí
 vi.mock("../notifications/useRealtime", () => ({ useRealtime: () => "off" }));
-
-const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
-  new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
-
-const me = {
-  userId: "0190a000-0000-7000-8000-000000000001",
-  email: "laura@example.com",
-  emailVerified: true,
-  userType: "customer",
-  firstName: "Laura",
-  lastName: "Gómez",
-  documentType: null,
-  documentNumber: null,
-  phone: null,
-  roles: ["customer"],
-  hasPassword: true,
-  pendingPolicies: [],
-};
-
-type Handler = (request: Request) => Response | Promise<Response> | undefined;
-
-/** Un servidor falso: refresh y /me responden con sesión; cada prueba agrega sus rutas. */
-function serve(handler: Handler = () => undefined, signedIn = true) {
-  const calls: Request[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = input instanceof Request ? input : new Request(new URL(String(input), window.location.origin), init);
-      calls.push(request.clone());
-      const own = await handler(request);
-      if (own) return own;
-      const path = new URL(request.url).pathname;
-      if (path.endsWith("/auth/refresh")) {
-        return signedIn ? json(200, { accessToken: "token", expiresIn: 900 }) : json(401, { code: "invalid_refresh_token", status: 401, title: "Sin sesión" });
-      }
-      if (path.endsWith("/security/me")) return json(200, me, { ETag: '"v1"' });
-      if (path.endsWith("/unread-count")) return json(200, { count: 0 });
-      return json(404, { code: "not_found", status: 404, title: "No está" });
-    }),
-  );
-  return calls;
-}
-
-function renderAt(path: string) {
-  const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <SessionProvider>
-        <RouterProvider router={router} />
-      </SessionProvider>
-    </QueryClientProvider>,
-  );
-  return router;
-}
 
 describe("Mi cuenta", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("sin sesión lleva a ingresar y recuerda a dónde iba", async () => {
-    serve(undefined, false);
+    serve(undefined, { signedIn: false });
     const router = renderAt("/cuenta/sesiones");
 
     expect(await screen.findByRole("heading", { name: "Ingresar" })).toBeInTheDocument();
@@ -79,7 +22,7 @@ describe("Mi cuenta", () => {
     serve((request) => {
       if (request.url.endsWith("/auth/login")) return json(200, { accessToken: "token", expiresIn: 900 });
       if (request.url.endsWith("/me/sessions")) return json(200, { items: [] });
-    }, false);
+    }, { signedIn: false });
     const router = renderAt("/cuenta/sesiones");
 
     await userEvent.type(await screen.findByLabelText("Correo"), "laura@example.com");

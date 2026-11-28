@@ -12,8 +12,14 @@ import { HomePage, NotFoundPage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { RecoverPage } from "./pages/RecoverPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { canUsePanel, hasAnyRole } from "./panel/access";
+import { AuditPage } from "./panel/audit/AuditPage";
+import { PanelHome, PanelLayout } from "./panel/PanelLayout";
+import { RequireRole } from "./panel/RequireRole";
+import { UserDetailPage } from "./panel/users/UserDetailPage";
+import { UsersPage } from "./panel/users/UsersPage";
 import { RequireSession } from "./session/RequireSession";
-import { useSession } from "./session/SessionProvider";
+import { useSession, type Me } from "./session/SessionProvider";
 
 /**
  * Las pantallas de entrada no tienen sentido con la sesión abierta: llevan a donde iba la persona (RequireSession
@@ -25,6 +31,8 @@ function AnonymousOnly({ children }: { children: ReactNode }) {
   const state = location.state as { from?: string; signingOut?: boolean } | null;
   return session.status === "authenticated" && !state?.signingOut ? <Navigate to={state?.from ?? "/"} replace /> : children;
 }
+
+const admin = (me: Me) => hasAnyRole(me, ["admin"]);
 
 // Las rutas de 12-ux-ui/navigation-map.md que ya tienen pantalla
 export const routes = [
@@ -47,6 +55,17 @@ export const routes = [
           { path: "sesiones", element: <SessionsSection /> },
           // El enlace de los avisos de cuenta bloqueada y contraseña cambiada (SecurityNotices); ya hay avisos guardados con él
           { path: "seguridad", element: <Navigate to="/cuenta/sesiones" replace /> },
+        ],
+      },
+      {
+        path: "panel",
+        element: <RequireSession><RequireRole allow={canUsePanel}><PanelLayout /></RequireRole></RequireSession>,
+        children: [
+          { index: true, element: <PanelHome /> },
+          { path: "usuarios", element: <RequireRole allow={admin}><UsersPage /></RequireRole> },
+          { path: "usuarios/:userId", element: <RequireRole allow={admin}><UserDetailPage /></RequireRole> },
+          { path: "auditoria", element: <RequireRole allow={admin}><AuditPage /></RequireRole> },
+          { path: "*", element: <NotFoundPage /> },
         ],
       },
       { path: "*", element: <NotFoundPage /> },
