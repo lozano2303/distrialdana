@@ -98,3 +98,10 @@ management:
     health:
       probes:
         enabled: true
+  tracing:
+    sampling:
+      # TD-017: la aplicación entrega todas las trazas a Alloy, dentro del VPS. Alloy decide al final de cada traza
+      # y envía a Grafana Cloud el 10 % y todas las que fallan (infra/alloy/config.alloy, 13-operations/observability.md)
+      probability: 1.0
+  # Sin endpoint no se envía nada (local y pruebas). En QA y producción:
+  #   MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT=http://alloy:4318/v1/traces

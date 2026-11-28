@@ -1,6 +1,7 @@
 # Servicios de apoyo para local (10-devops/local-setup.md).
 # Desde la raíz del monorepo:
 #   docker compose --env-file .env -f infra/compose.yaml up -d postgres flyway rustfs mailpit
+# Las trazas se prueban con el perfil observability (13-operations/observability.md#trazas).
 name: distrialdana
 
 services:
@@ -73,6 +74,18 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # Recibe las trazas por OTLP en el 4318 y se queda con el 10 % y todas las que fallan (TD-017, perfil observability)
+  alloy:
+    image: grafana/alloy:v1.22.0
+    profiles: [observability]
+    # Solo local: el exportador de depuración (otelcol.exporter.debug) es experimental en Alloy
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--stability.level=experimental", "/etc/alloy/config.alloy"]
+    ports:
+      - "4318:4318"
+      - "12345:12345"
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
 
 volumes:
   postgres-data:
