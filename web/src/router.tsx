@@ -45,6 +45,8 @@ export const routes = [
           { path: "contrasena", element: <PasswordSection /> },
           { path: "correo", element: <EmailSection /> },
           { path: "sesiones", element: <SessionsSection /> },
+          // El enlace de los avisos de cuenta bloqueada y contraseña cambiada (SecurityNotices); ya hay avisos guardados con él
+          { path: "seguridad", element: <Navigate to="/cuenta/sesiones" replace /> },
         ],
       },
       { path: "*", element: <NotFoundPage /> },
