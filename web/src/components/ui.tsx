@@ -1,4 +1,11 @@
-import { forwardRef, useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import {
+  forwardRef,
+  useId,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from "react";
 
 import type { Problem } from "@distrialdana/api-client";
 
@@ -46,6 +53,36 @@ export const TextField = forwardRef<HTMLInputElement, FieldProps>(function TextF
       )}
       {error && (
         <span id={`${inputId}-error`} className={styles.fieldError}>
+          {error}
+        </span>
+      )}
+    </div>
+  );
+});
+
+type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & { label: string; error?: string; children: ReactNode };
+
+/** Una lista desplegable con su etiqueta y su error, igual que TextField. */
+export const SelectField = forwardRef<HTMLSelectElement, SelectProps>(function SelectField({ label, error, id, children, ...props }, ref) {
+  const generated = useId();
+  const selectId = id ?? generated;
+  return (
+    <div className={styles.field}>
+      <label className={styles.label} htmlFor={selectId}>
+        {label}
+      </label>
+      <select
+        ref={ref}
+        id={selectId}
+        className={styles.input}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${selectId}-error` : undefined}
+        {...props}
+      >
+        {children}
+      </select>
+      {error && (
+        <span id={`${selectId}-error`} className={styles.fieldError}>
           {error}
         </span>
       )}
