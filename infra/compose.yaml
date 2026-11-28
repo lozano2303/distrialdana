@@ -113,13 +113,13 @@ services:
       rustfs:
         condition: service_healthy
     environment:
-      S3_KEY: ${DISTRIALDANA_STORAGE_ACCESS_KEY}
-      S3_SECRET: ${DISTRIALDANA_STORAGE_SECRET_KEY}
+      # Las llaves van juntas en una variable: curl las firma con SigV4 y no quedan en el comando
+      S3_CREDENTIALS: ${DISTRIALDANA_STORAGE_ACCESS_KEY}:${DISTRIALDANA_STORAGE_SECRET_KEY}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >-
         code=$$(curl -s -o /dev/null -w '%{http_code}' -X PUT
-        --aws-sigv4 aws:amz:us-east-1:s3 --user "$$S3_KEY:$$S3_SECRET"
+        --aws-sigv4 aws:amz:us-east-1:s3 --user "$$S3_CREDENTIALS"
         http://rustfs:9000/distrialdana-backups);
         echo "bucket distrialdana-backups: $$code";
         [ "$$code" = 200 ] || [ "$$code" = 409 ]
