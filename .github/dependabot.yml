@@ -39,6 +39,18 @@ updates:
       prefix: chore
       include: scope
 
+  # La imagen de PostgreSQL con pgBackRest (TD-007)
+  - package-ecosystem: docker
+    directory: /infra/postgres
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+    commit-message:
+      prefix: chore
+      include: scope
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

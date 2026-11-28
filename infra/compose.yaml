@@ -1,11 +1,22 @@
 # Servicios de apoyo para local (10-devops/local-setup.md).
 # Desde la raíz del monorepo:
 #   docker compose --env-file .env -f infra/compose.yaml up -d postgres flyway rustfs mailpit
+# El respaldo con pgBackRest se prueba con el perfil backup (13-operations/runbooks.md).
 name: distrialdana
 
 services:
   postgres:
-    image: postgres:18
+    build: ./postgres
+    image: distrialdana/postgres:18-pgbackrest
+    # El WAL se archiva con pgBackRest solo si POSTGRES_ARCHIVE_MODE=on (en local, apagado por defecto)
+    command:
+      - postgres
+      - -c
+      - archive_mode=${POSTGRES_ARCHIVE_MODE:-off}
+      - -c
+      - archive_command=pgbackrest --stanza=distrialdana archive-push %p
+      - -c
+      - archive_timeout=60
     environment:
       POSTGRES_DB: distrialdana
       POSTGRES_USER: ${POSTGRES_USER}
@@ -15,16 +26,38 @@ services:
       APP_DB_USER: ${SPRING_DATASOURCE_USERNAME}
       APP_DB_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
       TZ: UTC
+      PGBACKREST_REPO1_S3_KEY: ${DISTRIALDANA_STORAGE_ACCESS_KEY}
+      PGBACKREST_REPO1_S3_KEY_SECRET: ${DISTRIALDANA_STORAGE_SECRET_KEY}
+      PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_CIPHER_PASS:-}
+      # Solo local: el certificado de rustfs-tls es de la CA interna de Caddy
+      PGBACKREST_REPO1_STORAGE_VERIFY_TLS: "n"
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./postgres/init-users.sh:/docker-entrypoint-initdb.d/01-init-users.sh:ro
+      - ./postgres/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d distrialdana"]
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # Restauración aparte, para comparar antes de tocar la base (perfil restore). Sin puertos publicados
+  # y sin archivar: no escribe en el repositorio de respaldos (13-operations/runbooks.md#restaurar-datos-dañados)
+  postgres-restore:
+    image: distrialdana/postgres:18-pgbackrest
+    profiles: [restore]
+    command: ["postgres", "-c", "archive_mode=off"]
+    environment:
+      TZ: UTC
+      PGBACKREST_REPO1_S3_KEY: ${DISTRIALDANA_STORAGE_ACCESS_KEY}
+      PGBACKREST_REPO1_S3_KEY_SECRET: ${DISTRIALDANA_STORAGE_SECRET_KEY}
+      PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_CIPHER_PASS:-}
+      PGBACKREST_REPO1_STORAGE_VERIFY_TLS: "n"
+    volumes:
+      - postgres-restore-data:/var/lib/postgresql
+      - ./postgres/pgbackrest.conf:/etc/pgbackrest/pgbackrest.conf:ro
 
   # Aplica las migraciones con el usuario de migraciones y se detiene.
   # En local y QA también carga la semilla (db/seed).
@@ -62,6 +95,35 @@ services:
       timeout: 3s
       retries: 20
 
+  # Solo local: HTTPS delante de RustFS para pgBackRest (perfil backup)
+  rustfs-tls:
+    image: caddy:2.11.9-alpine
+    profiles: [backup]
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    volumes:
+      - ./rustfs-tls/Caddyfile:/etc/caddy/Caddyfile:ro
+
+  # Crea el bucket de respaldos si no existe y se detiene (perfil backup)
+  backup-bucket:
+    image: curlimages/curl:8.23.0
+    profiles: [backup]
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    environment:
+      # Las llaves van juntas en una variable: curl las firma con SigV4 y no quedan en el comando
+      S3_CREDENTIALS: ${DISTRIALDANA_STORAGE_ACCESS_KEY}:${DISTRIALDANA_STORAGE_SECRET_KEY}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        code=$$(curl -s -o /dev/null -w '%{http_code}' -X PUT
+        --aws-sigv4 aws:amz:us-east-1:s3 --user "$$S3_CREDENTIALS"
+        http://rustfs:9000/distrialdana-backups);
+        echo "bucket distrialdana-backups: $$code";
+        [ "$$code" = 200 ] || [ "$$code" = 409 ]
+
   # Atrapa los correos en local: nada sale a internet. Se ven en http://localhost:8025
   mailpit:
     image: axllent/mailpit:v1.34.0
@@ -76,4 +138,5 @@ services:
 
 volumes:
   postgres-data:
+  postgres-restore-data:
   rustfs-data:
