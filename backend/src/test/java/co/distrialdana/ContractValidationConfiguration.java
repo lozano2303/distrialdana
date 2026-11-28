@@ -66,6 +66,13 @@ public class ContractValidationConfiguration {
 		});
 	}
 
+	/** Los validadores de todos los contratos con código, por prefijo. */
+	static Map<String, ContractValidator> all() {
+		Map<String, ContractValidator> all = new LinkedHashMap<>();
+		CONTRACTS.keySet().forEach(prefix -> all.put(prefix, validatorFor(prefix).orElseThrow()));
+		return all;
+	}
+
 	/** El validador del contrato que cubre esa ruta; vacío para lo que no es de la API (actuator, /ws, /error). */
 	static Optional<ContractValidator> validatorFor(String uri) {
 		return CONTRACTS.keySet()
