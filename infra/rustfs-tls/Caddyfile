@@ -1,0 +1,11 @@
+# Solo local: pone HTTPS delante de RustFS para pgBackRest, que no acepta HTTP.
+# El certificado lo firma la CA interna de Caddy; pgBackRest no lo verifica (solo en local).
+{
+	auto_https disable_redirects
+	skip_install_trust
+}
+
+https://rustfs-tls {
+	tls internal
+	reverse_proxy rustfs:9000
+}
