@@ -6,6 +6,7 @@ import logo from "../assets/logo.png";
 import { Button } from "../components/ui";
 import { NotificationBell } from "../notifications/NotificationBell";
 import { useRealtime } from "../notifications/useRealtime";
+import { canUsePanel } from "../panel/access";
 import { useSession } from "../session/SessionProvider";
 import { useSignOut } from "../session/useSignOut";
 import styles from "./Layout.module.css";
@@ -44,6 +45,20 @@ export function Layout() {
             {session.status === "authenticated" && (
               <>
                 <NotificationBell realtime={realtime} />
+                {canUsePanel(session.me) && (
+                  <NavLink to="/panel" className={styles.navLink} title="Panel">
+                    <span className={styles.hello}>Panel</span>
+                    <span className={styles.helloShort}>
+                      <svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="7" height="7" rx="1" />
+                        <rect x="14" y="3" width="7" height="7" rx="1" />
+                        <rect x="3" y="14" width="7" height="7" rx="1" />
+                        <rect x="14" y="14" width="7" height="7" rx="1" />
+                      </svg>
+                      <span className="visually-hidden">Panel</span>
+                    </span>
+                  </NavLink>
+                )}
                 <NavLink to="/cuenta" className={styles.navLink} title="Mi cuenta">
                   <span className={styles.hello}>Hola, {session.me.firstName ?? session.me.email}</span>
                   <span className={styles.helloShort}>
