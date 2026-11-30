@@ -35,12 +35,13 @@ import co.distrialdana.platform.ApiException;
 import co.distrialdana.storage.StoredFiles;
 
 /**
- * El catálogo público (HU-CAT-001 a 003): la clasificación, los aliados, recorrer y buscar productos, y su detalle con
- * lo disponible. El SQL es fijo; los filtros opcionales van como parámetros.
+ * Las consultas del catálogo (HU-CAT-001 a 003): la clasificación, los aliados, recorrer y buscar productos, y su
+ * detalle con lo disponible. El SQL es fijo; los filtros opcionales van como parámetros.
  * <p>
- * Un producto sale solo si él, su marca, su aliado, su segmento, su categoría y su línea están activos y le queda al
- * menos una presentación activa ({@link #VISIBLE}). Disponible = cajas en stock − reservas vigentes (ADR-012): una
- * reserva en el carrito ya vencida no cuenta, aunque el worker todavía no la haya borrado.
+ * Para el público, un producto sale solo si él, su marca, su aliado, su segmento, su categoría y su línea están activos
+ * y le queda al menos una presentación activa. Con {@code includeInactive} (solo el administrador, lo revisa el
+ * controlador) sale todo. Disponible = cajas en stock − reservas vigentes (ADR-012): una reserva en el carrito ya
+ * vencida no cuenta, aunque el worker todavía no la haya borrado.
  */
 @Service
 public class CatalogService {
@@ -76,28 +77,36 @@ public class CatalogService {
 			                       and (r.status = 'in_review' or r.expires_at > :now)), 0), 0)
 			""";
 
-	/** Los productos que se pueden ver, con su nombre ya resuelto y el texto en que se busca. */
-	private static final String VISIBLE = """
+	/**
+	 * Los productos con su nombre ya resuelto y el texto en que se busca. {@code {visible}} se cambia por las
+	 * condiciones de lo que ve el público, o por nada si se incluye lo inactivo.
+	 */
+	private static final String PRODUCTS = """
 			with visible as (
-			  select p.product_id, p.slug, p.description, p.version, p.segment_id,
+			  select p.product_id, p.slug, p.commercial_name, p.description, p.version, p.segment_id, p.is_active,
 			         coalesce(p.commercial_name,
 			                  (select pr.short_name from catalog.presentation pr
-			                   where pr.product_id = p.product_id and pr.is_active
-			                   order by pr.sort_order, pr.reference limit 1)) as name,
-			         b.brand_id, b.name as brand_name, pa.partner_id, pa.name as partner_name,
-			         c.category_id, c.product_line_id,
+			                   where pr.product_id = p.product_id
+			                   order by pr.is_active desc, pr.sort_order, pr.reference limit 1),
+			                  p.slug) as name,
+			         b.brand_id, b.name as brand_name, b.is_active as brand_active,
+			         pa.partner_id, pa.name as partner_name, c.category_id, c.product_line_id,
 			         catalog.search_key(concat_ws(' ', p.commercial_name, b.name, pa.name, c.name, s.name,
 			           (select string_agg(pr.short_name || ' ' || pr.reference, ' ') from catalog.presentation pr
 			            where pr.product_id = p.product_id and pr.is_active))) as search_text
 			  from catalog.product p
-			  join catalog.brand b on b.brand_id = p.brand_id and b.is_active
-			  join catalog.partner pa on pa.partner_id = b.partner_id and pa.is_active
-			  join catalog.segment s on s.segment_id = p.segment_id and s.is_active
-			  join catalog.category c on c.category_id = s.category_id and c.is_active
-			  join catalog.product_line l on l.product_line_id = c.product_line_id and l.is_active
-			  where p.is_active
-			    and exists (select 1 from catalog.presentation pr where pr.product_id = p.product_id and pr.is_active)
+			  join catalog.brand b on b.brand_id = p.brand_id
+			  join catalog.partner pa on pa.partner_id = b.partner_id
+			  join catalog.segment s on s.segment_id = p.segment_id
+			  join catalog.category c on c.category_id = s.category_id
+			  join catalog.product_line l on l.product_line_id = c.product_line_id
+			  {visible}
 			)
+			""";
+
+	private static final String ONLY_VISIBLE = """
+			where p.is_active and b.is_active and pa.is_active and s.is_active and c.is_active and l.is_active
+			  and exists (select 1 from catalog.presentation pr where pr.product_id = p.product_id and pr.is_active)
 			""";
 
 	/**
@@ -139,74 +148,138 @@ public class CatalogService {
 		this.clock = clock;
 	}
 
+	private static String products(boolean includeInactive) {
+		return PRODUCTS.replace("{visible}", includeInactive ? "" : ONLY_VISIBLE);
+	}
+
 	/**
-	 * Las líneas activas con sus categorías y segmentos (CA1). Con {@code partnerId}, solo la línea de ese aliado y las
-	 * categorías y segmentos donde tiene productos que se ven (CA2).
+	 * Las líneas con sus categorías y segmentos (CA1). Con {@code partnerId}, solo la línea de ese aliado y las
+	 * categorías y segmentos donde tiene productos que se ven (CA2). Con {@code includeInactive}, también las categorías
+	 * y los segmentos inactivos.
 	 */
 	@Transactional(readOnly = true)
-	public List<LineView> lines(Long partnerId) {
+	public List<LineView> lines(Long partnerId, boolean includeInactive) {
 		Map<Integer, LineRow> lines = new LinkedHashMap<>();
-		jdbc.query(VISIBLE + """
+		String active = includeInactive ? "" : " and {table}.is_active";
+		jdbc.query(products(false) + """
 				select l.product_line_id, l.code, l.name as line_name,
-				       c.category_id, c.name as category_name, s.segment_id, s.name as segment_name
+				       c.category_id, c.name as category_name, c.sort_order as category_order,
+				       c.is_active as category_active,
+				       s.segment_id, s.name as segment_name, s.sort_order as segment_order, s.is_active as segment_active
 				from catalog.product_line l
-				left join catalog.category c on c.product_line_id = l.product_line_id and c.is_active
-				left join catalog.segment s on s.category_id = c.category_id and s.is_active
+				left join catalog.category c on c.product_line_id = l.product_line_id{category}
+				left join catalog.segment s on s.category_id = c.category_id{segment}
 				where l.is_active
 				  and (cast(:partnerId as bigint) is null
 				       or exists (select 1 from visible v
 				                  where v.partner_id = :partnerId and v.segment_id = s.segment_id
 				                    and v.product_line_id = l.product_line_id))
 				order by l.sort_order, l.name, c.sort_order, c.name, s.sort_order, s.name
-				""", new MapSqlParameterSource("partnerId", partnerId), (ResultSet rs) -> {
-			LineRow line = lines.computeIfAbsent(rs.getInt("product_line_id"),
-					id -> new LineRow(id, string(rs, "code"), string(rs, "line_name")));
-			long categoryId = rs.getLong("category_id");
-			if (rs.wasNull()) {
-				return;
-			}
-			CategoryRow category = line.categories.computeIfAbsent(categoryId,
-					id -> new CategoryRow(id, string(rs, "category_name")));
-			long segmentId = rs.getLong("segment_id");
-			if (!rs.wasNull()) {
-				category.segments.add(new SegmentView(segmentId, rs.getString("segment_name")));
-			}
-		});
+				""".replace("{category}", active.replace("{table}", "c")).replace("{segment}", active.replace("{table}", "s")),
+				new MapSqlParameterSource("partnerId", partnerId), (ResultSet rs) -> {
+					LineRow line = lines.computeIfAbsent(rs.getInt("product_line_id"),
+							id -> new LineRow(id, string(rs, "code"), string(rs, "line_name")));
+					long categoryId = rs.getLong("category_id");
+					if (rs.wasNull()) {
+						return;
+					}
+					CategoryRow category = line.categories.computeIfAbsent(categoryId,
+							id -> new CategoryRow(id, string(rs, "category_name"), integer(rs, "category_order"),
+									bool(rs, "category_active")));
+					long segmentId = rs.getLong("segment_id");
+					if (!rs.wasNull()) {
+						category.segments.add(new SegmentView(segmentId, rs.getString("segment_name"),
+								rs.getInt("segment_order"), rs.getBoolean("segment_active")));
+					}
+				});
 		return lines.values().stream().map(LineRow::view).toList();
 	}
 
-	/** Los aliados activos, de una línea o de todas, con sus marcas activas. */
+	/** Una categoría con todos sus segmentos, para la administración. */
 	@Transactional(readOnly = true)
-	public List<PartnerView> partners(Integer lineId) {
+	public Optional<CategoryView> category(long categoryId) {
+		List<SegmentView> segments = jdbc.query("""
+				select segment_id, name, sort_order, is_active from catalog.segment
+				where category_id = :categoryId order by sort_order, name
+				""", new MapSqlParameterSource("categoryId", categoryId), (rs, row) -> segment(rs));
+		return jdbc.query("""
+				select category_id, name, sort_order, is_active from catalog.category where category_id = :categoryId
+				""", new MapSqlParameterSource("categoryId", categoryId),
+				(rs, row) -> new CategoryView(rs.getLong("category_id"), rs.getString("name"), rs.getInt("sort_order"),
+						rs.getBoolean("is_active"), segments))
+			.stream()
+			.findFirst();
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<SegmentView> segment(long segmentId) {
+		return jdbc.query("select segment_id, name, sort_order, is_active from catalog.segment where segment_id = :id",
+				new MapSqlParameterSource("id", segmentId), (rs, row) -> segment(rs)).stream().findFirst();
+	}
+
+	private static SegmentView segment(ResultSet rs) throws SQLException {
+		return new SegmentView(rs.getLong("segment_id"), rs.getString("name"), rs.getInt("sort_order"),
+				rs.getBoolean("is_active"));
+	}
+
+	/**
+	 * Los aliados, de una línea o de todas, con sus marcas. Para el público, solo los activos y sus marcas activas; con
+	 * {@code includeInactive}, todos.
+	 */
+	@Transactional(readOnly = true)
+	public List<PartnerView> partners(Integer lineId, boolean includeInactive) {
+		return partners(lineId, null, includeInactive);
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<PartnerView> partner(long partnerId) {
+		return partners(null, partnerId, true).stream().findFirst();
+	}
+
+	private List<PartnerView> partners(Integer lineId, Long partnerId, boolean includeInactive) {
 		Map<Long, PartnerRow> partners = new LinkedHashMap<>();
 		jdbc.query("""
-				select pa.partner_id, pa.name, pa.product_line_id, pa.logo_file_id, b.brand_id, b.name as brand_name
+				select pa.partner_id, pa.name, pa.code, pa.product_line_id, pa.logo_file_id, pa.is_active,
+				       b.brand_id, b.name as brand_name, b.is_active as brand_active
 				from catalog.partner pa
-				join catalog.product_line l on l.product_line_id = pa.product_line_id and l.is_active
-				left join catalog.brand b on b.partner_id = pa.partner_id and b.is_active
-				where pa.is_active and (cast(:lineId as integer) is null or pa.product_line_id = :lineId)
+				join catalog.product_line l on l.product_line_id = pa.product_line_id
+				left join catalog.brand b on b.partner_id = pa.partner_id
+				  and (cast(:includeInactive as boolean) or b.is_active)
+				where (cast(:includeInactive as boolean) or (pa.is_active and l.is_active))
+				  and (cast(:lineId as integer) is null or pa.product_line_id = :lineId)
+				  and (cast(:partnerId as bigint) is null or pa.partner_id = :partnerId)
 				order by l.sort_order, pa.sort_order, pa.name, b.name
-				""", new MapSqlParameterSource("lineId", lineId), (ResultSet rs) -> {
-			PartnerRow partner = partners.computeIfAbsent(rs.getLong("partner_id"),
-					id -> new PartnerRow(id, string(rs, "name"), integer(rs, "product_line_id"),
-							uuid(rs, "logo_file_id")));
-			long brandId = rs.getLong("brand_id");
-			if (!rs.wasNull()) {
-				partner.brands.add(new BrandView(brandId, rs.getString("brand_name")));
-			}
-		});
+				""", new MapSqlParameterSource("lineId", lineId).addValue("partnerId", partnerId)
+			.addValue("includeInactive", includeInactive), (ResultSet rs) -> {
+				PartnerRow partner = partners.computeIfAbsent(rs.getLong("partner_id"),
+						id -> new PartnerRow(id, string(rs, "name"), string(rs, "code"),
+								integer(rs, "product_line_id"), uuid(rs, "logo_file_id"), bool(rs, "is_active")));
+				long brandId = rs.getLong("brand_id");
+				if (!rs.wasNull()) {
+					partner.brands.add(new BrandView(brandId, rs.getString("brand_name"), rs.getBoolean("brand_active")));
+				}
+			});
 		Map<UUID, String> logos = files.publicUrls(
 				partners.values().stream().map(p -> p.logoFileId).filter(Objects::nonNull).toList());
 		return partners.values()
 			.stream()
-			.map(p -> new PartnerView(p.id, p.name, p.lineId, p.logoFileId == null ? null : logos.get(p.logoFileId),
-					p.brands))
+			.map(p -> new PartnerView(p.id, p.name, p.code, p.lineId, p.logoFileId,
+					p.logoFileId == null ? null : logos.get(p.logoFileId), p.active, p.brands))
 			.toList();
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<BrandView> brand(long brandId) {
+		return jdbc.query("select brand_id, name, is_active from catalog.brand where brand_id = :id",
+				new MapSqlParameterSource("id", brandId),
+				(rs, row) -> new BrandView(rs.getLong("brand_id"), rs.getString("name"), rs.getBoolean("is_active")))
+			.stream()
+			.findFirst();
 	}
 
 	/** Recorrer por línea, aliado, categoría o segmento, y buscar sin tildes ni mayúsculas (HU-CAT-001 y 003). */
 	@Transactional(readOnly = true)
-	public ProductPage products(ProductFilter filter, Sort sort, int page, int size) {
+	public ProductPage products(ProductFilter filter, Sort sort, int page, int size, boolean includeInactive) {
 		String query = filter.q() == null || filter.q().isBlank() ? null : filter.q().strip();
 		if (query != null && query.length() > MAX_QUERY_LENGTH) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "La búsqueda es muy larga",
@@ -220,8 +293,8 @@ public class CatalogService {
 			.addValue("now", now())
 			.addValue("limit", size)
 			.addValue("offset", (long) page * size);
-		Long total = jdbc.queryForObject(VISIBLE + "select count(*) from visible v " + PRODUCT_FILTER, params,
-				Long.class);
+		String base = products(includeInactive);
+		Long total = jdbc.queryForObject(base + "select count(*) from visible v " + PRODUCT_FILTER, params, Long.class);
 		String order = switch (sort) {
 			case NAME_ASC -> "v.name, v.slug";
 			case NAME_DESC -> "v.name desc, v.slug desc";
@@ -230,33 +303,44 @@ public class CatalogService {
 					 and catalog.search_key(v.name) like '%' || catalog.search_key(:q) || '%') desc, v.name, v.slug
 					""";
 		};
-		List<SummaryRow> rows = jdbc.query(VISIBLE + """
-				select v.product_id, v.slug, v.name, v.brand_name, v.partner_name,
+		List<SummaryRow> rows = jdbc.query(base + """
+				select v.product_id, v.slug, v.name, v.brand_name, v.partner_name, v.is_active,
 				       {mainImage} as main_file_id, {soldOut} as sold_out
 				from visible v
-				""".replace("{mainImage}", MAIN_IMAGE).replace("{soldOut}", SOLD_OUT) + PRODUCT_FILTER + "order by " + order
-				+ " limit :limit offset :offset", params,
+				""".replace("{mainImage}", MAIN_IMAGE).replace("{soldOut}", SOLD_OUT) + PRODUCT_FILTER + "order by "
+				+ order + " limit :limit offset :offset", params,
 				(rs, row) -> new SummaryRow(rs.getObject("product_id", UUID.class), rs.getString("slug"),
 						rs.getString("name"), rs.getString("brand_name"), rs.getString("partner_name"),
-						uuid(rs, "main_file_id"), rs.getBoolean("sold_out")));
+						uuid(rs, "main_file_id"), rs.getBoolean("sold_out"), rs.getBoolean("is_active")));
 		Map<UUID, String> images = files
 			.publicUrls(rows.stream().map(SummaryRow::mainFileId).filter(Objects::nonNull).toList());
 		long count = total == null ? 0 : total;
 		return new ProductPage(rows.stream()
 			.map(r -> new ProductSummary(r.productId, r.slug, r.name, r.brandName, r.partnerName,
-					r.mainFileId == null ? null : images.get(r.mainFileId), r.soldOut))
+					r.mainFileId == null ? null : images.get(r.mainFileId), r.soldOut, r.active))
 			.toList(), new PageInfo(page, size, count, (count + size - 1) / size));
 	}
 
 	/** El detalle por su URL pública (HU-CAT-002). Las cajas disponibles solo con sesión. */
 	@Transactional(readOnly = true)
 	public Tagged productBySlug(String slug, boolean withBoxes) {
-		return product("v.slug = :key", slug, withBoxes);
+		return product("v.slug = :key", slug, withBoxes, false);
 	}
 
+	/** El detalle por su id. Con {@code includeInactive}, también el producto inactivo y sus presentaciones inactivas. */
 	@Transactional(readOnly = true)
-	public Tagged product(UUID productId, boolean withBoxes) {
-		return product("v.product_id = :key", productId, withBoxes);
+	public Tagged product(UUID productId, boolean withBoxes, boolean includeInactive) {
+		return product("v.product_id = :key", productId, withBoxes, includeInactive);
+	}
+
+	/** Una presentación cualquiera, activa o no, con sus cajas: para la administración. */
+	@Transactional(readOnly = true)
+	public Optional<PresentationView> presentation(UUID presentationId) {
+		return jdbc.query(PRESENTATION_COLUMNS + "where pr.presentation_id = :presentationId",
+				new MapSqlParameterSource("presentationId", presentationId).addValue("now", now()),
+				(rs, row) -> presentation(rs, true))
+			.stream()
+			.findFirst();
 	}
 
 	/** Las cajas disponibles de una presentación que se ve en el catálogo. */
@@ -264,7 +348,7 @@ public class CatalogService {
 	public AvailabilityView availability(UUID presentationId) {
 		MapSqlParameterSource params = new MapSqlParameterSource("presentationId", presentationId).addValue("now",
 				now());
-		return jdbc.query(VISIBLE + """
+		return jdbc.query(products(false) + """
 				select pr.presentation_id, {available} as available
 				from catalog.presentation pr
 				join visible v on v.product_id = pr.product_id
@@ -275,31 +359,39 @@ public class CatalogService {
 		}).stream().findFirst().orElseThrow(CatalogService::notFound);
 	}
 
-	private Tagged product(String condition, Object key, boolean withBoxes) {
+	private static final String PRESENTATION_COLUMNS = """
+			select pr.presentation_id, pr.reference, pr.short_name, pr.packaging, pr.units_per_box, pr.sort_order,
+			       pr.is_active, {available} as available
+			from catalog.presentation pr
+			""".replace("{available}", AVAILABLE);
+
+	private static PresentationView presentation(ResultSet rs, boolean withBoxes) throws SQLException {
+		int available = rs.getInt("available");
+		return new PresentationView(rs.getObject("presentation_id", UUID.class), rs.getString("reference"),
+				rs.getString("short_name"), rs.getString("packaging"), rs.getInt("units_per_box"),
+				rs.getInt("sort_order"), available == 0, withBoxes ? available : null, rs.getBoolean("is_active"));
+	}
+
+	private Tagged product(String condition, Object key, boolean withBoxes, boolean includeInactive) {
 		MapSqlParameterSource params = new MapSqlParameterSource("key", key).addValue("now", now());
-		Optional<DetailRow> found = jdbc.query(VISIBLE + """
-				select v.product_id, v.slug, v.name, v.description, v.brand_id, v.brand_name, v.segment_id, v.version
+		Optional<DetailRow> found = jdbc.query(products(includeInactive) + """
+				select v.product_id, v.slug, v.name, v.commercial_name, v.description, v.brand_id, v.brand_name,
+				       v.brand_active, v.segment_id, v.version, v.is_active
 				from visible v where
 				""" + condition, params,
 				(rs, row) -> new DetailRow(rs.getObject("product_id", UUID.class), rs.getString("slug"),
-						rs.getString("name"), rs.getString("description"),
-						new BrandView(rs.getLong("brand_id"), rs.getString("brand_name")), rs.getLong("segment_id"),
-						rs.getInt("version")))
+						rs.getString("name"), rs.getString("commercial_name"), rs.getString("description"),
+						new BrandView(rs.getLong("brand_id"), rs.getString("brand_name"),
+								rs.getBoolean("brand_active")),
+						rs.getLong("segment_id"), rs.getInt("version"), rs.getBoolean("is_active")))
 			.stream()
 			.findFirst();
 		DetailRow product = found.orElseThrow(CatalogService::notFound);
-		params.addValue("productId", product.productId);
-		List<PresentationView> presentations = jdbc.query("""
-				select pr.presentation_id, pr.reference, pr.short_name, pr.packaging, pr.units_per_box, {available} as available
-				from catalog.presentation pr
-				where pr.product_id = :productId and pr.is_active
+		params.addValue("productId", product.productId).addValue("includeInactive", includeInactive);
+		List<PresentationView> presentations = jdbc.query(PRESENTATION_COLUMNS + """
+				where pr.product_id = :productId and (cast(:includeInactive as boolean) or pr.is_active)
 				order by pr.sort_order, pr.reference
-				""".replace("{available}", AVAILABLE), params, (rs, row) -> {
-			int available = rs.getInt("available");
-			return new PresentationView(rs.getObject("presentation_id", UUID.class), rs.getString("reference"),
-					rs.getString("short_name"), rs.getString("packaging"), rs.getInt("units_per_box"), available == 0,
-					withBoxes ? available : null);
-		});
+				""", params, (rs, row) -> presentation(rs, withBoxes));
 		List<ImageRow> imageRows = jdbc.query("""
 				select i.product_image_id, i.stored_file_id, i.presentation_id, i.sort_order
 				from catalog.product_image i
@@ -312,15 +404,16 @@ public class CatalogService {
 			.filter(i -> urls.containsKey(i.fileId))
 			.map(i -> new ImageView(i.imageId, i.fileId, i.presentationId, urls.get(i.fileId), i.sortOrder))
 			.toList();
-		return new Tagged(new ProductView(product.productId, product.slug, product.name, product.description,
-				product.brand, product.segmentId, presentations, images), "\"" + product.version + "\"");
+		return new Tagged(new ProductView(product.productId, product.slug, product.name, product.commercialName,
+				product.description, product.brand, product.segmentId, product.active, presentations, images),
+				CatalogViews.tag(product.version));
 	}
 
 	private Timestamp now() {
 		return Timestamp.from(clock.instant());
 	}
 
-	private static ApiException notFound() {
+	static ApiException notFound() {
 		return new ApiException(HttpStatus.NOT_FOUND, "not_found", "No encontramos el producto",
 				"No existe o ya no está en el catálogo.");
 	}
@@ -348,6 +441,15 @@ public class CatalogService {
 		}
 	}
 
+	private static boolean bool(ResultSet rs, String column) {
+		try {
+			return rs.getBoolean(column);
+		}
+		catch (SQLException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
 	private static UUID uuid(ResultSet rs, String column) {
 		try {
 			return rs.getObject(column, UUID.class);
@@ -362,11 +464,11 @@ public class CatalogService {
 	}
 
 	private record SummaryRow(UUID productId, String slug, String name, String brandName, String partnerName,
-			UUID mainFileId, boolean soldOut) {
+			UUID mainFileId, boolean soldOut, boolean active) {
 	}
 
-	private record DetailRow(UUID productId, String slug, String name, String description, BrandView brand,
-			long segmentId, int version) {
+	private record DetailRow(UUID productId, String slug, String name, String commercialName, String description,
+			BrandView brand, long segmentId, int version, boolean active) {
 	}
 
 	private record ImageRow(long imageId, UUID fileId, UUID presentationId, int sortOrder) {
@@ -400,15 +502,21 @@ public class CatalogService {
 
 		private final String name;
 
+		private final int sortOrder;
+
+		private final boolean active;
+
 		private final List<SegmentView> segments = new ArrayList<>();
 
-		CategoryRow(long id, String name) {
+		CategoryRow(long id, String name, int sortOrder, boolean active) {
 			this.id = id;
 			this.name = name;
+			this.sortOrder = sortOrder;
+			this.active = active;
 		}
 
 		CategoryView view() {
-			return new CategoryView(id, name, segments);
+			return new CategoryView(id, name, sortOrder, active, segments);
 		}
 
 	}
@@ -419,17 +527,23 @@ public class CatalogService {
 
 		private final String name;
 
+		private final String code;
+
 		private final int lineId;
 
 		private final UUID logoFileId;
 
+		private final boolean active;
+
 		private final List<BrandView> brands = new ArrayList<>();
 
-		PartnerRow(long id, String name, int lineId, UUID logoFileId) {
+		PartnerRow(long id, String name, String code, int lineId, UUID logoFileId, boolean active) {
 			this.id = id;
 			this.name = name;
+			this.code = code;
 			this.lineId = lineId;
 			this.logoFileId = logoFileId;
+			this.active = active;
 		}
 
 	}

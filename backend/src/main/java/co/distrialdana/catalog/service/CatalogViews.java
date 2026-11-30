@@ -5,16 +5,17 @@ import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-/** Lo que devuelven las rutas públicas del catálogo (contracts/05-catalog.yaml). */
+/** Lo que devuelven las rutas del catálogo (contracts/05-catalog.yaml). */
 public final class CatalogViews {
 
 	private CatalogViews() {
 	}
 
-	public record SegmentView(long segmentId, String name) {
+	public record SegmentView(long segmentId, String name, int sortOrder, boolean isActive) {
 	}
 
-	public record CategoryView(long categoryId, String name, List<SegmentView> segments) {
+	public record CategoryView(long categoryId, String name, int sortOrder, boolean isActive,
+			List<SegmentView> segments) {
 
 		public CategoryView {
 			segments = List.copyOf(segments);
@@ -30,10 +31,11 @@ public final class CatalogViews {
 
 	}
 
-	public record BrandView(long brandId, String name) {
+	public record BrandView(long brandId, String name, boolean isActive) {
 	}
 
-	public record PartnerView(long partnerId, String name, int lineId, String logoUrl, List<BrandView> brands) {
+	public record PartnerView(long partnerId, String name, String code, int lineId, UUID logoFileId, String logoUrl,
+			boolean isActive, List<BrandView> brands) {
 
 		public PartnerView {
 			brands = List.copyOf(brands);
@@ -42,7 +44,7 @@ public final class CatalogViews {
 	}
 
 	public record ProductSummary(UUID productId, String slug, String name, String brandName, String partnerName,
-			String mainImageUrl, boolean soldOut) {
+			String mainImageUrl, boolean soldOut, boolean isActive) {
 	}
 
 	public record PageInfo(int number, int size, long totalElements, long totalPages) {
@@ -58,14 +60,16 @@ public final class CatalogViews {
 
 	/** {@code availableBoxes} solo llega con sesión; sin sesión no se incluye en el JSON. */
 	public record PresentationView(UUID presentationId, String reference, String shortName, String packaging,
-			int unitsPerBox, boolean soldOut, @JsonInclude(JsonInclude.Include.NON_NULL) Integer availableBoxes) {
+			int unitsPerBox, int sortOrder, boolean soldOut,
+			@JsonInclude(JsonInclude.Include.NON_NULL) Integer availableBoxes, boolean isActive) {
 	}
 
 	public record ImageView(long imageId, UUID fileId, UUID presentationId, String url, int sortOrder) {
 	}
 
-	public record ProductView(UUID productId, String slug, String name, String description, BrandView brand,
-			long segmentId, List<PresentationView> presentations, List<ImageView> images) {
+	public record ProductView(UUID productId, String slug, String name, String commercialName, String description,
+			BrandView brand, long segmentId, boolean isActive, List<PresentationView> presentations,
+			List<ImageView> images) {
 
 		public ProductView {
 			presentations = List.copyOf(presentations);
@@ -74,11 +78,16 @@ public final class CatalogViews {
 
 	}
 
-	/** El producto con la versión para el ETag. */
+	/** El producto con su ETag, que es su versión. */
 	public record Tagged(ProductView product, String tag) {
 	}
 
 	public record AvailabilityView(UUID presentationId, int availableBoxes, boolean soldOut) {
+	}
+
+	/** El ETag de un producto: su versión entre comillas. */
+	public static String tag(int version) {
+		return "\"" + version + "\"";
 	}
 
 }

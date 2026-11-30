@@ -7,8 +7,8 @@ import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,8 +27,9 @@ import co.distrialdana.catalog.service.CatalogViews.Tagged;
 import co.distrialdana.platform.ApiException;
 
 /**
- * Rutas públicas del catálogo (contracts/05-catalog.yaml, HU-CAT-001 a 003). Se ven sin sesión; con sesión, el
- * detalle trae además las cajas disponibles. La administración y el catálogo sin internet llegan después.
+ * Rutas de consulta del catálogo (contracts/05-catalog.yaml, HU-CAT-001 a 003). Se ven sin sesión; con sesión, el
+ * detalle trae además las cajas disponibles. {@code includeInactive} es solo para el administrador. Los cambios van en
+ * {@link CatalogAdminController}.
  */
 @RestController
 @RequestMapping(CatalogController.BASE)
@@ -38,7 +39,7 @@ class CatalogController {
 
 	private static final int MAX_PAGE_SIZE = 100;
 
-	/** La clasificación y los aliados cambian poco: se guardan en caché 5 minutos. */
+	/** La clasificación y los aliados cambian poco: se guardan en caché 5 minutos, solo lo público. */
 	private static final CacheControl SHORT_PUBLIC_CACHE = CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic();
 
 	private final CatalogService catalog;
@@ -48,42 +49,75 @@ class CatalogController {
 	}
 
 	@GetMapping("/lines")
-	ResponseEntity<Items<LineView>> lines(@RequestParam(required = false) Long partnerId) {
-		return ResponseEntity.ok().cacheControl(SHORT_PUBLIC_CACHE).body(new Items<>(catalog.lines(partnerId)));
+	ResponseEntity<Items<LineView>> lines(@RequestParam(required = false) Long partnerId,
+			@RequestParam(defaultValue = "false") boolean includeInactive, Authentication auth) {
+		requireAdminFor(includeInactive, auth);
+		return cached(includeInactive).body(new Items<>(catalog.lines(partnerId, includeInactive)));
 	}
 
 	@GetMapping("/partners")
-	ResponseEntity<Items<PartnerView>> partners(@RequestParam(required = false) Integer lineId) {
-		return ResponseEntity.ok().cacheControl(SHORT_PUBLIC_CACHE).body(new Items<>(catalog.partners(lineId)));
+	ResponseEntity<Items<PartnerView>> partners(@RequestParam(required = false) Integer lineId,
+			@RequestParam(defaultValue = "false") boolean includeInactive, Authentication auth) {
+		requireAdminFor(includeInactive, auth);
+		return cached(includeInactive).body(new Items<>(catalog.partners(lineId, includeInactive)));
 	}
 
 	@GetMapping("/products")
 	ProductPage products(@RequestParam(required = false) String q, @RequestParam(required = false) Integer lineId,
 			@RequestParam(required = false) Long partnerId, @RequestParam(required = false) Long categoryId,
 			@RequestParam(required = false) Long segmentId, @RequestParam(defaultValue = "0") int page,
-			@RequestParam(defaultValue = "20") int size, @RequestParam(required = false) String sort) {
+			@RequestParam(defaultValue = "20") int size, @RequestParam(required = false) String sort,
+			@RequestParam(defaultValue = "false") boolean includeInactive, Authentication auth) {
 		if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_paging", "La paginación no es válida",
 					"page empieza en 0 y size va de 1 a 100.");
 		}
+		requireAdminFor(includeInactive, auth);
 		return catalog.products(new ProductFilter(q, lineId, partnerId, categoryId, segmentId), Sort.parse(sort),
-				page, size);
+				page, size, includeInactive);
 	}
 
 	@GetMapping("/product-pages/{slug}")
-	ProductView productPage(@PathVariable String slug, @AuthenticationPrincipal Jwt jwt) {
-		return catalog.productBySlug(slug, jwt != null).product();
+	ProductView productPage(@PathVariable String slug, Authentication auth) {
+		return catalog.productBySlug(slug, signedIn(auth)).product();
 	}
 
 	@GetMapping("/products/{productId}")
-	ResponseEntity<ProductView> product(@PathVariable UUID productId, @AuthenticationPrincipal Jwt jwt) {
-		Tagged product = catalog.product(productId, jwt != null);
+	ResponseEntity<ProductView> product(@PathVariable UUID productId,
+			@RequestParam(defaultValue = "false") boolean includeInactive, Authentication auth) {
+		requireAdminFor(includeInactive, auth);
+		Tagged product = catalog.product(productId, signedIn(auth), includeInactive);
 		return ResponseEntity.ok().eTag(product.tag()).body(product.product());
 	}
 
 	@GetMapping("/presentations/{presentationId}/availability")
 	AvailabilityView availability(@PathVariable UUID presentationId) {
 		return catalog.availability(presentationId);
+	}
+
+	private static ResponseEntity.BodyBuilder cached(boolean includeInactive) {
+		return includeInactive ? ResponseEntity.ok().cacheControl(CacheControl.noStore())
+				: ResponseEntity.ok().cacheControl(SHORT_PUBLIC_CACHE);
+	}
+
+	private static boolean signedIn(Authentication auth) {
+		return auth instanceof JwtAuthenticationToken;
+	}
+
+	/** Lo inactivo solo lo ve el administrador: sin sesión, 401; con otro rol, 403. */
+	private static void requireAdminFor(boolean includeInactive, Authentication auth) {
+		if (!includeInactive) {
+			return;
+		}
+		if (!signedIn(auth)) {
+			throw new ApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "Inicia sesión",
+					"Para ver lo inactivo del catálogo necesitas iniciar sesión como administrador.");
+		}
+		boolean admin = auth.getAuthorities().stream().anyMatch(a -> "ROLE_admin".equals(a.getAuthority()));
+		if (!admin) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", "No tienes permiso",
+					"Solo el administrador ve lo inactivo del catálogo.");
+		}
 	}
 
 	record Items<T>(List<T> items) {
