@@ -1,0 +1,76 @@
+# Prueba de carga con los límites del plan KVM 2 (distrialdana-docs, 11-quality/performance-testing.md
+# y 10-devops/environments.md#límites-de-qa). Se usa encima de compose.yaml, en un proyecto aparte
+# para no tocar la base local. Los comandos están en load-tests/README.md.
+#
+#   docker compose --env-file .env -p distrialdana-loadtest -f infra/compose.yaml -f infra/compose.loadtest.yaml up -d api
+#
+# LOADTEST_POSTGRES_CPUS y LOADTEST_API_CPUS prueban otro reparto de la CPU del plan.
+# Caddy, el tiempo real y el worker no entran: el catálogo no los usa.
+services:
+  postgres:
+    # Sin puertos publicados: k6 llega por la red de Compose y no choca con el ambiente local
+    ports: !reset []
+    deploy:
+      resources:
+        limits:
+          cpus: "${LOADTEST_POSTGRES_CPUS:-0.50}"
+          memory: 2560M
+
+  rustfs:
+    ports: !reset []
+    deploy:
+      resources:
+        limits:
+          cpus: "0.20"
+          memory: 512M
+
+  # Catálogo ficticio con el volumen de los supuestos (2.500 presentaciones). Solo en esta base, nunca en db/seed
+  loadtest-data:
+    image: distrialdana/postgres:18-pgbackrest
+    depends_on:
+      flyway:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: postgres
+      PGDATABASE: distrialdana
+      PGUSER: ${FLYWAY_USER}
+      PGPASSWORD: ${FLYWAY_PASSWORD}
+    entrypoint: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/data/catalog.sql"]
+    volumes:
+      - ../load-tests/data:/data:ro
+
+  api:
+    build: ../backend
+    image: distrialdana/backend:loadtest
+    depends_on:
+      loadtest-data:
+        condition: service_completed_successfully
+      rustfs:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: api
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/distrialdana
+      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
+      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
+      DISTRIALDANA_SECURITY_JWT_SECRET: ${DISTRIALDANA_SECURITY_JWT_SECRET}
+      DISTRIALDANA_STORAGE_ENDPOINT: http://rustfs:9000
+      DISTRIALDANA_STORAGE_ACCESS_KEY: ${DISTRIALDANA_STORAGE_ACCESS_KEY}
+      DISTRIALDANA_STORAGE_SECRET_KEY: ${DISTRIALDANA_STORAGE_SECRET_KEY}
+      # Todos los usuarios virtuales salen de la misma IP; el límite se prueba aparte (RNF-SEG-11)
+      DISTRIALDANA_RATELIMIT_ENABLED: "false"
+    deploy:
+      resources:
+        limits:
+          cpus: "${LOADTEST_API_CPUS:-0.70}"
+          memory: 2G
+
+  # k6 sin límites, para que no compita con los contenedores limitados
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [k6]
+    environment:
+      BASE_URL: http://api:8080
+    working_dir: /scripts
+    volumes:
+      - ../load-tests:/scripts:ro
+      - ../load-tests/results:/results
