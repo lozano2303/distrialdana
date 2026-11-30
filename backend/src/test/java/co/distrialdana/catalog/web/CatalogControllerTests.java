@@ -1,0 +1,379 @@
+package co.distrialdana.catalog.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+
+import co.distrialdana.MutableClock;
+import co.distrialdana.TestcontainersConfiguration;
+import co.distrialdana.security.SecurityTestSupport;
+import co.distrialdana.security.service.AccessTokens;
+import co.distrialdana.storage.StoredFiles;
+import co.distrialdana.storage.service.FileService;
+import co.distrialdana.storage.service.FileViews.Viewer;
+
+/**
+ * HU-CAT-001 a 003: recorrer por línea y aliado, ver el detalle con lo agotado y buscar sin tildes. Cada prueba arma
+ * su propio aliado con un nombre único, para no depender de las demás.
+ */
+@Import({ TestcontainersConfiguration.class, SecurityTestSupport.ClockConfig.class })
+@SpringBootTest(properties = "spring.flyway.enabled=true")
+@AutoConfigureMockMvc
+class CatalogControllerTests {
+
+	private static final String BASE = "/api/v1/catalog";
+
+	@Autowired
+	private MockMvcTester mvc;
+
+	@Autowired
+	private JdbcTemplate jdbc;
+
+	@Autowired
+	private AccessTokens accessTokens;
+
+	@Autowired
+	private MutableClock clock;
+
+	@Autowired
+	private FileService fileService;
+
+	@Autowired
+	private StoredFiles storedFiles;
+
+	/** Texto único de cada prueba: va en los nombres para buscarlos sin chocar con otras pruebas. */
+	private String tag;
+
+	private long partnerId;
+
+	private long brandId;
+
+	private long categoryId;
+
+	private long segmentId;
+
+	@BeforeEach
+	void setUp() {
+		clock.set(Instant.now());
+		tag = "zq" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+		int lineId = line("confectionery");
+		categoryId = insertId("insert into catalog.category (product_line_id, name) values (?, ?) returning category_id",
+				lineId, "Galletería " + tag);
+		segmentId = insertId("insert into catalog.segment (category_id, name) values (?, ?) returning segment_id",
+				categoryId, "Galletas dulces " + tag);
+		partnerId = insertId(
+				"insert into catalog.partner (product_line_id, name) values (?, ?) returning partner_id", lineId,
+				"Aliado Pruebas " + tag);
+		brandId = insertId("insert into catalog.brand (partner_id, name) values (?, ?) returning brand_id", partnerId,
+				"Marca Ñandú " + tag);
+	}
+
+	private int line(String code) {
+		return jdbc.queryForObject("select product_line_id from catalog.product_line where code = ?", Integer.class,
+				code);
+	}
+
+	private long insertId(String sql, Object... args) {
+		return jdbc.queryForObject(sql, Long.class, args);
+	}
+
+	private UUID product(String name, String slug) {
+		return jdbc.queryForObject("""
+				insert into catalog.product (brand_id, segment_id, commercial_name, slug)
+				values (?, ?, ?, ?) returning product_id
+				""", UUID.class, brandId, segmentId, name, slug + "-" + tag);
+	}
+
+	private UUID presentation(UUID productId, String reference, String shortName, int boxes, int sortOrder) {
+		UUID id = jdbc.queryForObject("""
+				insert into catalog.presentation (product_id, reference, short_name, packaging, units_per_box, sort_order)
+				values (?, ?, ?, 'Paquete de 6 unidades', 24, ?) returning presentation_id
+				""", UUID.class, productId, reference + "-" + tag.substring(2, 8), shortName, sortOrder);
+		jdbc.update("insert into catalog.presentation_stock (presentation_id, boxes_in_stock) values (?, ?)", id, boxes);
+		return id;
+	}
+
+	private String token() {
+		return "Bearer " + accessTokens.issue(UUID.randomUUID(), UUID.randomUUID(), List.of("customer"),
+				clock.instant());
+	}
+
+	@Test
+	void linesArePublicAndBringTheirClassification() {
+		assertThat(mvc.get().uri(BASE + "/lines").exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[*].code",
+					codes -> codes.assertThat().asList().containsExactly("confectionery", "food", "cleaning"))
+			.hasPathSatisfying("$.items[0].categories[?(@.name == 'Galletería " + tag + "')].segments[0].name",
+					names -> names.assertThat().asList().containsExactly("Galletas dulces " + tag));
+	}
+
+	@Test
+	void aPartnerOnlyBringsTheCategoriesWhereItHasProducts() {
+		long emptyCategory = insertId(
+				"insert into catalog.category (product_line_id, name) values (?, ?) returning category_id",
+				line("confectionery"), "Vacía " + tag);
+		insertId("insert into catalog.segment (category_id, name) values (?, ?) returning segment_id", emptyCategory,
+				"Sin productos " + tag);
+		presentation(product("Galletas de avena " + tag, "galletas-de-avena"), "REF-A", "GALL AVENA X6", 10, 1);
+
+		assertThat(mvc.get().uri(BASE + "/lines?partnerId=" + partnerId).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[*].code", codes -> codes.assertThat().asList().containsExactly("confectionery"))
+			.hasPathSatisfying("$.items[0].categories[*].categoryId",
+					ids -> ids.assertThat().asList().containsExactly((int) categoryId));
+	}
+
+	@Test
+	void partnersOfALineComeWithTheirBrands() {
+		assertThat(mvc.get().uri(BASE + "/partners?lineId=" + line("confectionery")).exchange())
+			.hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[?(@.partnerId == " + partnerId + ")].brands[0].name",
+					names -> names.assertThat().asList().containsExactly("Marca Ñandú " + tag));
+		assertThat(mvc.get().uri(BASE + "/partners?lineId=" + line("cleaning")).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[?(@.partnerId == " + partnerId + ")]",
+					found -> found.assertThat().asList().isEmpty());
+	}
+
+	@Test
+	void browsingByPartnerAndCategoryHidesInactiveProducts() {
+		presentation(product("Galletas de avena " + tag, "galletas-de-avena"), "REF-A", "GALL AVENA X6", 10, 1);
+		UUID inactive = product("Galletas retiradas " + tag, "galletas-retiradas");
+		presentation(inactive, "REF-B", "GALL RETIRADAS", 10, 1);
+		jdbc.update("update catalog.product set is_active = false where product_id = ?", inactive);
+		product("Sin presentaciones " + tag, "sin-presentaciones");
+
+		assertThat(mvc.get()
+			.uri(BASE + "/products?partnerId={p}&categoryId={c}", partnerId, categoryId)
+			.exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[*].name",
+					names -> names.assertThat().asList().containsExactly("Galletas de avena " + tag))
+			.hasPathSatisfying("$.page.totalElements", total -> total.assertThat().isEqualTo(1));
+	}
+
+	@Test
+	void anInactivePartnerHidesAllItsProducts() {
+		presentation(product("Galletas de avena " + tag, "galletas-de-avena"), "REF-A", "GALL AVENA X6", 10, 1);
+		jdbc.update("update catalog.partner set is_active = false where partner_id = ?", partnerId);
+
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items", items -> items.assertThat().asList().isEmpty());
+	}
+
+	@Test
+	void searchIgnoresAccentsAndCaseAndCrossesEveryField() {
+		presentation(product("Galletas de avena " + tag, "galletas-de-avena"), "REF-A", "GALL AVENA X6", 10, 1);
+
+		for (String q : List.of("GALLETAS " + tag, "galletería " + tag, "galleteria " + tag, "nandu " + tag,
+				"aliado pruebas " + tag, "dulces " + tag, "avena x6 " + tag)) {
+			assertThat(mvc.get().uri(BASE + "/products?q={q}", q).exchange()).as(q)
+				.hasStatus(HttpStatus.OK)
+				.bodyJson()
+				.hasPathSatisfying("$.items[*].name",
+						names -> names.assertThat().asList().containsExactly("Galletas de avena " + tag));
+		}
+	}
+
+	@Test
+	void productsWhoseNameMatchesComeFirst() {
+		presentation(product("Arroz con " + tag, "arroz"), "REF-A", "ARROZ 500G", 10, 1);
+		presentation(product("Pasta larga", "pasta"), "REF-B", "PASTA " + tag.toUpperCase(), 10, 1);
+		presentation(product("Avena " + tag, "avena"), "REF-C", "AVENA 500G", 10, 1);
+
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[*].name", names -> names.assertThat()
+				.asList()
+				.containsExactly("Arroz con " + tag, "Avena " + tag, "Pasta larga"));
+		assertThat(mvc.get().uri(BASE + "/products?q={q}&sort=name,desc", tag).exchange())
+			.hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[*].name", names -> names.assertThat()
+				.asList()
+				.containsExactly("Pasta larga", "Avena " + tag, "Arroz con " + tag));
+	}
+
+	@Test
+	void noMatchesGiveAnEmptyList() {
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", "no-existe-" + tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items", items -> items.assertThat().asList().isEmpty())
+			.hasPathSatisfying("$.page.totalElements", total -> total.assertThat().isEqualTo(0));
+	}
+
+	@Test
+	void likeWildcardsAreSearchedLiterally() {
+		presentation(product("Galletas de avena " + tag, "galletas-de-avena"), "REF-A", "GALL AVENA X6", 10, 1);
+
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", "%" + tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items", items -> items.assertThat().asList().isEmpty());
+	}
+
+	@Test
+	void badParametersAreRejected() {
+		assertThat(mvc.get().uri(BASE + "/products?size=0").exchange()).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(mvc.get().uri(BASE + "/products?sort=price,asc").exchange()).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", "x".repeat(81)).exchange())
+			.hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(mvc.get().uri(BASE + "/products?lineId=abc").exchange()).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(mvc.get().uri(BASE + "/products/no-es-uuid").exchange()).hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	void withoutASessionTheDetailOnlySaysWhatIsSoldOut() {
+		UUID productId = product("Galletas de avena " + tag, "galletas-de-avena");
+		presentation(productId, "REF-B", "GALL AVENA X12", 0, 2);
+		presentation(productId, "REF-A", "GALL AVENA X6", 7, 1);
+
+		assertThat(mvc.get().uri(BASE + "/product-pages/{slug}", "galletas-de-avena-" + tag).exchange())
+			.hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.brand.name", name -> name.assertThat().isEqualTo("Marca Ñandú " + tag))
+			.hasPathSatisfying("$.presentations[*].shortName",
+					names -> names.assertThat().asList().containsExactly("GALL AVENA X6", "GALL AVENA X12"))
+			.hasPathSatisfying("$.presentations[*].soldOut",
+					soldOut -> soldOut.assertThat().asList().containsExactly(false, true))
+			.doesNotHavePath("$.presentations[0].availableBoxes");
+	}
+
+	@Test
+	void withASessionTheDetailBringsTheAvailableBoxes() {
+		UUID productId = product("Galletas de avena " + tag, "galletas-de-avena");
+		UUID presentationId = presentation(productId, "REF-A", "GALL AVENA X6", 7, 1);
+		reserve(presentationId, 2, "in_cart", clock.instant().plusSeconds(300));
+		reserve(presentationId, 1, "in_review", null);
+		reserve(presentationId, 3, "in_cart", clock.instant().minusSeconds(1));
+
+		assertThat(mvc.get().uri(BASE + "/products/{id}", productId).header(HttpHeaders.AUTHORIZATION, token())
+			.exchange()).hasStatus(HttpStatus.OK)
+			.hasHeader(HttpHeaders.ETAG, "\"0\"")
+			.bodyJson()
+			.hasPathSatisfying("$.presentations[0].availableBoxes", boxes -> boxes.assertThat().isEqualTo(4));
+		assertThat(mvc.get()
+			.uri(BASE + "/presentations/{id}/availability", presentationId)
+			.header(HttpHeaders.AUTHORIZATION, token())
+			.exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.availableBoxes", boxes -> boxes.assertThat().isEqualTo(4))
+			.hasPathSatisfying("$.soldOut", soldOut -> soldOut.assertThat().isEqualTo(false));
+	}
+
+	private void reserve(UUID presentationId, int boxes, String status, Instant expiresAt) {
+		boolean inCart = status.equals("in_cart");
+		jdbc.update("""
+				insert into catalog.stock_reservation
+				  (presentation_id, status, cart_id, quote_id, app_user_id, boxes, expires_at, in_review_since)
+				values (?, cast(? as catalog.reservation_status_enum), ?, ?, ?, ?, ?, ?)
+				""", presentationId, status, inCart ? UUID.randomUUID() : null, inCart ? null : UUID.randomUUID(),
+				UUID.randomUUID(), boxes, expiresAt == null ? null : java.sql.Timestamp.from(expiresAt),
+				inCart ? null : java.sql.Timestamp.from(clock.instant()));
+	}
+
+	@Test
+	void aProductWithoutCommercialNameShowsItsFirstPresentation() {
+		UUID productId = product(null, "sin-nombre");
+		presentation(productId, "REF-B", "PASTA 500G " + tag, 3, 2);
+		presentation(productId, "REF-A", "PASTA 250G " + tag, 3, 1);
+
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[*].name",
+					names -> names.assertThat().asList().containsExactly("PASTA 250G " + tag));
+	}
+
+	@Test
+	void aSoldOutProductIsMarkedInTheList() {
+		presentation(product("Agotado " + tag, "agotado"), "REF-A", "AGOTADO X6", 0, 1);
+
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[0].soldOut", soldOut -> soldOut.assertThat().isEqualTo(true));
+	}
+
+	@Test
+	void inactiveOrUnknownProductsAreNotFound() {
+		UUID productId = product("Galletas de avena " + tag, "galletas-de-avena");
+		presentation(productId, "REF-A", "GALL AVENA X6", 7, 1);
+		jdbc.update("update catalog.brand set is_active = false where brand_id = ?", brandId);
+
+		assertThat(mvc.get().uri(BASE + "/products/{id}", productId).exchange()).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(mvc.get().uri(BASE + "/product-pages/{slug}", "no-existe-" + tag).exchange())
+			.hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	void imagesComeWithTheirPublicUrlAndTheMainOneGoesInTheList() {
+		UUID productId = product("Galletas de avena " + tag, "galletas-de-avena");
+		UUID presentationId = presentation(productId, "REF-A", "GALL AVENA X6", 7, 1);
+		UUID general = upload("general");
+		UUID ofPresentation = upload("presentacion");
+		UUID removed = upload("retirada");
+		jdbc.update("insert into catalog.product_image (product_id, presentation_id, stored_file_id, sort_order) values (?, ?, ?, 0)",
+				productId, presentationId, ofPresentation);
+		jdbc.update("insert into catalog.product_image (product_id, stored_file_id, sort_order) values (?, ?, 1)",
+				productId, general);
+		jdbc.update("""
+				insert into catalog.product_image (product_id, stored_file_id, sort_order, removed_at)
+				values (?, ?, 2, now())
+				""", productId, removed);
+		String generalUrl = storedFiles.publicUrl(general).orElseThrow();
+
+		assertThat(storedFiles.publicUrls(List.of(general, ofPresentation, UUID.randomUUID()))).hasSize(2)
+			.containsEntry(general, generalUrl);
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[0].mainImageUrl", url -> url.assertThat().isEqualTo(generalUrl));
+		assertThat(mvc.get().uri(BASE + "/products/{id}", productId).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.images[*].fileId", ids -> ids.assertThat()
+				.asList()
+				.containsExactly(ofPresentation.toString(), general.toString()))
+			.hasPathSatisfying("$.images[0].presentationId",
+					id -> id.assertThat().isEqualTo(presentationId.toString()));
+	}
+
+	private UUID upload(String name) {
+		byte[] webp = ("RIFF$\u0000\u0000\u0000WEBPVP8 " + name + tag).getBytes(StandardCharsets.ISO_8859_1);
+		UUID fileId = fileService.upload(new Viewer(UUID.randomUUID(), Set.of("admin")), "catalog_image",
+				name + ".webp", webp, InetAddress.ofLiteral("127.0.0.1")).file().fileId();
+		storedFiles.attach(fileId, "catalog_image");
+		return fileId;
+	}
+
+	@Test
+	void availabilityNeedsASession() {
+		UUID productId = product("Galletas de avena " + tag, "galletas-de-avena");
+		UUID presentationId = presentation(productId, "REF-A", "GALL AVENA X6", 7, 1);
+
+		assertThat(mvc.get().uri(BASE + "/presentations/{id}/availability", presentationId).exchange())
+			.hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
+	void aBadTokenIsRejectedEvenOnPublicRoutes() {
+		assertThat(mvc.get().uri(BASE + "/lines").header(HttpHeaders.AUTHORIZATION, "Bearer no-sirve").exchange())
+			.hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+}
