@@ -4,6 +4,7 @@
 #
 #   docker compose --env-file .env -p distrialdana-loadtest -f infra/compose.yaml -f infra/compose.loadtest.yaml up -d api
 #
+# LOADTEST_POSTGRES_CPUS y LOADTEST_API_CPUS prueban otro reparto de la CPU del plan.
 # Caddy, el tiempo real y el worker no entran: el catálogo no los usa.
 services:
   postgres:
@@ -12,7 +13,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.50"
+          cpus: "${LOADTEST_POSTGRES_CPUS:-0.50}"
           memory: 2560M
 
   rustfs:
@@ -60,7 +61,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.70"
+          cpus: "${LOADTEST_API_CPUS:-0.70}"
           memory: 2G
 
   # k6 sin límites, para que no compita con los contenedores limitados
