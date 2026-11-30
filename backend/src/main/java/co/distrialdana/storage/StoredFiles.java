@@ -1,6 +1,8 @@
 package co.distrialdana.storage;
 
 import java.net.InetAddress;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,6 +39,11 @@ public class StoredFiles {
 	/** La URL pública de una imagen del catálogo, para mostrarla con el producto. */
 	public Optional<String> publicUrl(UUID fileId) {
 		return files.publicUrl(fileId);
+	}
+
+	/** Las URL públicas de varias imágenes a la vez; las que no son públicas no salen en el mapa. */
+	public Map<UUID, String> publicUrls(Collection<UUID> fileIds) {
+		return files.publicUrls(fileIds);
 	}
 
 }

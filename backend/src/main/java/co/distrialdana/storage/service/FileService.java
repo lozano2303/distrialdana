@@ -11,8 +11,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -297,6 +300,27 @@ public class FileService {
 		return find(fileId).filter(row -> categories.find(row.category()).map(Category::isPublic).orElse(false))
 			.filter(row -> row.objectKey() != null)
 			.map(row -> publicUrl(row.objectKey()));
+	}
+
+	/**
+	 * Las URL públicas de varias imágenes en una sola consulta, para las listas del catálogo. Los archivos que no son
+	 * públicos, no existen o no tienen contenido no salen en el mapa.
+	 */
+	@Transactional(readOnly = true)
+	public Map<UUID, String> publicUrls(Collection<UUID> fileIds) {
+		if (fileIds.isEmpty()) {
+			return Map.of();
+		}
+		Map<UUID, String> urls = new HashMap<>();
+		jdbc.query(FILE_COLUMNS + "where f.stored_file_id in (:fileIds)",
+				new MapSqlParameterSource("fileIds", Set.copyOf(fileIds)), (ResultSet rs) -> {
+					FileRow row = row(rs);
+					if (row.objectKey() != null
+							&& categories.find(row.category()).map(Category::isPublic).orElse(false)) {
+						urls.put(row.fileId(), publicUrl(row.objectKey()));
+					}
+				});
+		return Map.copyOf(urls);
 	}
 
 	private void addVersion(Category category, UUID fileId, int number, String mediaType, byte[] content,

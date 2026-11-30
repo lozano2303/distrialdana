@@ -41,6 +41,7 @@ public class ContractValidationConfiguration {
 		contracts.put("/api/v1/files", "02-storage.yaml");
 		contracts.put("/api/v1/notifications", "03-notifications.yaml");
 		contracts.put("/api/v1/locations", "04-locations.yaml");
+		contracts.put("/api/v1/catalog", "05-catalog.yaml");
 		return contracts;
 	}
 

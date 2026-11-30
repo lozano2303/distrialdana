@@ -53,6 +53,10 @@ class SecurityConfiguration {
 			// Departamentos y municipios: los formularios los usan antes de iniciar sesión (contracts/04-locations.yaml)
 			.requestMatchers(HttpMethod.GET, "/api/v1/locations/departments", "/api/v1/locations/municipalities")
 			.permitAll()
+			// El catálogo público se ve sin sesión; con sesión, el detalle trae las cajas (contracts/05-catalog.yaml)
+			.requestMatchers(HttpMethod.GET, "/api/v1/catalog/lines", "/api/v1/catalog/partners",
+					"/api/v1/catalog/products", "/api/v1/catalog/products/*", "/api/v1/catalog/product-pages/*")
+			.permitAll()
 			.requestMatchers("/actuator/health/**", "/error")
 			.permitAll()
 			// El tiempo real autentica dentro de STOMP, en el CONNECT (07-api/realtime.md)

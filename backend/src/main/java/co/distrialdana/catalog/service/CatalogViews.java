@@ -1,0 +1,84 @@
+package co.distrialdana.catalog.service;
+
+import java.util.List;
+import java.util.UUID;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+/** Lo que devuelven las rutas públicas del catálogo (contracts/05-catalog.yaml). */
+public final class CatalogViews {
+
+	private CatalogViews() {
+	}
+
+	public record SegmentView(long segmentId, String name) {
+	}
+
+	public record CategoryView(long categoryId, String name, List<SegmentView> segments) {
+
+		public CategoryView {
+			segments = List.copyOf(segments);
+		}
+
+	}
+
+	public record LineView(int lineId, String code, String name, List<CategoryView> categories) {
+
+		public LineView {
+			categories = List.copyOf(categories);
+		}
+
+	}
+
+	public record BrandView(long brandId, String name) {
+	}
+
+	public record PartnerView(long partnerId, String name, int lineId, String logoUrl, List<BrandView> brands) {
+
+		public PartnerView {
+			brands = List.copyOf(brands);
+		}
+
+	}
+
+	public record ProductSummary(UUID productId, String slug, String name, String brandName, String partnerName,
+			String mainImageUrl, boolean soldOut) {
+	}
+
+	public record PageInfo(int number, int size, long totalElements, long totalPages) {
+	}
+
+	public record ProductPage(List<ProductSummary> items, PageInfo page) {
+
+		public ProductPage {
+			items = List.copyOf(items);
+		}
+
+	}
+
+	/** {@code availableBoxes} solo llega con sesión; sin sesión no se incluye en el JSON. */
+	public record PresentationView(UUID presentationId, String reference, String shortName, String packaging,
+			int unitsPerBox, boolean soldOut, @JsonInclude(JsonInclude.Include.NON_NULL) Integer availableBoxes) {
+	}
+
+	public record ImageView(long imageId, UUID fileId, UUID presentationId, String url, int sortOrder) {
+	}
+
+	public record ProductView(UUID productId, String slug, String name, String description, BrandView brand,
+			long segmentId, List<PresentationView> presentations, List<ImageView> images) {
+
+		public ProductView {
+			presentations = List.copyOf(presentations);
+			images = List.copyOf(images);
+		}
+
+	}
+
+	/** El producto con la versión para el ETag. */
+	public record Tagged(ProductView product, String tag) {
+	}
+
+	public record AvailabilityView(UUID presentationId, int availableBoxes, boolean soldOut) {
+	}
+
+}
