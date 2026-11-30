@@ -1,0 +1,70 @@
+// Grafana Alloy: recibe las trazas de los tres procesos y decide al final de cada una cuáles se quedan (TD-017).
+// 13-operations/observability.md#trazas
+// En local escribe en su propio registro las trazas que se quedan (docker compose logs alloy).
+// En QA y producción el exportador de abajo pasa a ser el de Grafana Cloud (TD-008).
+
+otelcol.receiver.otlp "default" {
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    traces = [otelcol.processor.tail_sampling.default.input]
+  }
+}
+
+// Una traza se queda si cumple cualquiera de las reglas.
+otelcol.processor.tail_sampling "default" {
+  // Cuánto espera desde el primer span antes de decidir. Debe ser mayor que la petición más lenta: sin base, una
+  // petición tarda los 30 s de espera de Hikari, y si el span de la petición llega después de decidir, se pierde
+  decision_wait = "60s"
+
+  // Todas las que fallan: respuesta 5xx (outcome lo pone Micrometer en cada petición)...
+  policy {
+    name = "server-errors"
+    type = "string_attribute"
+
+    string_attribute {
+      key    = "outcome"
+      values = ["SERVER_ERROR"]
+    }
+  }
+
+  // ...o que terminan en error sin ser una petición, como una tarea del worker. Los 4xx no cuentan: Spring Security
+  // marca con error el span de un 401, pero es la plataforma haciendo su trabajo (observability.md#metas-de-disponibilidad-slo)
+  policy {
+    name = "errors-outside-requests"
+    type = "ottl_condition"
+
+    ottl_condition {
+      error_mode = "ignore"
+      span       = [
+        "IsRootSpan() and span.status.code == STATUS_CODE_ERROR and span.attributes[\"outcome\"] == nil",
+      ]
+    }
+  }
+
+  // Y el 10 % de las demás
+  policy {
+    name = "ten-percent"
+    type = "probabilistic"
+
+    probabilistic {
+      sampling_percentage = 10
+    }
+  }
+
+  output {
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  output {
+    traces = [otelcol.exporter.debug.default.input]
+  }
+}
+
+otelcol.exporter.debug "default" {
+  verbosity = "basic"
+}

@@ -31,6 +31,9 @@ jobs:
   backend:
     name: Pruebas
     uses: ./.github/workflows/backend.yml
+    # Solo la llave que lee los contratos de distrialdana-docs (TD-002); los demás secretos no pasan
+    secrets:
+      DOCS_DEPLOY_KEY: ${{ secrets.DOCS_DEPLOY_KEY }}
 
   image:
     name: Imagen del backend

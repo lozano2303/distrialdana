@@ -3,14 +3,16 @@ package co.distrialdana;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
-// Pública para que la usen las pruebas de cada módulo
+// Pública para que la usen las pruebas de cada módulo. Trae la validación contra los contratos (TD-002)
 @TestConfiguration(proxyBeanMethods = false)
+@Import(ContractValidationConfiguration.class)
 public class TestcontainersConfiguration {
 
 	// Llaves inventadas, solo para el RustFS de las pruebas
