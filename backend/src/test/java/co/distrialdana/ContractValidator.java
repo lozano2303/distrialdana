@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -70,6 +72,24 @@ final class ContractValidator {
 		document(this.contract).path("paths").properties().forEach(e -> found.add(PathTemplate.of(e.getKey())));
 		found.sort(Comparator.comparingInt(PathTemplate::variables).thenComparing(PathTemplate::template));
 		this.templates = List.copyOf(found);
+	}
+
+	/** TD-003: las operaciones del contrato como "GET /api/v1/x/{}", con las variables sin nombre. */
+	Set<String> operations() {
+		Set<String> operations = new TreeSet<>();
+		document(contract).path("paths").properties().forEach(path -> path.getValue().propertyNames().forEach(verb -> {
+			if (HTTP_METHODS.contains(verb)) {
+				operations.add(verb.toUpperCase(Locale.ROOT) + " " + normalize(basePath + path.getKey()));
+			}
+		}));
+		return operations;
+	}
+
+	private static final Set<String> HTTP_METHODS = Set.of("get", "put", "post", "delete", "patch", "head", "options");
+
+	/** /users/{userId} y /users/{id} son la misma ruta. */
+	static String normalize(String path) {
+		return path.replaceAll("\\{[^}/]+}", "{}");
 	}
 
 	Optional<String> check(String method, String uri, int status, String contentType, String body) {
