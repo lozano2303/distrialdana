@@ -79,7 +79,7 @@ services:
 
   # Archivos compatibles con S3 (ADR-011). API en el 9000 y consola en http://localhost:9001
   rustfs:
-    image: rustfs/rustfs:1.0.5
+    image: rustfs/rustfs:1.0.6
     environment:
       RUSTFS_ACCESS_KEY: ${DISTRIALDANA_STORAGE_ACCESS_KEY}
       RUSTFS_SECRET_KEY: ${DISTRIALDANA_STORAGE_SECRET_KEY}
