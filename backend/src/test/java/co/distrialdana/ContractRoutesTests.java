@@ -27,8 +27,6 @@ class ContractRoutesTests {
 	 */
 	private static final String NOTICES_PANEL = "v0.2: el panel de avisos del administrador (/panel/avisos, HU-NOT-001)";
 
-	private static final String CATALOG_PANEL = "v0.1: el panel del catálogo (/panel/catalogo, HU-STO-001)";
-
 	private static final Map<String, String> NOT_BUILT_YET = Map.ofEntries(
 			Map.entry("POST /api/v1/security/auth/reauthenticate", "v0.3: firmar órdenes de compra (ADR-015)"),
 			Map.entry("GET /api/v1/notifications/types", NOTICES_PANEL),
@@ -36,13 +34,6 @@ class ContractRoutesTests {
 			Map.entry("GET /api/v1/notifications/types/{}/templates/{}", NOTICES_PANEL),
 			Map.entry("PUT /api/v1/notifications/types/{}/templates/{}", NOTICES_PANEL),
 			Map.entry("GET /api/v1/notifications/email-deliveries", NOTICES_PANEL),
-			Map.entry("POST /api/v1/catalog/partners", CATALOG_PANEL),
-			Map.entry("POST /api/v1/catalog/partners/{}/brands", CATALOG_PANEL),
-			Map.entry("POST /api/v1/catalog/products", CATALOG_PANEL),
-			Map.entry("PATCH /api/v1/catalog/products/{}", CATALOG_PANEL),
-			Map.entry("POST /api/v1/catalog/products/{}/deactivate", CATALOG_PANEL),
-			Map.entry("POST /api/v1/catalog/products/{}/images", CATALOG_PANEL),
-			Map.entry("DELETE /api/v1/catalog/products/{}/images/{}", CATALOG_PANEL),
 			Map.entry("GET /api/v1/catalog/offline/changes", "v0.4: el catálogo sin internet de la app de campo (ADR-009)"));
 
 	@Autowired
