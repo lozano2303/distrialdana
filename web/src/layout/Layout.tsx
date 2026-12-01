@@ -12,8 +12,9 @@ import { useSignOut } from "../session/useSignOut";
 import styles from "./Layout.module.css";
 import { applyTheme, LABEL, NEXT, readTheme, type ThemeChoice } from "./theme";
 
-// Las páginas de la empresa: van en el encabezado (en computador) y siempre en el pie
+// El catálogo y las páginas de la empresa: van en el encabezado (en computador) y siempre en el pie
 const SITE_LINKS = [
+  { to: "/catalogo", label: "Catálogo" },
   { to: "/nosotros", label: "Nosotros" },
   { to: "/contacto", label: "Contacto" },
 ];

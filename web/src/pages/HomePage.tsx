@@ -4,7 +4,7 @@ import { useSession } from "../session/SessionProvider";
 import { HomeSections } from "../site/HomeSections";
 import styles from "./HomePage.module.css";
 
-/** El inicio, mientras llega el catálogo: saluda, explica qué se puede hacer hoy y presenta a la empresa. */
+/** El inicio: saluda, lleva al catálogo y presenta a la empresa. */
 export function HomePage() {
   const { session } = useSession();
   return (
@@ -16,19 +16,19 @@ export function HomePage() {
         </h1>
         <p className={styles.lead}>
           {session.status === "authenticated"
-            ? "Los avisos de tu cuenta llegan a la campana al instante. Muy pronto vas a ver aquí el catálogo y tus cotizaciones."
-            : "Muy pronto vas a poder ver el catálogo, cotizar y seguir tus pedidos desde aquí."}
+            ? "Mira el catálogo con las cajas disponibles. Muy pronto vas a poder cotizar y seguir tus pedidos desde aquí."
+            : "Mira el catálogo de nuestros aliados. Muy pronto vas a poder cotizar y seguir tus pedidos desde aquí."}
         </p>
-        {session.status === "anonymous" && (
-          <div className={styles.actions}>
-            <Link to="/registro" className={styles.primary}>
+        <div className={styles.actions}>
+          <Link to="/catalogo" className={styles.primary}>
+            Ver catálogo
+          </Link>
+          {session.status === "anonymous" && (
+            <Link to="/registro" className={styles.secondary}>
               Crear cuenta
             </Link>
-            <Link to="/ingresar" className={styles.secondary}>
-              Ingresar
-            </Link>
-          </div>
-        )}
+          )}
+        </div>
       </section>
       <HomeSections />
     </>

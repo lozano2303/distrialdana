@@ -7,6 +7,10 @@ import { PasswordSection } from "./account/PasswordSection";
 import { ProfileSection } from "./account/ProfileSection";
 import { SessionsSection } from "./account/SessionsSection";
 import { Layout } from "./layout/Layout";
+import { CatalogPage } from "./catalog/CatalogPage";
+import { PartnerPage } from "./catalog/PartnerPage";
+import { ProductPage } from "./catalog/ProductPage";
+import { SearchPage } from "./catalog/SearchPage";
 import { ActivatePage } from "./pages/ActivatePage";
 import { HomePage, NotFoundPage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
@@ -44,6 +48,11 @@ export const routes = [
     element: <Layout />,
     children: [
       { index: true, element: <HomePage /> },
+      { path: "catalogo", element: <CatalogPage /> },
+      { path: "catalogo/:line", element: <CatalogPage /> },
+      { path: "aliados/:partnerId", element: <PartnerPage /> },
+      { path: "producto/:slug", element: <ProductPage /> },
+      { path: "buscar", element: <SearchPage /> },
       { path: "nosotros", element: <AboutPage /> },
       { path: "contacto", element: <ContactPage /> },
       { path: "ingresar", element: <AnonymousOnly><LoginPage /></AnonymousOnly> },
