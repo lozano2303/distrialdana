@@ -1,26 +1,42 @@
-/* Hero con el verde de la marca: texto blanco sobre #44693d (6.3:1) y la ola del isotipo como textura */
+/*
+ * Hero del prototipo: a todo el ancho, con el verde de la marca y dos círculos blancos de fondo.
+ * Los brand-* no cambian con el modo: texto on-brand sobre brand (6.3:1) y sobre brand-mid (4.7:1).
+ * Sale del ancho de .main con márgenes negativos y recupera la alineación del contenido con el mismo padding.
+ */
 .hero {
   position: relative;
   overflow: hidden;
-  padding: var(--space-12) var(--space-6);
-  border-radius: var(--radius-lg);
-  background: linear-gradient(135deg, #2e4a29 0%, #44693d 60%, #557f42 100%);
-  color: #ffffff;
+  margin: calc(-1 * var(--space-6)) calc(50% - 50vw) var(--space-6);
+  padding: 5.5rem calc(50vw - 50%) 4.5rem;
+  background: linear-gradient(135deg, var(--color-brand-dark) 0%, var(--color-brand-mid) 100%);
+  color: var(--color-on-brand);
 }
 
+.hero::before,
 .hero::after {
   content: "";
   position: absolute;
-  right: -80px;
-  bottom: -120px;
-  width: 420px;
-  height: 420px;
   border-radius: 50%;
-  background: radial-gradient(circle at 30% 30%, rgba(107, 165, 57, 0.45), rgba(107, 165, 57, 0) 70%);
   pointer-events: none;
 }
 
-/* El texto siempre encima de la textura */
+.hero::before {
+  right: -120px;
+  top: -100px;
+  width: 520px;
+  height: 520px;
+  background: color-mix(in srgb, var(--color-on-brand) 5%, transparent);
+}
+
+.hero::after {
+  right: 80px;
+  bottom: -60px;
+  width: 280px;
+  height: 280px;
+  background: color-mix(in srgb, var(--color-on-brand) 3%, transparent);
+}
+
+/* El texto siempre encima de los círculos */
 .hero > * {
   position: relative;
   z-index: 1;
@@ -28,36 +44,35 @@
 
 .eyebrow {
   display: inline-block;
-  margin: 0 0 var(--space-4);
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid rgba(255, 255, 255, 0.4);
+  margin: 0 0 1.4rem;
+  padding: 0.35rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--color-on-brand) 25%, transparent);
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.15);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  background: color-mix(in srgb, var(--color-on-brand) 18%, transparent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 2px;
   text-transform: uppercase;
 }
 
 .title {
-  font-size: clamp(1.75rem, 5vw, 2.75rem);
+  font-size: clamp(2.2rem, 4.5vw, 3.2rem);
   font-weight: 800;
-  line-height: 1.15;
-  color: #ffffff;
-  margin: 0 0 var(--space-4);
+  line-height: 1.12;
+  color: var(--color-on-brand);
+  margin: 0 0 1.1rem;
   max-width: 18ch;
 }
 
 .lead {
-  max-width: 52ch;
-  margin: 0 0 var(--space-6);
-  font-size: 1.0625rem;
-  color: rgba(255, 255, 255, 0.95);
+  max-width: 540px;
+  margin: 0 0 2.25rem;
+  font-size: 1.05rem;
+  line-height: 1.75;
+  color: color-mix(in srgb, var(--color-on-brand) 95%, transparent);
 }
 
 .actions {
-  position: relative;
-  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
@@ -67,36 +82,57 @@
 .secondary {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 var(--space-6);
+  min-height: 48px;
+  padding: 0 2.25rem;
   border-radius: var(--radius-md);
   font-family: var(--font-heading);
-  font-weight: 600;
+  font-size: 0.95rem;
+  font-weight: 700;
   text-decoration: none;
+  transition:
+    background-color 0.2s,
+    transform 0.15s,
+    box-shadow 0.2s;
 }
 
 .primary {
-  background: #ffffff;
-  color: #2e4a29;
+  background: var(--color-on-brand);
+  color: var(--color-brand-dark);
+  box-shadow: var(--shadow-md);
 }
 
 .primary:hover {
-  color: #2e4a29;
-  background: #eef5e6;
+  color: var(--color-brand-dark);
+  /* Verde pálido en los dos modos (accent-pale es oscuro en el modo oscuro) */
+  background: color-mix(in srgb, var(--color-on-brand) 90%, var(--color-accent-light));
+  transform: translateY(-3px);
 }
 
 .secondary {
-  border: 2px solid #ffffff;
-  color: #ffffff;
+  border: 2px solid var(--color-on-brand);
+  color: var(--color-on-brand);
 }
 
 .secondary:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.12);
+  color: var(--color-on-brand);
+  background: color-mix(in srgb, var(--color-on-brand) 12%, transparent);
 }
 
 .hero :focus-visible {
-  outline-color: #ffffff;
+  outline-color: var(--color-on-brand);
+}
+
+@media (max-width: 860px) {
+  .hero {
+    padding-top: 3.5rem;
+    padding-bottom: 3rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .title {
+    font-size: 1.8rem;
+  }
 }
 
 .notFound {

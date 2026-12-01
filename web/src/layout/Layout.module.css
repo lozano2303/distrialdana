@@ -2,6 +2,8 @@
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+  /* El hero sale a todo el ancho con 100vw, que incluye la barra de desplazamiento: sin esto habría scroll lateral */
+  overflow-x: clip;
 }
 
 .skip {
@@ -25,6 +27,7 @@
   z-index: 10;
   background: var(--color-surface);
   border-bottom: 2px solid var(--color-accent);
+  box-shadow: var(--shadow-bar);
 }
 
 .headerInner {
@@ -43,7 +46,7 @@
 }
 
 .brand img {
-  height: 27px;
+  height: 42px;
   width: auto;
 }
 
@@ -133,7 +136,13 @@
 }
 
 .navLink[aria-current="page"] {
-  background: var(--color-accent-pale);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.navLink[aria-current="page"]:hover {
+  background: var(--color-accent-strong);
+  color: var(--color-on-accent);
 }
 
 .main {
@@ -149,13 +158,29 @@
   color: var(--color-text-muted);
 }
 
+/* Pie del prototipo: borde verde de 3 px y sombra hacia arriba; sin sedes ni teléfonos, que son datos reales */
 .footer {
-  border-top: 1px solid var(--color-border);
+  border-top: 3px solid var(--color-accent);
+  box-shadow: var(--shadow-bar-top);
   background: var(--color-surface);
   color: var(--color-text-muted);
   font-size: 0.875rem;
+  padding: 2.5rem var(--space-4) 1.5rem;
+}
+
+.footerInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: var(--content-max);
+  margin: 0 auto;
   text-align: center;
-  padding: var(--space-4);
+}
+
+.footer img.footerLogo {
+  height: 40px;
+  width: auto;
 }
 
 .footer p {
@@ -175,11 +200,42 @@
     gap: var(--space-1);
   }
 
+  /* Menos aire para que "Crear cuenta" quepa en una línea y le quede espacio al logo */
+  .headerInner {
+    gap: var(--space-2);
+  }
+
+  .navLink {
+    padding-inline: var(--space-2);
+  }
+
+  .cta {
+    padding-inline: var(--space-3);
+  }
+
   .signOut {
     display: none;
   }
+}
+
+/* Como en el prototipo: en tablet y celular el logo baja a 34 px y se encoge para dejar espacio a la sesión */
+@media (max-width: 900px) {
+  .brand {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .nav {
+    flex-shrink: 0;
+  }
+
+  .cta {
+    white-space: nowrap;
+  }
 
   .brand img {
-    height: 22px;
+    height: auto;
+    max-height: 34px;
+    max-width: 100%;
   }
 }
