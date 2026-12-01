@@ -214,6 +214,70 @@
   display: contents;
 }
 
+/* ---- Menú del celular (como el del prototipo, header.css) ---- */
+.menuButton {
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 44px;
+  height: 44px;
+  padding: 0 11px;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: transparent;
+  cursor: pointer;
+}
+
+.menuBar {
+  display: block;
+  width: 100%;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-accent-strong);
+  transition:
+    transform 0.2s,
+    opacity 0.2s;
+}
+
+.menuButton[aria-expanded="true"] .menuBar:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
+}
+
+.menuButton[aria-expanded="true"] .menuBar:nth-child(2) {
+  opacity: 0;
+}
+
+.menuButton[aria-expanded="true"] .menuBar:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
+}
+
+.mobileMenu {
+  display: none;
+}
+
+.mobileLink {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-accent-strong);
+  text-decoration: none;
+}
+
+.mobileLink:hover {
+  background: var(--color-accent-pale);
+}
+
+.mobileLink[aria-current="page"] {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
 @media (max-width: 600px) {
   .hello {
     display: none;
@@ -247,8 +311,28 @@
 
 /* Como en el prototipo: en tablet y celular el logo baja a 34 px y se encoge para dejar espacio a la sesión */
 @media (max-width: 900px) {
-  .siteLinks {
+  .siteLinks,
+  .wideOnly {
     display: none;
+  }
+
+  .menuButton {
+    display: flex;
+  }
+
+  /* Baja desde el encabezado, a todo el ancho, sobre el contenido */
+  .mobileMenu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-3) var(--space-4) var(--space-4);
+    background: var(--color-surface);
+    border-bottom: 2px solid var(--color-accent);
+    box-shadow: var(--shadow-md);
   }
 
   .brand {

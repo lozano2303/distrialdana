@@ -71,6 +71,32 @@ describe("Páginas de la empresa", () => {
     expect(screen.getByRole("tabpanel")).toHaveTextContent(agencies[2].address);
   });
 
+  it("en el celular, el menú abre los enlaces y se cierra al navegar o con Escape", async () => {
+    const router = renderAt("/");
+
+    const toggle = await screen.findByRole("button", { name: "Abrir menú" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("navigation", { name: "Menú" })).not.toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAccessibleName("Cerrar menú");
+    const menu = screen.getByRole("navigation", { name: "Menú" });
+    // Sin sesión, Ingresar pasa al menú para que el logo tenga espacio
+    for (const name of ["Nosotros", "Contacto", "Ingresar"]) {
+      expect(within(menu).getByRole("link", { name })).toBeInTheDocument();
+    }
+
+    await userEvent.click(within(menu).getByRole("link", { name: "Contacto" }));
+    expect(router.state.location.pathname).toBe("/contacto");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(toggle);
+    await userEvent.keyboard("{Escape}");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveFocus();
+  });
+
   it("el encabezado y el pie llevan a Nosotros y Contacto", async () => {
     renderAt("/");
 
