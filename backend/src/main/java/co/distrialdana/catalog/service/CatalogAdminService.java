@@ -62,8 +62,10 @@ public class CatalogAdminService {
 
 	private final Clock clock;
 
+	private final PublicCatalogCache cache;
+
 	CatalogAdminService(NamedParameterJdbcTemplate jdbc, CatalogService catalog, StoredFiles files, AuditTrail audit,
-			ApplicationEventPublisher events, JsonMapper json, Clock clock) {
+			ApplicationEventPublisher events, JsonMapper json, Clock clock, PublicCatalogCache cache) {
 		this.jdbc = jdbc;
 		this.catalog = catalog;
 		this.files = files;
@@ -71,6 +73,7 @@ public class CatalogAdminService {
 		this.events = events;
 		this.json = json;
 		this.clock = clock;
+		this.cache = cache;
 	}
 
 	/** Quién hace el cambio y desde dónde (la IP en texto), para la auditoría. */
@@ -657,8 +660,10 @@ public class CatalogAdminService {
 		return value == null ? 0 : value;
 	}
 
+	/** Todo cambio pasa por aquí: queda en la auditoría y vacía la caché de líneas y aliados del público. */
 	private void record(Actor actor, String action, String entity, String id, Map<String, Object> before,
 			Map<String, Object> after) {
+		cache.invalidate();
 		audit.record(actor.userId(), MODULE, action, entity, id, before == null ? null : json.writeValueAsString(before),
 				after == null ? null : json.writeValueAsString(after), actor.ip());
 	}

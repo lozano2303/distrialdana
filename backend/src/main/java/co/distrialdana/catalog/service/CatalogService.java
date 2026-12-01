@@ -78,8 +78,9 @@ public class CatalogService {
 			""";
 
 	/**
-	 * Los productos con su nombre ya resuelto y el texto en que se busca. {@code {visible}} se cambia por las
-	 * condiciones de lo que ve el público, o por nada si se incluye lo inactivo.
+	 * Los productos con su nombre ya resuelto y el texto en que se busca, que la base guarda y mantiene con triggers
+	 * ({@code product.search_text}). {@code {visible}} se cambia por las condiciones de lo que ve el público, o por nada
+	 * si se incluye lo inactivo.
 	 */
 	private static final String PRODUCTS = """
 			with visible as (
@@ -91,9 +92,7 @@ public class CatalogService {
 			                  p.slug) as name,
 			         b.brand_id, b.name as brand_name, b.is_active as brand_active,
 			         pa.partner_id, pa.name as partner_name, c.category_id, c.product_line_id,
-			         catalog.search_key(concat_ws(' ', p.commercial_name, b.name, pa.name, c.name, s.name,
-			           (select string_agg(pr.short_name || ' ' || pr.reference, ' ') from catalog.presentation pr
-			            where pr.product_id = p.product_id and pr.is_active))) as search_text
+			         p.search_text
 			  from catalog.product p
 			  join catalog.brand b on b.brand_id = p.brand_id
 			  join catalog.partner pa on pa.partner_id = b.partner_id
@@ -109,19 +108,26 @@ public class CatalogService {
 			  and exists (select 1 from catalog.presentation pr where pr.product_id = p.product_id and pr.is_active)
 			""";
 
-	/**
-	 * Cada palabra de lo que se buscó tiene que estar en algún campo del producto (CA1 y CA2). {@code :q} llega con los
-	 * comodines de LIKE escapados: lo que escribe la persona se busca tal cual.
-	 */
+	/** Los filtros de la lista; las palabras de la búsqueda se suman con {@link #wordFilter(int)}. */
 	private static final String PRODUCT_FILTER = """
 			where (cast(:lineId as integer) is null or v.product_line_id = :lineId)
 			  and (cast(:partnerId as bigint) is null or v.partner_id = :partnerId)
 			  and (cast(:categoryId as bigint) is null or v.category_id = :categoryId)
 			  and (cast(:segmentId as bigint) is null or v.segment_id = :segmentId)
-			  and (cast(:q as text) is null or not exists (
-			        select 1 from regexp_split_to_table(catalog.search_key(:q), '\\s+') as w(word)
-			        where w.word <> '' and v.search_text not like '%' || w.word || '%'))
 			""";
+
+	/**
+	 * Cada palabra de lo que se buscó tiene que estar en el texto de búsqueda del producto (CA1 y CA2). Las palabras
+	 * ({@code :w0}, {@code :w1}…) llegan con los comodines de LIKE escapados: lo que escribe la persona se busca tal cual.
+	 * El SQL solo cambia con el número de palabras, que no pasa de 40 por el largo máximo de la búsqueda.
+	 */
+	private static String wordFilter(int words) {
+		StringBuilder sql = new StringBuilder();
+		for (int i = 0; i < words; i++) {
+			sql.append("  and v.search_text like '%' || catalog.search_key(:w").append(i).append(") || '%'\n");
+		}
+		return sql.toString();
+	}
 
 	/** Si ninguna presentación activa tiene cajas, el producto está agotado. */
 	private static final String SOLD_OUT = """
@@ -142,10 +148,13 @@ public class CatalogService {
 
 	private final Clock clock;
 
-	CatalogService(NamedParameterJdbcTemplate jdbc, StoredFiles files, Clock clock) {
+	private final PublicCatalogCache cache;
+
+	CatalogService(NamedParameterJdbcTemplate jdbc, StoredFiles files, Clock clock, PublicCatalogCache cache) {
 		this.jdbc = jdbc;
 		this.files = files;
 		this.clock = clock;
+		this.cache = cache;
 	}
 
 	private static String products(boolean includeInactive) {
@@ -155,10 +164,14 @@ public class CatalogService {
 	/**
 	 * Las líneas con sus categorías y segmentos (CA1). Con {@code partnerId}, solo la línea de ese aliado y las
 	 * categorías y segmentos donde tiene productos que se ven (CA2). Con {@code includeInactive}, también las categorías
-	 * y los segmentos inactivos.
+	 * y los segmentos inactivos. Lo del público sale de la caché.
 	 */
 	@Transactional(readOnly = true)
 	public List<LineView> lines(Long partnerId, boolean includeInactive) {
+		return includeInactive ? loadLines(partnerId, true) : cache.lines(partnerId, () -> loadLines(partnerId, false));
+	}
+
+	private List<LineView> loadLines(Long partnerId, boolean includeInactive) {
 		Map<Integer, LineRow> lines = new LinkedHashMap<>();
 		String active = includeInactive ? "" : " and {table}.is_active";
 		jdbc.query(products(false) + """
@@ -224,11 +237,11 @@ public class CatalogService {
 
 	/**
 	 * Los aliados, de una línea o de todas, con sus marcas. Para el público, solo los activos y sus marcas activas; con
-	 * {@code includeInactive}, todos.
+	 * {@code includeInactive}, todos. Lo del público sale de la caché.
 	 */
 	@Transactional(readOnly = true)
 	public List<PartnerView> partners(Integer lineId, boolean includeInactive) {
-		return partners(lineId, null, includeInactive);
+		return includeInactive ? partners(lineId, null, true) : cache.partners(lineId, () -> partners(lineId, null, false));
 	}
 
 	@Transactional(readOnly = true)
@@ -285,16 +298,21 @@ public class CatalogService {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "La búsqueda es muy larga",
 					"Escribe máximo " + MAX_QUERY_LENGTH + " caracteres.");
 		}
+		String escaped = query == null ? null : escapeLike(query);
+		List<String> words = escaped == null ? List.of() : List.of(escaped.split("\\s+"));
 		MapSqlParameterSource params = new MapSqlParameterSource("lineId", filter.lineId())
 			.addValue("partnerId", filter.partnerId())
 			.addValue("categoryId", filter.categoryId())
 			.addValue("segmentId", filter.segmentId())
-			.addValue("q", query == null ? null : escapeLike(query))
+			.addValue("q", escaped)
 			.addValue("now", now())
 			.addValue("limit", size)
 			.addValue("offset", (long) page * size);
+		for (int i = 0; i < words.size(); i++) {
+			params.addValue("w" + i, words.get(i));
+		}
 		String base = products(includeInactive);
-		Long total = jdbc.queryForObject(base + "select count(*) from visible v " + PRODUCT_FILTER, params, Long.class);
+		String where = PRODUCT_FILTER + wordFilter(words.size());
 		String order = switch (sort) {
 			case NAME_ASC -> "v.name, v.slug";
 			case NAME_DESC -> "v.name desc, v.slug desc";
@@ -303,18 +321,40 @@ public class CatalogService {
 					 and catalog.search_key(v.name) like '%' || catalog.search_key(:q) || '%') desc, v.name, v.slug
 					""";
 		};
+		// Una sola pasada: la página trae el total; la imagen y lo agotado solo se calculan para la página
 		List<SummaryRow> rows = jdbc.query(base + """
-				select v.product_id, v.slug, v.name, v.brand_name, v.partner_name, v.is_active,
+				, page as (
+				  select v.product_id, v.slug, v.name, v.brand_name, v.partner_name, v.is_active,
+				         count(*) over () as total, row_number() over (order by {order}) as position
+				  from visible v
+				  {where}
+				  order by position limit :limit offset :offset
+				)
+				select v.product_id, v.slug, v.name, v.brand_name, v.partner_name, v.is_active, v.total,
 				       {mainImage} as main_file_id, {soldOut} as sold_out
-				from visible v
-				""".replace("{mainImage}", MAIN_IMAGE).replace("{soldOut}", SOLD_OUT) + PRODUCT_FILTER + "order by "
-				+ order + " limit :limit offset :offset", params,
+				from page v order by v.position
+				""".replace("{order}", order)
+			.replace("{where}", where)
+			.replace("{mainImage}", MAIN_IMAGE)
+			.replace("{soldOut}", SOLD_OUT), params,
 				(rs, row) -> new SummaryRow(rs.getObject("product_id", UUID.class), rs.getString("slug"),
 						rs.getString("name"), rs.getString("brand_name"), rs.getString("partner_name"),
-						uuid(rs, "main_file_id"), rs.getBoolean("sold_out"), rs.getBoolean("is_active")));
+						uuid(rs, "main_file_id"), rs.getBoolean("sold_out"), rs.getBoolean("is_active"),
+						rs.getLong("total")));
 		Map<UUID, String> images = files
 			.publicUrls(rows.stream().map(SummaryRow::mainFileId).filter(Objects::nonNull).toList());
-		long count = total == null ? 0 : total;
+		long count;
+		if (!rows.isEmpty()) {
+			count = rows.getFirst().total();
+		}
+		else if (page == 0) {
+			count = 0;
+		}
+		else {
+			// Pidieron una página después de la última: el total se cuenta aparte
+			Long total = jdbc.queryForObject(base + "select count(*) from visible v " + where, params, Long.class);
+			count = total == null ? 0 : total;
+		}
 		return new ProductPage(rows.stream()
 			.map(r -> new ProductSummary(r.productId, r.slug, r.name, r.brandName, r.partnerName,
 					r.mainFileId == null ? null : images.get(r.mainFileId), r.soldOut, r.active))
@@ -464,7 +504,7 @@ public class CatalogService {
 	}
 
 	private record SummaryRow(UUID productId, String slug, String name, String brandName, String partnerName,
-			UUID mainFileId, boolean soldOut, boolean active) {
+			UUID mainFileId, boolean soldOut, boolean active, long total) {
 	}
 
 	private record DetailRow(UUID productId, String slug, String name, String commercialName, String description,

@@ -223,6 +223,32 @@ class CatalogAdminControllerTests {
 		assertThat(audited("segment.update", Long.toString(base.segmentId()))).isEqualTo(1);
 	}
 
+	/** Las líneas y los aliados del público salen de una caché: cada cambio del panel la vacía. */
+	@Test
+	void theAdminChangesReachThePublicListsRightAway() {
+		Base base = base();
+		String lines = BASE + "/lines";
+		String partners = BASE + "/partners?lineId=" + line("confectionery");
+		assertThat(mvc.get().uri(lines).exchange()).bodyJson()
+			.hasPathSatisfying("$.items[*].categories[?(@.categoryId == " + base.categoryId() + ")].name",
+					names -> names.assertThat().asList().containsExactly("Galletería " + tag));
+		assertThat(mvc.get().uri(partners).exchange()).bodyJson()
+			.hasPathSatisfying("$.items[?(@.partnerId == " + base.partnerId() + ")].name",
+					names -> names.assertThat().asList().containsExactly("Aliado " + tag));
+
+		assertThat(send("PATCH", "/categories/" + base.categoryId(), "{\"name\": \"Bizcochería " + tag + "\"}", null))
+			.hasStatus(HttpStatus.OK);
+		assertThat(send("PATCH", "/partners/" + base.partnerId(), "{\"name\": \"Aliado Kiwi " + tag + "\"}", null))
+			.hasStatus(HttpStatus.OK);
+
+		assertThat(mvc.get().uri(lines).exchange()).bodyJson()
+			.hasPathSatisfying("$.items[*].categories[?(@.categoryId == " + base.categoryId() + ")].name",
+					names -> names.assertThat().asList().containsExactly("Bizcochería " + tag));
+		assertThat(mvc.get().uri(partners).exchange()).bodyJson()
+			.hasPathSatisfying("$.items[?(@.partnerId == " + base.partnerId() + ")].name",
+					names -> names.assertThat().asList().containsExactly("Aliado Kiwi " + tag));
+	}
+
 	@Test
 	void partnersAndBrandsAreEditedAndTheirNamesDoNotRepeat() {
 		Base base = base();
