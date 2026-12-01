@@ -37,6 +37,13 @@ Mientras corre, la CPU y la memoria de cada contenedor:
 docker stats --format "{{.Name}} {{.CPUPerc}} {{.MemUsage}}"
 ```
 
+Y qué consultas gastan la base, con `pg_stat_statements` (en un volumen creado antes de que existiera, se crea una
+vez con `create extension if not exists pg_stat_statements;`):
+
+```powershell
+docker compose --env-file .env -p distrialdana-loadtest -f infra/compose.yaml -f infra/compose.loadtest.yaml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d distrialdana -c "select calls, round(total_exec_time) as total_ms, round(mean_exec_time::numeric, 2) as mean_ms, left(query, 80) from pg_stat_statements order by total_exec_time desc limit 10"'
+```
+
 Para borrar todo, datos incluidos:
 
 ```powershell

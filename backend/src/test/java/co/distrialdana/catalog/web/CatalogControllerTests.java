@@ -248,6 +248,27 @@ class CatalogControllerTests {
 		assertFound("mani " + tag);
 	}
 
+	/** Una actualización que no cambia nada (como la que podría mandar el ERP) no reescribe el producto. */
+	@Test
+	void anUpdateThatChangesNothingDoesNotRewriteTheSearchText() {
+		UUID productId = product("Galletas de coco " + tag, "galletas-de-coco");
+		UUID presentationId = presentation(productId, "REF-A", "GALL COCO X6", 10, 1);
+		String before = jdbc.queryForObject("select xmin::text from catalog.product where product_id = ?", String.class,
+				productId);
+
+		jdbc.update("""
+				update catalog.presentation
+				set short_name = short_name, reference = reference, is_active = is_active, product_id = product_id
+				where presentation_id = ?
+				""", presentationId);
+
+		assertThat(jdbc.queryForObject("select xmin::text from catalog.product where product_id = ?", String.class,
+				productId)).isEqualTo(before);
+		jdbc.update("update catalog.presentation set short_name = 'GALL MANI X6' where presentation_id = ?",
+				presentationId);
+		assertFound("mani " + tag, "Galletas de coco " + tag);
+	}
+
 	@Test
 	void aPageAfterTheLastStillTellsTheTotal() {
 		presentation(product("Arroz con " + tag, "arroz"), "REF-A", "ARROZ 500G", 10, 1);
