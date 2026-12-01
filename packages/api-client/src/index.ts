@@ -2,6 +2,7 @@
 // (/api/v1/security, /api/v1/notifications…), igual que en el campo "servers" de su contrato.
 import createClient from "openapi-fetch";
 
+import type { components as CatalogComponents, paths as CatalogPaths } from "./generated/catalog";
 import type { components as LocationsComponents, paths as LocationsPaths } from "./generated/locations";
 import type { components as NotificationsComponents, paths as NotificationsPaths } from "./generated/notifications";
 import type { components as SecurityComponents, paths as SecurityPaths } from "./generated/security";
@@ -9,6 +10,7 @@ import type { components as SecurityComponents, paths as SecurityPaths } from ".
 export type SecuritySchemas = SecurityComponents["schemas"];
 export type NotificationsSchemas = NotificationsComponents["schemas"];
 export type LocationsSchemas = LocationsComponents["schemas"];
+export type CatalogSchemas = CatalogComponents["schemas"];
 
 /** El error de la API: Problem Details con un código propio (07-api/guidelines.md). */
 export interface Problem {
@@ -38,6 +40,7 @@ export function createApi(origin = "", fetchImpl: typeof fetch = (input, init) =
     security: make<SecurityPaths>("security"),
     notifications: make<NotificationsPaths>("notifications"),
     locations: make<LocationsPaths>("locations"),
+    catalog: make<CatalogPaths>("catalog"),
   };
 }
 

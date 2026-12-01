@@ -604,7 +604,8 @@ export interface components {
             /** @enum {string} */
             status: "pending_activation" | "active" | "suspended" | "locked" | "inactive";
             roles: string[];
-            lastLoginAt?: components["schemas"]["Timestamp"];
+            /** @description Null si nunca ha entrado. */
+            lastLoginAt?: components["schemas"]["Timestamp"] | null;
             lockedUntil?: components["schemas"]["Timestamp"] | null;
         };
         Role: {
@@ -712,6 +713,15 @@ export interface components {
         };
         /** @description La petición está mal formada. */
         BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description El cuerpo no viene como application/json. */
+        UnsupportedMediaType: {
             headers: {
                 [name: string]: unknown;
             };
@@ -851,6 +861,7 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["BadRequest"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
         };
@@ -934,6 +945,7 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["SessionStarted"];
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             423: components["responses"]["Locked"];
@@ -1075,6 +1087,7 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             422: components["responses"]["UnprocessableEntity"];
         };
     };

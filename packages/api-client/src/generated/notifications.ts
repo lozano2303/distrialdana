@@ -283,6 +283,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description La petición está mal formada. */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description No hay sesión o el token venció. */
         Unauthorized: {
             headers: {
@@ -373,6 +382,7 @@ export interface operations {
                     } & components["schemas"]["CursorInfo"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
         };
     };
