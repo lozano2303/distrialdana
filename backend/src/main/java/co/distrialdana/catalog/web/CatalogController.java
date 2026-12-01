@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -25,6 +26,7 @@ import co.distrialdana.catalog.service.CatalogViews.ProductPage;
 import co.distrialdana.catalog.service.CatalogViews.ProductView;
 import co.distrialdana.catalog.service.CatalogViews.Tagged;
 import co.distrialdana.platform.ApiException;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Rutas de consulta del catálogo (contracts/05-catalog.yaml, HU-CAT-001 a 003). Se ven sin sesión; con sesión, el
@@ -82,12 +84,18 @@ class CatalogController {
 		return catalog.productBySlug(slug, signedIn(auth)).product();
 	}
 
+	/**
+	 * El ETag es la versión del producto, para el If-Match del panel. Va directo en la respuesta y no en un
+	 * {@code ResponseEntity}: así Spring no responde 304 a un If-None-Match, porque lo agotado y las cajas cambian sin
+	 * cambiar la versión.
+	 */
 	@GetMapping("/products/{productId}")
-	ResponseEntity<ProductView> product(@PathVariable UUID productId,
-			@RequestParam(defaultValue = "false") boolean includeInactive, Authentication auth) {
+	ProductView product(@PathVariable UUID productId, @RequestParam(defaultValue = "false") boolean includeInactive,
+			Authentication auth, HttpServletResponse response) {
 		requireAdminFor(includeInactive, auth);
 		Tagged product = catalog.product(productId, signedIn(auth), includeInactive);
-		return ResponseEntity.ok().eTag(product.tag()).body(product.product());
+		response.setHeader(HttpHeaders.ETAG, product.tag());
+		return product.product();
 	}
 
 	@GetMapping("/presentations/{presentationId}/availability")
