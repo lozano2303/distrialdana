@@ -187,6 +187,33 @@
   margin: 0;
 }
 
+.footerNav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-4);
+}
+
+.footerNav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  color: var(--color-accent-strong);
+  text-decoration: none;
+}
+
+.footerNav a:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+.siteLinks {
+  display: contents;
+}
+
 @media (max-width: 600px) {
   .hello {
     display: none;
@@ -220,6 +247,10 @@
 
 /* Como en el prototipo: en tablet y celular el logo baja a 34 px y se encoge para dejar espacio a la sesión */
 @media (max-width: 900px) {
+  .siteLinks {
+    display: none;
+  }
+
   .brand {
     flex: 1 1 auto;
     min-width: 0;

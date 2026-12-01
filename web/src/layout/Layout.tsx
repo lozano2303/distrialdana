@@ -12,6 +12,12 @@ import { useSignOut } from "../session/useSignOut";
 import styles from "./Layout.module.css";
 import { applyTheme, LABEL, NEXT, readTheme, type ThemeChoice } from "./theme";
 
+// Las páginas de la empresa: van en el encabezado (en computador) y siempre en el pie
+const SITE_LINKS = [
+  { to: "/nosotros", label: "Nosotros" },
+  { to: "/contacto", label: "Contacto" },
+];
+
 /** El marco de todas las pantallas: encabezado con el logo, la campana y la sesión, y el pie. */
 export function Layout() {
   const { session } = useSession();
@@ -39,6 +45,14 @@ export function Layout() {
             <img src={logoDark} alt="" className={styles.logoDark} width={180} height={27} />
           </Link>
           <nav className={styles.nav} aria-label="Principal">
+            {/* En tablet y celular no caben junto a la sesión: ahí quedan en el pie */}
+            <span className={styles.siteLinks}>
+              {SITE_LINKS.map((l) => (
+                <NavLink key={l.to} to={l.to} className={styles.navLink}>
+                  {l.label}
+                </NavLink>
+              ))}
+            </span>
             <button type="button" className={styles.themeButton} onClick={cycleTheme} aria-label={`${LABEL[theme]}. Cambiar tema`} title={LABEL[theme]}>
               <ThemeIcon choice={theme} />
             </button>
@@ -95,6 +109,13 @@ export function Layout() {
         <div className={styles.footerInner}>
           <img src={logo} alt="" className={`${styles.footerLogo} ${styles.logoLight}`} width={180} height={27} />
           <img src={logoDark} alt="" className={`${styles.footerLogo} ${styles.logoDark}`} width={180} height={27} />
+          <nav aria-label="La empresa" className={styles.footerNav}>
+            {SITE_LINKS.map((l) => (
+              <Link key={l.to} to={l.to}>
+                {l.label}
+              </Link>
+            ))}
+          </nav>
           <p>Distrialdana · Plataforma de pedidos y cotizaciones</p>
         </div>
       </footer>
