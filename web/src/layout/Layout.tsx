@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, NavLink, Outlet } from "react-router";
+import { useRef, useState, type KeyboardEvent } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 
 import logoDark from "../assets/logo-oscuro.png";
 import logo from "../assets/logo.png";
@@ -33,19 +33,31 @@ export function Layout() {
 
   const signOut = useSignOut();
 
+  // Menú del celular: queda abierto solo en la página donde se abrió, así se cierra solo al navegar
+  const { pathname } = useLocation();
+  const [menuOpenAt, setMenuOpenAt] = useState<string | null>(null);
+  const menuOpen = menuOpenAt === pathname;
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeMenu = () => setMenuOpenAt(null);
+  const onHeaderKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || !menuOpen) return;
+    closeMenu();
+    menuButton.current?.focus();
+  };
+
   return (
     <div className={styles.shell}>
       <a className={styles.skip} href="#contenido">
         Ir al contenido
       </a>
-      <header className={styles.header}>
+      <header className={styles.header} onKeyDown={onHeaderKeyDown}>
         <div className={styles.headerInner}>
           <Link to="/" className={styles.brand} aria-label="Distrialdana, inicio">
             <img src={logo} alt="" className={styles.logoLight} width={180} height={27} />
             <img src={logoDark} alt="" className={styles.logoDark} width={180} height={27} />
           </Link>
           <nav className={styles.nav} aria-label="Principal">
-            {/* En tablet y celular no caben junto a la sesión: ahí quedan en el pie */}
+            {/* En tablet y celular no caben junto a la sesión: ahí van en el menú */}
             <span className={styles.siteLinks}>
               {SITE_LINKS.map((l) => (
                 <NavLink key={l.to} to={l.to} className={styles.navLink}>
@@ -91,7 +103,7 @@ export function Layout() {
             )}
             {session.status === "anonymous" && (
               <>
-                <NavLink to="/ingresar" className={styles.navLink}>
+                <NavLink to="/ingresar" className={`${styles.navLink} ${styles.wideOnly}`}>
                   Ingresar
                 </NavLink>
                 <Link to="/registro" className={styles.cta}>
@@ -99,8 +111,35 @@ export function Layout() {
                 </Link>
               </>
             )}
+            <button
+              ref={menuButton}
+              type="button"
+              className={styles.menuButton}
+              aria-expanded={menuOpen}
+              aria-controls="menu-movil"
+              aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
+              onClick={() => setMenuOpenAt(menuOpen ? null : pathname)}
+            >
+              <span className={styles.menuBar} />
+              <span className={styles.menuBar} />
+              <span className={styles.menuBar} />
+            </button>
           </nav>
         </div>
+        {menuOpen && (
+          <nav id="menu-movil" aria-label="Menú" className={styles.mobileMenu}>
+            {SITE_LINKS.map((l) => (
+              <NavLink key={l.to} to={l.to} className={styles.mobileLink} onClick={closeMenu}>
+                {l.label}
+              </NavLink>
+            ))}
+            {session.status === "anonymous" && (
+              <NavLink to="/ingresar" className={styles.mobileLink} onClick={closeMenu}>
+                Ingresar
+              </NavLink>
+            )}
+          </nav>
+        )}
       </header>
       <main id="contenido" className={styles.main}>
         {session.status === "loading" ? <p className={styles.loading}>Cargando…</p> : <Outlet />}
