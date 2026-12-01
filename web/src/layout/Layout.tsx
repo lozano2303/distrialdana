@@ -92,7 +92,11 @@ export function Layout() {
         {session.status === "loading" ? <p className={styles.loading}>Cargando…</p> : <Outlet />}
       </main>
       <footer className={styles.footer}>
-        <p>Distrialdana · Plataforma de pedidos y cotizaciones</p>
+        <div className={styles.footerInner}>
+          <img src={logo} alt="" className={`${styles.footerLogo} ${styles.logoLight}`} width={180} height={27} />
+          <img src={logoDark} alt="" className={`${styles.footerLogo} ${styles.logoDark}`} width={180} height={27} />
+          <p>Distrialdana · Plataforma de pedidos y cotizaciones</p>
+        </div>
       </footer>
     </div>
   );
