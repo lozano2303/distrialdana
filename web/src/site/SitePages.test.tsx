@@ -1,0 +1,85 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { routes } from "../router";
+import { SessionProvider } from "../session/SessionProvider";
+import { agencies } from "./content";
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+function renderAt(path: string) {
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionProvider>
+        <RouterProvider router={router} />
+      </SessionProvider>
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+describe("Páginas de la empresa", () => {
+  beforeEach(() => {
+    // Sin sesión: las páginas públicas no llaman a la API
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json(401, { code: "invalid_refresh_token", status: 401, title: "Sin sesión" })),
+    );
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("el inicio muestra las cifras, las líneas y lleva a Nosotros", async () => {
+    const router = renderAt("/");
+
+    expect(await screen.findByRole("region", { name: "Distrialdana en cifras" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Nuestras líneas" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Confitería" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("link", { name: "Conoce más de nosotros" }));
+    expect(router.state.location.pathname).toBe("/nosotros");
+  });
+
+  it("Nosotros tiene su título y sus secciones", async () => {
+    renderAt("/nosotros");
+
+    expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
+    for (const name of ["Quiénes somos", "Nuestro modelo", "Cobertura", "Nuestra historia", "Lo que nos define"]) {
+      expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
+    }
+  });
+
+  it("Contacto muestra una agencia y cambia con las pestañas, también con las flechas", async () => {
+    renderAt("/contacto");
+
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs).toHaveLength(agencies.length);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(agencies[0].address);
+
+    await userEvent.click(tabs[1]);
+    expect(tabs[1]).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(agencies[1].address);
+
+    await userEvent.keyboard("{ArrowRight}");
+    expect(tabs[2]).toHaveFocus();
+    expect(screen.getByRole("tabpanel")).toHaveTextContent(agencies[2].address);
+  });
+
+  it("el encabezado y el pie llevan a Nosotros y Contacto", async () => {
+    renderAt("/");
+
+    const header = await screen.findByRole("banner");
+    expect(within(header).getByRole("link", { name: "Nosotros" })).toHaveAttribute("href", "/nosotros");
+    expect(within(header).getByRole("link", { name: "Contacto" })).toHaveAttribute("href", "/contacto");
+
+    const footer = screen.getByRole("contentinfo");
+    expect(within(footer).getByRole("link", { name: "Nosotros" })).toHaveAttribute("href", "/nosotros");
+    expect(within(footer).getByRole("link", { name: "Contacto" })).toHaveAttribute("href", "/contacto");
+  });
+});

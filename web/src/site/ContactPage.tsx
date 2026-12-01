@@ -1,0 +1,94 @@
+import { useRef, useState, type KeyboardEvent } from "react";
+import { Link } from "react-router";
+
+import { agencies } from "./content";
+import styles from "./Site.module.css";
+import { Icon, PageBand } from "./SiteParts";
+
+/** Contacto: las agencias en pestañas, cada una con su dirección, teléfono y horario. Datos de ejemplo. */
+export function ContactPage() {
+  const [selected, setSelected] = useState(0);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const agency = agencies[selected];
+
+  // Las flechas, Inicio y Fin mueven entre pestañas, como pide el patrón de pestañas de WAI-ARIA
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const last = agencies.length - 1;
+    const next =
+      event.key === "ArrowRight" ? (selected === last ? 0 : selected + 1)
+      : event.key === "ArrowLeft" ? (selected === 0 ? last : selected - 1)
+      : event.key === "Home" ? 0
+      : event.key === "End" ? last
+      : null;
+    if (next === null) return;
+    event.preventDefault();
+    setSelected(next);
+    tabRefs.current[next]?.focus();
+  };
+
+  return (
+    <>
+      <PageBand id="contacto" eyebrow="Estamos para atenderte" title="Nuestras agencias" lead="Escoge una agencia para ver su dirección, su teléfono y su horario." />
+
+      <div role="tablist" aria-label="Agencias" className={styles.tabs} onKeyDown={onKeyDown}>
+        {agencies.map((a, i) => (
+          <button
+            key={a.id}
+            ref={(el) => {
+              tabRefs.current[i] = el;
+            }}
+            type="button"
+            role="tab"
+            id={`tab-${a.id}`}
+            aria-selected={i === selected}
+            aria-controls="agencia"
+            tabIndex={i === selected ? 0 : -1}
+            className={styles.tab}
+            onClick={() => setSelected(i)}
+          >
+            <span className={styles.tabZone}>{a.zone}</span>
+            <span className={styles.tabName}>{a.name}</span>
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel" id="agencia" aria-labelledby={`tab-${agency.id}`} className={`${styles.agency} ${styles.section}`}>
+        <div className={styles.map} aria-hidden="true">
+          <Icon name="map" size={48} />
+        </div>
+        <div className={styles.card}>
+          <span className={styles.badge}>{agency.main ? "Sede principal" : "Agencia"}</span>
+          <h2 className={styles.agencyTitle}>{agency.name}</h2>
+          <ul className={styles.facts}>
+            <li className={styles.fact}>
+              <Icon name="pin" size={20} />
+              <p>{agency.address}</p>
+            </li>
+            <li className={styles.fact}>
+              <Icon name="phone" size={20} />
+              <p>{agency.phone}</p>
+            </li>
+            <li className={styles.fact}>
+              <Icon name="clock" size={20} />
+              <div>
+                {agency.hours.map((h) => (
+                  <p key={h}>{h}</p>
+                ))}
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <section className={`${styles.cta} ${styles.section}`} aria-labelledby="contacto-cuenta">
+        <div>
+          <h2 id="contacto-cuenta">¿Quieres hacer un pedido?</h2>
+          <p>Crea tu cuenta y muy pronto vas a poder cotizar desde aquí.</p>
+        </div>
+        <Link to="/registro" className={styles.ctaButton}>
+          Crear cuenta
+        </Link>
+      </section>
+    </>
+  );
+}
