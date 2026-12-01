@@ -21,4 +21,7 @@ grant usage on schema public to :"app_user";
 alter default privileges for role :"flyway_user" grant usage on schemas to :"app_user";
 alter default privileges for role :"flyway_user" grant select, insert, update, delete on tables to :"app_user";
 alter default privileges for role :"flyway_user" grant usage, select on sequences to :"app_user";
+
+-- No es una extensión "trusted": la crea el superusuario. Se carga con shared_preload_libraries (compose.yaml)
+create extension if not exists pg_stat_statements;
 SQL
