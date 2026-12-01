@@ -30,10 +30,11 @@ import co.distrialdana.storage.service.FileViews.Viewer;
 
 /**
  * HU-CAT-001 a 003: recorrer por línea y aliado, ver el detalle con lo agotado y buscar sin tildes. Cada prueba arma
- * su propio aliado con un nombre único, para no depender de las demás.
+ * su propio aliado con un nombre único, para no depender de las demás. Los datos entran directo a la base, sin pasar
+ * por la administración que vacía la caché de líneas y aliados: por eso aquí va apagada.
  */
 @Import({ TestcontainersConfiguration.class, SecurityTestSupport.ClockConfig.class })
-@SpringBootTest(properties = "spring.flyway.enabled=true")
+@SpringBootTest(properties = { "spring.flyway.enabled=true", "distrialdana.catalog.cache-ttl=0s" })
 @AutoConfigureMockMvc
 class CatalogControllerTests {
 
@@ -211,6 +212,63 @@ class CatalogControllerTests {
 			.hasPathSatisfying("$.items[*].name", names -> names.assertThat()
 				.asList()
 				.containsExactly("Pasta larga", "Avena " + tag, "Arroz con " + tag));
+	}
+
+	/** El texto de búsqueda está guardado en el producto: tiene que seguir los cambios de la clasificación. */
+	@Test
+	void searchFollowsRenamesOfBrandPartnerCategoryAndSegment() {
+		presentation(product("Galletas de avena " + tag, "galletas-de-avena"), "REF-A", "GALL AVENA X6", 10, 1);
+		jdbc.update("update catalog.brand set name = ? where brand_id = ?", "Marca Kiwi " + tag, brandId);
+		jdbc.update("update catalog.partner set name = ? where partner_id = ?", "Aliado Mango " + tag, partnerId);
+		jdbc.update("update catalog.category set name = ? where category_id = ?", "Bizcochería " + tag, categoryId);
+		jdbc.update("update catalog.segment set name = ? where segment_id = ?", "Saladitas " + tag, segmentId);
+
+		for (String q : List.of("kiwi " + tag, "mango " + tag, "bizcocheria " + tag, "saladitas " + tag)) {
+			assertFound(q, "Galletas de avena " + tag);
+		}
+		for (String q : List.of("nandu " + tag, "pruebas " + tag, "galleteria " + tag, "dulces " + tag)) {
+			assertFound(q);
+		}
+	}
+
+	@Test
+	void searchFollowsTheProductAndItsPresentations() {
+		UUID productId = product("Galletas de coco " + tag, "galletas-de-coco");
+		presentation(productId, "REF-A", "GALL COCO X6", 10, 1);
+		jdbc.update("update catalog.product set commercial_name = ? where product_id = ?", "Bizcochos de mora " + tag,
+				productId);
+		jdbc.update("update catalog.presentation set short_name = 'BIZC MORA X6' where product_id = ?", productId);
+		assertFound("mora " + tag, "Bizcochos de mora " + tag);
+		assertFound("coco " + tag);
+
+		UUID extra = presentation(productId, "REF-B", "LATA MANÍ X12", 10, 2);
+		assertFound("mani " + tag, "Bizcochos de mora " + tag);
+		assertFound("ref-b " + tag.substring(2, 8), "Bizcochos de mora " + tag);
+		jdbc.update("update catalog.presentation set is_active = false where presentation_id = ?", extra);
+		assertFound("mani " + tag);
+	}
+
+	@Test
+	void aPageAfterTheLastStillTellsTheTotal() {
+		presentation(product("Arroz con " + tag, "arroz"), "REF-A", "ARROZ 500G", 10, 1);
+		presentation(product("Avena " + tag, "avena"), "REF-B", "AVENA 500G", 10, 1);
+
+		assertThat(mvc.get().uri(BASE + "/products?q={q}&page=5&size=1", tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items", items -> items.assertThat().asList().isEmpty())
+			.hasPathSatisfying("$.page.totalElements", total -> total.assertThat().isEqualTo(2))
+			.hasPathSatisfying("$.page.totalPages", pages -> pages.assertThat().isEqualTo(2));
+		assertThat(mvc.get().uri(BASE + "/products?q={q}&page=1&size=1", tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[*].name", names -> names.assertThat().asList().containsExactly("Avena " + tag))
+			.hasPathSatisfying("$.page.totalElements", total -> total.assertThat().isEqualTo(2));
+	}
+
+	private void assertFound(String q, String... names) {
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", q).exchange()).as(q)
+			.hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[*].name", found -> found.assertThat().asList().containsExactly((Object[]) names));
 	}
 
 	@Test
