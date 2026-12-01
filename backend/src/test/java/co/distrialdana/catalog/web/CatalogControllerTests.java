@@ -337,6 +337,32 @@ class CatalogControllerTests {
 			.hasPathSatisfying("$.soldOut", soldOut -> soldOut.assertThat().isEqualTo(false));
 	}
 
+	/**
+	 * El ETag es la versión del producto (para el If-Match del panel), pero las cajas cambian sin cambiar la versión:
+	 * la respuesta no se guarda y un If-None-Match con la versión nunca da 304 (vacío) con lo agotado viejo.
+	 */
+	@Test
+	void theDetailIsNeverAnsweredFromACacheBecauseTheBoxesChange() {
+		UUID productId = product("Galletas de avena " + tag, "galletas-de-avena");
+		UUID presentationId = presentation(productId, "REF-A", "GALL AVENA X6", 7, 1);
+		assertThat(mvc.get().uri(BASE + "/products/{id}", productId).header(HttpHeaders.AUTHORIZATION, token())
+			.exchange()).hasStatus(HttpStatus.OK)
+			.hasHeader(HttpHeaders.ETAG, "\"0\"")
+			.satisfies(result -> assertThat(result.getResponse().getHeader(HttpHeaders.CACHE_CONTROL))
+				.contains("no-store"));
+
+		jdbc.update("update catalog.presentation_stock set boxes_in_stock = 0 where presentation_id = ?", presentationId);
+
+		assertThat(mvc.get()
+			.uri(BASE + "/products/{id}", productId)
+			.header(HttpHeaders.AUTHORIZATION, token())
+			.header(HttpHeaders.IF_NONE_MATCH, "\"0\"")
+			.exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.presentations[0].availableBoxes", boxes -> boxes.assertThat().isEqualTo(0))
+			.hasPathSatisfying("$.presentations[0].soldOut", soldOut -> soldOut.assertThat().isEqualTo(true));
+	}
+
 	private void reserve(UUID presentationId, int boxes, String status, Instant expiresAt) {
 		boolean inCart = status.equals("in_cart");
 		jdbc.update("""
