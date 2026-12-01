@@ -22,6 +22,8 @@ import { UserDetailPage } from "./panel/users/UserDetailPage";
 import { UsersPage } from "./panel/users/UsersPage";
 import { RequireSession } from "./session/RequireSession";
 import { useSession, type Me } from "./session/SessionProvider";
+import { AboutPage } from "./site/AboutPage";
+import { ContactPage } from "./site/ContactPage";
 
 /**
  * Las pantallas de entrada no tienen sentido con la sesión abierta: llevan a donde iba la persona (RequireSession
@@ -42,6 +44,8 @@ export const routes = [
     element: <Layout />,
     children: [
       { index: true, element: <HomePage /> },
+      { path: "nosotros", element: <AboutPage /> },
+      { path: "contacto", element: <ContactPage /> },
       { path: "ingresar", element: <AnonymousOnly><LoginPage /></AnonymousOnly> },
       { path: "registro", element: <AnonymousOnly><RegisterPage /></AnonymousOnly> },
       { path: "activar", element: <AnonymousOnly><ActivatePage /></AnonymousOnly> },
