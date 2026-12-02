@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../router";
 import { SessionProvider } from "../session/SessionProvider";
 import { agencies } from "./content";
+import { policies } from "./policies";
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -75,6 +76,24 @@ describe("Páginas de la empresa", () => {
     for (const name of ["Quiénes somos", "Nuestro modelo", "Cobertura regional", "Nuestra línea de tiempo", "Lo que nos define"]) {
       expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
     }
+  });
+
+  it("las políticas se listan y cada una abre su texto completo", async () => {
+    const router = renderAt("/politicas");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Políticas y normativas" })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /Vigencia/ })).toHaveLength(policies.length);
+
+    await userEvent.click(screen.getByRole("link", { name: /Tratamiento de datos personales/ }));
+    expect(router.state.location.pathname).toBe("/politicas/datos-personales");
+    expect(await screen.findByRole("heading", { level: 2, name: "III. Derechos de los titulares" })).toBeInTheDocument();
+    expect(screen.getByText("Ley 1581 de 2012")).toBeInTheDocument();
+  });
+
+  it("una política que no existe muestra la página de no encontrada", async () => {
+    renderAt("/politicas/no-existe");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "No encontramos esta página" })).toBeInTheDocument();
   });
 
   it("Contacto muestra una agencia y cambia con las pestañas, también con las flechas", async () => {
