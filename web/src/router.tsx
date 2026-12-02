@@ -18,7 +18,9 @@ import { RecoverPage } from "./pages/RecoverPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { canEditLocations, canSeeLocations, canUsePanel, hasAnyRole } from "./panel/access";
 import { AuditPage } from "./panel/audit/AuditPage";
+import { ClassificationPage } from "./panel/catalog/ClassificationPage";
 import { NewProductPage } from "./panel/catalog/NewProductPage";
+import { PartnersPage } from "./panel/catalog/PartnersPage";
 import { ProductAdminPage } from "./panel/catalog/ProductAdminPage";
 import { ProductsPage } from "./panel/catalog/ProductsPage";
 import { AgencyPage, NewAgencyPage } from "./panel/locations/AgencyPage";
@@ -86,6 +88,8 @@ export const routes = [
           { path: "usuarios", element: <RequireRole allow={admin}><UsersPage /></RequireRole> },
           { path: "usuarios/:userId", element: <RequireRole allow={admin}><UserDetailPage /></RequireRole> },
           { path: "catalogo", element: <RequireRole allow={admin}><ProductsPage /></RequireRole> },
+          { path: "catalogo/aliados", element: <RequireRole allow={admin}><PartnersPage /></RequireRole> },
+          { path: "catalogo/clasificacion", element: <RequireRole allow={admin}><ClassificationPage /></RequireRole> },
           { path: "catalogo/productos/nuevo", element: <RequireRole allow={admin}><NewProductPage /></RequireRole> },
           { path: "catalogo/productos/:productId", element: <RequireRole allow={admin}><ProductAdminPage /></RequireRole> },
           { path: "auditoria", element: <RequireRole allow={admin}><AuditPage /></RequireRole> },

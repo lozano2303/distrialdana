@@ -6,7 +6,7 @@ import { Alert, Button, ProblemAlert, SelectField } from "../../components/ui";
 import { panelStyles as styles } from "../PanelLayout";
 import adminStyles from "./CatalogAdmin.module.css";
 import { useSaveVersion, type Product, type ProductImage } from "./queries";
-import { ImageConversionError, toWebp } from "./webp";
+import { uploadCatalogImage, uploadProblem } from "./upload";
 
 /**
  * Las imágenes del producto (HU-STO-001). Se suben convertidas a WebP (lo que pide la API), primero a archivos y luego
@@ -34,20 +34,11 @@ export function ImagesSection({ product }: { product: Product }) {
     }
     setBusy("upload");
     try {
-      const webp = await toWebp(file);
-      const form = new FormData();
-      form.append("file", webp, webp.name);
-      form.append("category", "catalog_image");
-      const stored = await api.files.POST("/uploads", {
-        // openapi-fetch manda el FormData tal cual: el navegador pone el límite del multipart
-        body: form as unknown as { file: string; category: "catalog_image" },
-        bodySerializer: (body) => body as unknown as FormData,
-      });
-      if (!stored.data) throw problemOf(stored.error);
+      const stored = await uploadCatalogImage(file);
       const sortOrder = images.length === 0 ? 0 : Math.max(...images.map((i) => i.sortOrder)) + 1;
       const attached = await api.catalog.POST("/products/{productId}/images", {
         params: { path: { productId: product.productId } },
-        body: { fileId: stored.data.fileId, sortOrder, ...(presentationId ? { presentationId } : {}) },
+        body: { fileId: stored.fileId, sortOrder, ...(presentationId ? { presentationId } : {}) },
       });
       if (!attached.data) throw problemOf(attached.error);
       const image = attached.data;
@@ -55,9 +46,7 @@ export function ImagesSection({ product }: { product: Product }) {
       setFile(null);
       setInputKey((k) => k + 1);
     } catch (error) {
-      setProblem(
-        error instanceof ImageConversionError ? { status: 0, code: "image_conversion", title: "No pudimos preparar la imagen", detail: error.message } : problemOf(error),
-      );
+      setProblem(uploadProblem(error));
     } finally {
       setBusy(null);
     }

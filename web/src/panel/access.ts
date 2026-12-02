@@ -19,7 +19,7 @@ export const PANEL_SECTIONS: PanelSection[] = [
   {
     to: "catalogo",
     label: "Catálogo",
-    description: "Productos, presentaciones e imágenes. Lo que se desactiva sale del catálogo público.",
+    description: "Productos, aliados y marcas, y la clasificación. Lo que se desactiva sale del catálogo público.",
     roles: ["admin"],
   },
   { to: "usuarios", label: "Usuarios", description: "Buscar cuentas, asignar roles, cambiar el estado y desbloquear.", roles: ["admin"] },
