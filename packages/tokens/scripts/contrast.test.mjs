@@ -64,6 +64,8 @@ test("el CSS trae los dos modos y nunca un color sin token", () => {
 });
 
 test("src/tokens.css está al día con tokens.json", () => {
+  // Sin importar el salto de línea: en Windows git lo deja en CRLF y desde WSL se genera en LF
+  const lf = (text) => text.replace(/\r\n/g, "\n");
   const current = readFileSync(join(root, "src/tokens.css"), "utf8");
-  assert.equal(current, toCss(tokens), "Corre: pnpm --filter @distrialdana/tokens build");
+  assert.equal(lf(current), lf(toCss(tokens)), "Corre: pnpm --filter @distrialdana/tokens build");
 });

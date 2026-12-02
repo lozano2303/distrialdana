@@ -2,3 +2,15 @@
 packages:
   - web
   - packages/*
+
+# Además de los binarios nativos de Windows, se instalan los de Linux. En Windows con el Control inteligente de
+# aplicaciones activado, los binarios nativos de Vite (rolldown) quedan bloqueados; ahí la web se corre desde WSL
+# sobre esta misma carpeta (10-devops/local-setup.md).
+supportedArchitectures:
+  os:
+    - current
+    - linux
+  cpu:
+    - current
+  libc:
+    - glibc
