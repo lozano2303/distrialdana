@@ -3,6 +3,7 @@
 import createClient from "openapi-fetch";
 
 import type { components as CatalogComponents, paths as CatalogPaths } from "./generated/catalog";
+import type { components as FilesComponents, paths as FilesPaths } from "./generated/files";
 import type { components as LocationsComponents, paths as LocationsPaths } from "./generated/locations";
 import type { components as NotificationsComponents, paths as NotificationsPaths } from "./generated/notifications";
 import type { components as SecurityComponents, paths as SecurityPaths } from "./generated/security";
@@ -11,6 +12,7 @@ export type SecuritySchemas = SecurityComponents["schemas"];
 export type NotificationsSchemas = NotificationsComponents["schemas"];
 export type LocationsSchemas = LocationsComponents["schemas"];
 export type CatalogSchemas = CatalogComponents["schemas"];
+export type FilesSchemas = FilesComponents["schemas"];
 
 /** El error de la API: Problem Details con un código propio (07-api/guidelines.md). */
 export interface Problem {
@@ -41,6 +43,7 @@ export function createApi(origin = "", fetchImpl: typeof fetch = (input, init) =
     notifications: make<NotificationsPaths>("notifications"),
     locations: make<LocationsPaths>("locations"),
     catalog: make<CatalogPaths>("catalog"),
+    files: make<FilesPaths>("files"),
   };
 }
 

@@ -5,6 +5,7 @@ import {
   type InputHTMLAttributes,
   type ReactNode,
   type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
 } from "react";
 
 import type { Problem } from "@distrialdana/api-client";
@@ -59,6 +60,25 @@ export const TextField = forwardRef<HTMLInputElement, FieldProps>(function TextF
     </div>
   );
 });
+
+/** Un texto de varias líneas, con su etiqueta y su ayuda, igual que TextField. */
+export function TextAreaField({ label, hint, id, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string }) {
+  const generated = useId();
+  const areaId = id ?? generated;
+  return (
+    <div className={styles.field}>
+      <label className={styles.label} htmlFor={areaId}>
+        {label}
+      </label>
+      <textarea id={areaId} className={`${styles.input} ${styles.textarea}`} aria-describedby={hint ? `${areaId}-hint` : undefined} {...props} />
+      {hint && (
+        <span id={`${areaId}-hint`} className={styles.hint}>
+          {hint}
+        </span>
+      )}
+    </div>
+  );
+}
 
 type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & { label: string; error?: string; children: ReactNode };
 

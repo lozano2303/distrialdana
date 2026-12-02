@@ -19,6 +19,7 @@ const modules = {
   notifications: "03-notifications.yaml",
   locations: "04-locations.yaml",
   catalog: "05-catalog.yaml",
+  files: "02-storage.yaml",
 };
 
 if (!existsSync(contracts)) {
