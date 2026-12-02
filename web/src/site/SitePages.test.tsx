@@ -130,6 +130,7 @@ describe("Páginas de la empresa", () => {
     await userEvent.click(tabs[1]);
     expect(tabs[1]).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tabpanel")).toHaveTextContent(agencies[1].address);
+    expect(screen.getByTitle(`Mapa de la sede de ${agencies[1].name}`)).toHaveAttribute("src", agencies[1].mapUrl);
 
     await userEvent.keyboard("{ArrowRight}");
     expect(tabs[2]).toHaveFocus();

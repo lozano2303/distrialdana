@@ -58,9 +58,15 @@ export function ContactPage() {
       </div>
 
       <div role="tabpanel" id="agencia" aria-labelledby={`tab-${agency.id}`} className={`${styles.agency} ${styles.section}`}>
-        <div className={styles.map} aria-hidden="true">
-          <Icon name="map" size={48} />
-        </div>
+        <iframe
+          key={agency.id}
+          className={styles.map}
+          src={agency.mapUrl}
+          title={`Mapa de la sede de ${agency.name}`}
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+          allowFullScreen
+        />
         <div className={styles.card}>
           <span className={styles.badge}>{agency.main ? "Sede principal" : "Agencia"}</span>
           <h2 className={styles.agencyTitle}>{agency.name}</h2>
@@ -73,12 +79,10 @@ export function ContactPage() {
               <Icon name="store" size={20} />
               <p>{company.legalName}</p>
             </li>
-            {agency.phone && (
-              <li className={styles.fact}>
-                <Icon name="phone" size={20} />
-                <p>{agency.phone}</p>
-              </li>
-            )}
+            <li className={styles.fact}>
+              <Icon name="phone" size={20} />
+              <p>{agency.phones.join(" · ")}</p>
+            </li>
             <li className={styles.fact}>
               <Icon name="clock" size={20} />
               <div>
