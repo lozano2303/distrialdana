@@ -10,6 +10,7 @@ import { canUsePanel } from "../panel/access";
 import { useSession } from "../session/SessionProvider";
 import { useSignOut } from "../session/useSignOut";
 import styles from "./Layout.module.css";
+import { SiteFooter } from "./SiteFooter";
 import { applyTheme, LABEL, NEXT, readTheme, type ThemeChoice } from "./theme";
 
 // El catálogo y las páginas de la empresa: van en el encabezado (en computador) y siempre en el pie
@@ -145,20 +146,7 @@ export function Layout() {
       <main id="contenido" className={styles.main}>
         {session.status === "loading" ? <p className={styles.loading}>Cargando…</p> : <Outlet />}
       </main>
-      <footer className={styles.footer}>
-        <div className={styles.footerInner}>
-          <img src={logo} alt="" className={`${styles.footerLogo} ${styles.logoLight}`} width={180} height={27} />
-          <img src={logoDark} alt="" className={`${styles.footerLogo} ${styles.logoDark}`} width={180} height={27} />
-          <nav aria-label="La empresa" className={styles.footerNav}>
-            {SITE_LINKS.map((l) => (
-              <Link key={l.to} to={l.to}>
-                {l.label}
-              </Link>
-            ))}
-          </nav>
-          <p>Distrialdana · Plataforma de pedidos y cotizaciones</p>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

@@ -63,10 +63,32 @@ describe("Páginas de la empresa", () => {
     const router = renderAt("/");
 
     expect(await screen.findByRole("heading", { level: 2, name: "Aliados estratégicos" })).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: /Aliado de Prueba/ })).toHaveAttribute("href", "/aliados/7");
+    // El pie repite aliados y líneas: se busca en el contenido de la página
+    const main = within(screen.getByRole("main"));
+    expect(await main.findByRole("link", { name: /Aliado de Prueba/ })).toHaveAttribute("href", "/aliados/7");
 
-    await userEvent.click(screen.getByRole("link", { name: /Comida/ }));
+    await userEvent.click(main.getByRole("link", { name: /Comida/ }));
     expect(router.state.location.pathname).toBe("/catalogo/comida");
+  });
+
+  it("el pie lleva a los aliados, las líneas, las políticas y las sedes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.includes("/catalog/partners")) {
+          return json(200, { items: [{ partnerId: 7, lineId: 1, name: "Aliado de Prueba", logoUrl: null, brands: [] }] });
+        }
+        return json(401, { code: "invalid_refresh_token", status: 401, title: "Sin sesión" });
+      }),
+    );
+    renderAt("/nosotros");
+
+    const footer = within(await screen.findByRole("contentinfo"));
+    expect(await footer.findByRole("link", { name: "Aliado de Prueba" })).toHaveAttribute("href", "/aliados/7");
+    expect(footer.getByRole("link", { name: "Aseo" })).toHaveAttribute("href", "/catalogo/aseo");
+    expect(footer.getByRole("link", { name: "Tratamiento de datos personales" })).toHaveAttribute("href", "/politicas/datos-personales");
+    expect(footer.getByRole("link", { name: "Ibagué, Tolima" })).toHaveAttribute("href", "/contacto");
   });
 
   it("Nosotros tiene su título y sus secciones", async () => {
@@ -82,9 +104,10 @@ describe("Páginas de la empresa", () => {
     const router = renderAt("/politicas");
 
     expect(await screen.findByRole("heading", { level: 1, name: "Políticas y normativas" })).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: /Vigencia/ })).toHaveLength(policies.length);
+    const main = within(screen.getByRole("main"));
+    expect(main.getAllByRole("link", { name: /Vigencia/ })).toHaveLength(policies.length);
 
-    await userEvent.click(screen.getByRole("link", { name: /Tratamiento de datos personales/ }));
+    await userEvent.click(main.getByRole("link", { name: /Tratamiento de datos personales/ }));
     expect(router.state.location.pathname).toBe("/politicas/datos-personales");
     expect(await screen.findByRole("heading", { level: 2, name: "III. Derechos de los titulares" })).toBeInTheDocument();
     expect(screen.getByText("Ley 1581 de 2012")).toBeInTheDocument();

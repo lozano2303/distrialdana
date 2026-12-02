@@ -98,14 +98,16 @@ describe("Catálogo público (HU-CAT-001 a 003)", () => {
     const router = renderAt("/catalogo");
 
     expect(await screen.findByRole("heading", { level: 1, name: "Catálogo" })).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: /Aliado Dulcero/ })).toHaveAttribute("href", "/aliados/7");
-    expect(screen.getByRole("link", { name: /Aliado Granero/ })).toBeInTheDocument();
+    // El pie también lista aliados y líneas: se busca solo en el contenido de la página
+    const main = within(screen.getByRole("main"));
+    expect(await main.findByRole("link", { name: /Aliado Dulcero/ })).toHaveAttribute("href", "/aliados/7");
+    expect(main.getByRole("link", { name: /Aliado Granero/ })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("link", { name: "Comida" }));
+    await userEvent.click(main.getByRole("link", { name: "Comida" }));
     expect(router.state.location.pathname).toBe("/catalogo/comida");
-    expect(await screen.findByRole("link", { name: /Aliado Granero/ })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Aliado Dulcero/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Comida" })).toHaveAttribute("aria-current", "page");
+    expect(await main.findByRole("link", { name: /Aliado Granero/ })).toBeInTheDocument();
+    expect(main.queryByRole("link", { name: /Aliado Dulcero/ })).not.toBeInTheDocument();
+    expect(main.getByRole("link", { name: "Comida" })).toHaveAttribute("aria-current", "page");
   });
 
   it("una línea que no existe dice que no está", async () => {
@@ -155,7 +157,7 @@ describe("Catálogo público (HU-CAT-001 a 003)", () => {
     expect(within(first).queryByText(/disponibles/)).not.toBeInTheDocument();
     expect(within(screen.getByRole("listitem", { name: /GALL AVENA X24/ })).getByText("Agotado")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ingresa para ver cuántas cajas hay" })).toHaveAttribute("href", "/ingresar");
-    expect(screen.getByRole("link", { name: "Aliado Dulcero" })).toHaveAttribute("href", "/aliados/7");
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Aliado Dulcero" })).toHaveAttribute("href", "/aliados/7");
   });
 
   it("con sesión, el detalle trae las cajas disponibles", async () => {
