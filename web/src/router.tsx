@@ -33,6 +33,7 @@ import { RequireSession } from "./session/RequireSession";
 import { useSession, type Me } from "./session/SessionProvider";
 import { AboutPage } from "./site/AboutPage";
 import { ContactPage } from "./site/ContactPage";
+import { PoliciesPage, PolicyPage } from "./site/PoliciesPage";
 
 /**
  * Las pantallas de entrada no tienen sentido con la sesión abierta: llevan a donde iba la persona (RequireSession
@@ -60,6 +61,8 @@ export const routes = [
       { path: "buscar", element: <SearchPage /> },
       { path: "nosotros", element: <AboutPage /> },
       { path: "contacto", element: <ContactPage /> },
+      { path: "politicas", element: <PoliciesPage /> },
+      { path: "politicas/:slug", element: <PolicyPage /> },
       { path: "ingresar", element: <AnonymousOnly><LoginPage /></AnonymousOnly> },
       { path: "registro", element: <AnonymousOnly><RegisterPage /></AnonymousOnly> },
       { path: "activar", element: <AnonymousOnly><ActivatePage /></AnonymousOnly> },

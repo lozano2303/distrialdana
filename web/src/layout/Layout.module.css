@@ -158,7 +158,7 @@
   color: var(--color-text-muted);
 }
 
-/* Pie del prototipo: borde verde de 3 px y sombra hacia arriba; sin sedes ni teléfonos, que son datos reales */
+/* Pie del prototipo (footer.css): borde verde de 3 px, sombra hacia arriba y cinco columnas */
 .footer {
   border-top: 3px solid var(--color-accent);
   box-shadow: var(--shadow-bar-top);
@@ -168,14 +168,28 @@
   padding: 2.5rem var(--space-4) 1.5rem;
 }
 
-.footerInner {
+.footerGrid {
+  display: grid;
+  grid-template-columns: 1.5fr repeat(4, 1fr);
+  gap: var(--space-8);
+  max-width: var(--content-max);
+  margin: 0 auto var(--space-8);
+}
+
+.footerBrand {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-3);
-  max-width: var(--content-max);
-  margin: 0 auto;
-  text-align: center;
+}
+
+.footerBrand p {
+  line-height: 1.65;
+}
+
+.footerBrand .footerNav {
+  justify-content: flex-start;
+  margin-left: calc(var(--space-2) * -1);
 }
 
 .footer img.footerLogo {
@@ -185,6 +199,67 @@
 
 .footer p {
   margin: 0;
+}
+
+.footerCol h2 {
+  margin: 0 0 var(--space-3);
+  padding-bottom: 0.4rem;
+  border-bottom: 2px solid var(--color-border);
+  font-family: var(--font-heading);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--color-accent-strong);
+}
+
+.footerCol ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.footerCol a {
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.footerCol a:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+.footerBottom {
+  max-width: var(--content-max);
+  margin: 0 auto !important;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+  text-align: center;
+}
+
+@media (max-width: 960px) {
+  .footerGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .footerBrand {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .footerGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .footerCol a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 
 .footerNav {

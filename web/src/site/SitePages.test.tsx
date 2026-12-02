@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../router";
 import { SessionProvider } from "../session/SessionProvider";
 import { agencies } from "./content";
+import { policies } from "./policies";
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -45,13 +46,77 @@ describe("Páginas de la empresa", () => {
     expect(router.state.location.pathname).toBe("/nosotros");
   });
 
+  it("el inicio muestra los aliados del catálogo y cada línea lleva a su catálogo", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.includes("/catalog/partners")) {
+          return json(200, { items: [{ partnerId: 7, lineId: 1, name: "Aliado de Prueba", logoUrl: null, brands: [{ brandId: 1, name: "Marca Uno" }] }] });
+        }
+        if (url.includes("/catalog/lines")) {
+          return json(200, { items: [{ lineId: 1, code: "confectionery", name: "Confitería", categories: [] }] });
+        }
+        return json(401, { code: "invalid_refresh_token", status: 401, title: "Sin sesión" });
+      }),
+    );
+    const router = renderAt("/");
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Aliados estratégicos" })).toBeInTheDocument();
+    // El pie repite aliados y líneas: se busca en el contenido de la página
+    const main = within(screen.getByRole("main"));
+    expect(await main.findByRole("link", { name: /Aliado de Prueba/ })).toHaveAttribute("href", "/aliados/7");
+
+    await userEvent.click(main.getByRole("link", { name: /Comida/ }));
+    expect(router.state.location.pathname).toBe("/catalogo/comida");
+  });
+
+  it("el pie lleva a los aliados, las líneas, las políticas y las sedes", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.includes("/catalog/partners")) {
+          return json(200, { items: [{ partnerId: 7, lineId: 1, name: "Aliado de Prueba", logoUrl: null, brands: [] }] });
+        }
+        return json(401, { code: "invalid_refresh_token", status: 401, title: "Sin sesión" });
+      }),
+    );
+    renderAt("/nosotros");
+
+    const footer = within(await screen.findByRole("contentinfo"));
+    expect(await footer.findByRole("link", { name: "Aliado de Prueba" })).toHaveAttribute("href", "/aliados/7");
+    expect(footer.getByRole("link", { name: "Aseo" })).toHaveAttribute("href", "/catalogo/aseo");
+    expect(footer.getByRole("link", { name: "Tratamiento de datos personales" })).toHaveAttribute("href", "/politicas/datos-personales");
+    expect(footer.getByRole("link", { name: "Ibagué, Tolima" })).toHaveAttribute("href", "/contacto");
+  });
+
   it("Nosotros tiene su título y sus secciones", async () => {
     renderAt("/nosotros");
 
     expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
-    for (const name of ["Quiénes somos", "Nuestro modelo", "Cobertura", "Nuestra historia", "Lo que nos define"]) {
+    for (const name of ["Quiénes somos", "Nuestro modelo", "Cobertura regional", "Nuestra línea de tiempo", "Lo que nos define"]) {
       expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
     }
+  });
+
+  it("las políticas se listan y cada una abre su texto completo", async () => {
+    const router = renderAt("/politicas");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Políticas y normativas" })).toBeInTheDocument();
+    const main = within(screen.getByRole("main"));
+    expect(main.getAllByRole("link", { name: /Vigencia/ })).toHaveLength(policies.length);
+
+    await userEvent.click(main.getByRole("link", { name: /Tratamiento de datos personales/ }));
+    expect(router.state.location.pathname).toBe("/politicas/datos-personales");
+    expect(await screen.findByRole("heading", { level: 2, name: "III. Derechos de los titulares" })).toBeInTheDocument();
+    expect(screen.getByText("Ley 1581 de 2012")).toBeInTheDocument();
+  });
+
+  it("una política que no existe muestra la página de no encontrada", async () => {
+    renderAt("/politicas/no-existe");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "No encontramos esta página" })).toBeInTheDocument();
   });
 
   it("Contacto muestra una agencia y cambia con las pestañas, también con las flechas", async () => {
