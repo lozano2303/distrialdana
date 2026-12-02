@@ -41,6 +41,33 @@ describe("TokenStore", () => {
     expect(doFetch).toHaveBeenCalledTimes(1);
     store.clear();
   });
+
+  it("dos pestañas no renuevan a la vez: comparten un candado y la segunda usa la cookie ya cambiada", async () => {
+    // El candado de las pestañas (Web Locks en el navegador), simulado: una tarea a la vez
+    let queue: Promise<unknown> = Promise.resolve();
+    const lock = <T>(task: () => Promise<T>): Promise<T> => {
+      const run = queue.then(task, task);
+      queue = run.catch(() => undefined);
+      return run;
+    };
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const doFetch = vi.fn(async () => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight--;
+      return json(200, { accessToken: "nuevo", expiresIn: 900 });
+    });
+    const firstTab = new TokenStore(doFetch, Date.now, lock);
+    const secondTab = new TokenStore(doFetch, Date.now, lock);
+
+    expect(await Promise.all([firstTab.refresh(), secondTab.refresh()])).toEqual([true, true]);
+    expect(doFetch).toHaveBeenCalledTimes(2);
+    expect(maxInFlight).toBe(1);
+    firstTab.clear();
+    secondTab.clear();
+  });
 });
 
 describe("authenticatedFetch", () => {

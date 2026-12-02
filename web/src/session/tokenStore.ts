@@ -7,6 +7,20 @@ const MARGIN_MS = 60_000;
 
 type Listener = (token: string | null) => void;
 
+/** Corre una tarea con un candado compartido entre las pestañas del mismo sitio. */
+export type TabLock = <T>(task: () => Promise<T>) => Promise<T>;
+
+/**
+ * Web Locks: una sola pestaña renueva a la vez. La cookie de renovación es la misma para todas y el servidor la cambia
+ * en cada uso; si dos pestañas la mandaran a la vez, la segunda contaría como reúso y cerraría la sesión (hallazgo
+ * S-03). Con el candado, la segunda espera y sale con la cookie nueva. Sin Web Locks, se renueva sin candado.
+ */
+const browserTabLock: TabLock = <T>(task: () => Promise<T>) =>
+  typeof navigator !== "undefined" && navigator.locks
+    ? // request devuelve lo mismo que la tarea; sus tipos lo envuelven en una promesa de más
+      (navigator.locks.request("distrialdana-refresh", task) as Promise<T>)
+    : task();
+
 export class TokenStore {
   private token: string | null = null;
   private expiresAt = 0;
@@ -17,6 +31,7 @@ export class TokenStore {
   constructor(
     private readonly doFetch: typeof fetch = (input, init) => fetch(input, init),
     private readonly now: () => number = () => Date.now(),
+    private readonly tabLock: TabLock = browserTabLock,
   ) {}
 
   get current(): string | null {
@@ -41,10 +56,11 @@ export class TokenStore {
 
   /**
    * Pide un token nuevo con la cookie. Si varias peticiones lo piden a la vez, comparten la misma renovación: el
-   * servidor rota el token de renovación y usar uno ya cambiado revocaría la sesión entera.
+   * servidor rota el token de renovación y usar uno ya cambiado revocaría la sesión entera. Entre pestañas, lo
+   * mismo lo cuida el candado.
    */
   refresh(): Promise<boolean> {
-    this.refreshing ??= this.doRefresh().finally(() => {
+    this.refreshing ??= this.tabLock(() => this.doRefresh()).finally(() => {
       this.refreshing = null;
     });
     return this.refreshing;
