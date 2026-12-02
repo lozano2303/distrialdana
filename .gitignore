@@ -15,3 +15,4 @@ Thumbs.db
 # Dependencias y compilados de JavaScript
 node_modules/
 dist/
+*.tsbuildinfo
