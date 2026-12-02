@@ -124,6 +124,31 @@
   color: var(--color-text-soft);
 }
 
+/* Una tarjeta entera que lleva a otra página: toda es el enlace, como pide prototype-to-platform.md */
+.cardLink {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color 0.2s,
+    transform 0.15s;
+}
+
+.cardLink:hover {
+  border-color: var(--color-accent);
+  transform: translateY(-2px);
+}
+
+.cardMore {
+  margin-top: auto;
+  padding-top: var(--space-4);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
 .plainList {
   margin: 0;
   padding: 0;

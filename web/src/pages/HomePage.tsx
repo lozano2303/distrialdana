@@ -10,14 +10,18 @@ export function HomePage() {
   return (
     <>
       <section className={styles.hero} aria-labelledby="inicio">
-        <p className={styles.eyebrow}>Distribuidora mayorista · Huila</p>
+        <p className={styles.eyebrow}>Distribuidora mayorista · Huila, Colombia · Desde 1972</p>
         <h1 id="inicio" className={styles.title}>
-          {session.status === "authenticated" ? `Hola, ${session.me.firstName ?? "de nuevo"}` : "Tus pedidos, más fáciles"}
+          {session.status === "authenticated"
+            ? `Hola, ${session.me.firstName ?? "de nuevo"}`
+            : "Más de 50 años llevando productos a cada rincón de la región"}
         </h1>
         <p className={styles.lead}>
           {session.status === "authenticated"
             ? "Mira el catálogo con las cajas disponibles. Muy pronto vas a poder cotizar y seguir tus pedidos desde aquí."
-            : "Mira el catálogo de nuestros aliados. Muy pronto vas a poder cotizar y seguir tus pedidos desde aquí."}
+            : "Somos Distribuciones Aldana y Cía. S. en C., una empresa colombiana fundada en Neiva, Huila, con más de cinco " +
+              "décadas en la distribución mayorista de productos de consumo masivo. Atendemos tiendas, supermercados y " +
+              "comercios en Huila, Caquetá, Tolima y Putumayo."}
         </p>
         <div className={styles.actions}>
           <Link to="/catalogo" className={styles.primary}>

@@ -45,6 +45,29 @@ describe("Páginas de la empresa", () => {
     expect(router.state.location.pathname).toBe("/nosotros");
   });
 
+  it("el inicio muestra los aliados del catálogo y cada línea lleva a su catálogo", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.includes("/catalog/partners")) {
+          return json(200, { items: [{ partnerId: 7, lineId: 1, name: "Aliado de Prueba", logoUrl: null, brands: [{ brandId: 1, name: "Marca Uno" }] }] });
+        }
+        if (url.includes("/catalog/lines")) {
+          return json(200, { items: [{ lineId: 1, code: "confectionery", name: "Confitería", categories: [] }] });
+        }
+        return json(401, { code: "invalid_refresh_token", status: 401, title: "Sin sesión" });
+      }),
+    );
+    const router = renderAt("/");
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Aliados estratégicos" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Aliado de Prueba/ })).toHaveAttribute("href", "/aliados/7");
+
+    await userEvent.click(screen.getByRole("link", { name: /Comida/ }));
+    expect(router.state.location.pathname).toBe("/catalogo/comida");
+  });
+
   it("Nosotros tiene su título y sus secciones", async () => {
     renderAt("/nosotros");
 

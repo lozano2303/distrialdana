@@ -55,7 +55,8 @@ export function CatalogPage() {
   );
 }
 
-function PartnerCard({ partner, lineName }: { partner: Partner; lineName?: string }) {
+/** La tarjeta de un aliado: logo, nombre, línea y marcas. También la usa el inicio. */
+export function PartnerCard({ partner, lineName }: { partner: Partner; lineName?: string }) {
   const brands = partner.brands.map((b) => b.name).join(" · ");
   return (
     <Link to={`/aliados/${partner.partnerId}`} className={styles.partner}>

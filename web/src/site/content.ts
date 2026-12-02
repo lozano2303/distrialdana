@@ -27,12 +27,13 @@ export const stats: Stat[] = [
   { value: "4", label: "Sedes y agencias" },
 ];
 
-export type ProductLine = { name: string; description: string };
+/** Las tres líneas del catálogo (05-catalog): el slug es el de la URL, /catalogo/{slug}. */
+export type ProductLine = { name: string; slug: string; description: string };
 
 export const productLines: ProductLine[] = [
-  { name: "Confitería", description: "Gomitas, chicles y caramelos." },
-  { name: "Comida", description: "Condimentos, salsas y granos." },
-  { name: "Aseo", description: "Aseo personal, del hogar y cuidado femenino." },
+  { name: "Confitería", slug: "confiteria", description: "Gomitas, chicles y caramelos." },
+  { name: "Comida", slug: "comida", description: "Condimentos, salsas y granos." },
+  { name: "Aseo", slug: "aseo", description: "Aseo personal, del hogar y cuidado femenino." },
 ];
 
 export const aboutSummary =
