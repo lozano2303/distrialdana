@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { problemOf } from "../../api/api";
 import { Button, ProblemAlert, TextField } from "../../components/ui";
 import { panelStyles as styles } from "../PanelLayout";
+import { CatalogHeader } from "./CatalogAdminParts";
 import { useAdminProducts } from "./queries";
 
 /** La administración del catálogo: los productos, también los inactivos, con búsqueda sin tildes. */
@@ -22,12 +23,13 @@ export function ProductsPage() {
   const info = products.data?.page;
   return (
     <>
-      <div className={styles.titleRow}>
-        <h1>Catálogo</h1>
-        <Link to="/panel/catalogo/productos/nuevo" className={styles.buttonLink}>
-          Nuevo producto
-        </Link>
-      </div>
+      <CatalogHeader
+        action={
+          <Link to="/panel/catalogo/productos/nuevo" className={styles.buttonLink}>
+            Nuevo producto
+          </Link>
+        }
+      />
       <p className={styles.muted}>
         Productos, presentaciones e imágenes. Nada se borra: lo que se desactiva sale del catálogo público y queda en la auditoría. El stock solo lo trae el ERP.
       </p>
