@@ -85,6 +85,13 @@ distrialdana:
     # TD-012: límites por IP y por correo. Las pruebas los apagan, salvo las suyas
     enabled: true
 
+server:
+  # Detrás de Caddy, la IP del visitante llega en X-Forwarded-For. Tomcat solo le cree a ese encabezado si la
+  # petición viene de una red interna (por defecto, las privadas: la de Docker), y entonces getRemoteAddr() ya es
+  # la del visitante para los límites, los intentos, las sesiones y la auditoría. De cualquier otra IP, se ignora.
+  # Caddy, a su vez, solo confía en Cloudflare (07-api/guidelines.md, "De dónde sale la IP")
+  forward-headers-strategy: native
+
 management:
   health:
     # Si el correo falla, la API sigue sana: no debe reiniciarse por eso
