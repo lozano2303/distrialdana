@@ -161,6 +161,29 @@ class LocationsControllerTests {
 			.hasStatus(HttpStatus.FORBIDDEN);
 	}
 
+	/** CA5: Contacto ve sin sesión los municipios de cada agencia activa, de la misma cobertura del panel. */
+	@Test
+	void theCoverageOfActiveAgenciesIsPublic() {
+		int active = createAgency(name(), "41006");
+		int inactive = createAgency(name(), "41020");
+		String admin = token("admin");
+		assertThat(send("PUT", "/agencies/" + active + "/coverage", admin,
+				"{\"municipalityIds\": [%d, %d]}".formatted(municipality("41013"), municipality("41006")), null))
+			.hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(send("PATCH", "/agencies/" + inactive, admin, "{\"isActive\": false}", null)).hasStatus(HttpStatus.OK);
+
+		String mine = "$.items[?(@.agencyId == %d)]".formatted(active);
+		assertThat(mvc.get().uri(BASE + "/coverage").exchange()).hasStatus(HttpStatus.OK)
+			.hasHeader(HttpHeaders.CACHE_CONTROL, "max-age=300, public")
+			.bodyJson()
+			.hasPathSatisfying(mine + ".municipalityName", value -> value.assertThat().asArray().containsExactly("Acevedo"))
+			.hasPathSatisfying(mine + ".departmentName", value -> value.assertThat().asArray().containsExactly("Huila"))
+			.hasPathSatisfying(mine + ".municipalities[*].name",
+					value -> value.assertThat().asArray().containsExactly("Acevedo", "Agrado"))
+			.hasPathSatisfying("$.items[?(@.agencyId == %d)]".formatted(inactive),
+					value -> value.assertThat().asArray().isEmpty());
+	}
+
 	@Test
 	void aMunicipalityMovesToAnotherAgency() {
 		int pitalito = municipality("41551");

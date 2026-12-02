@@ -1,11 +1,45 @@
+import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 
+import { api, problemOf } from "../api/api";
 import { agencies, company } from "./content";
 import styles from "./Site.module.css";
 import { Icon, PageBand } from "./SiteParts";
 
-/** Contacto: las agencias en pestañas, cada una con su ubicación, su teléfono si lo tiene y su horario. */
+/** "Puerto Asís" y "puerto asis" son el mismo municipio. */
+const sameName = (a: string, b: string) => a.localeCompare(b, "es", { sensitivity: "base" }) === 0;
+
+/**
+ * Los municipios que atiende la agencia, de la misma cobertura del panel (04-locations, GET /coverage, sin sesión).
+ * La agencia de la página se reconoce por el municipio donde queda. Si no hay datos, no se muestra nada.
+ */
+function CoverageList({ agencyName }: { agencyName: string }) {
+  const coverage = useQuery({
+    queryKey: ["locations", "coverage"],
+    queryFn: async () => {
+      const { data, error } = await api.locations.GET("/coverage");
+      if (!data) throw problemOf(error);
+      return data.items;
+    },
+    staleTime: 5 * 60_000,
+  });
+  const municipalities = coverage.data?.find((a) => sameName(a.municipalityName, agencyName))?.municipalities ?? [];
+  if (municipalities.length === 0) return null;
+
+  return (
+    <details className={styles.coverage}>
+      <summary>Municipios de cobertura ({municipalities.length})</summary>
+      <ul>
+        {municipalities.map((m) => (
+          <li key={m.municipalityId}>{m.name}</li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Contacto: las agencias en pestañas, cada una con su ubicación, teléfonos, horario, mapa y cobertura. */
 export function ContactPage() {
   const [selected, setSelected] = useState(0);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -92,6 +126,7 @@ export function ContactPage() {
               </div>
             </li>
           </ul>
+          <CoverageList agencyName={agency.name} />
         </div>
       </div>
 

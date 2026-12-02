@@ -36,4 +36,17 @@ public final class TerritoryViews {
 
 	}
 
+	/** Una agencia activa tal como se ve sin sesión, en Contacto (CA5). */
+	public record PublicAgencyView(int agencyId, String name, String municipalityName, String departmentName,
+			boolean isHeadquarters, List<CoveredMunicipalityView> municipalities) {
+
+		public PublicAgencyView {
+			municipalities = List.copyOf(municipalities);
+		}
+
+	}
+
+	public record CoveredMunicipalityView(int municipalityId, String name, String departmentName) {
+	}
+
 }

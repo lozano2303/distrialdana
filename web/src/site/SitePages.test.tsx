@@ -119,6 +119,33 @@ describe("Páginas de la empresa", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "No encontramos esta página" })).toBeInTheDocument();
   });
 
+  it("Contacto muestra los municipios que atiende cada agencia, sin sesión", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.includes("/locations/coverage")) {
+          return json(200, {
+            items: [
+              { agencyId: 1, name: "Sede", municipalityName: "Palermo", departmentName: "Huila", isHeadquarters: true, municipalities: [{ municipalityId: 10, name: "Aipe", departmentName: "Huila" }, { municipalityId: 11, name: "Neiva", departmentName: "Huila" }] },
+              { agencyId: 2, name: "Sur", municipalityName: "Puerto Asis", departmentName: "Putumayo", isHeadquarters: false, municipalities: [{ municipalityId: 20, name: "Orito", departmentName: "Putumayo" }] },
+            ],
+          });
+        }
+        return json(401, { code: "invalid_refresh_token", status: 401, title: "Sin sesión" });
+      }),
+    );
+    renderAt("/contacto");
+
+    const panel = await screen.findByRole("tabpanel");
+    await userEvent.click(await within(panel).findByText("Municipios de cobertura (2)"));
+    expect(within(panel).getByText("Aipe")).toBeVisible();
+
+    // "Puerto Asis" sin tilde en la API es la pestaña "Puerto Asís"
+    await userEvent.click(screen.getByRole("tab", { name: /Puerto Asís/ }));
+    expect(await within(screen.getByRole("tabpanel")).findByText("Municipios de cobertura (1)")).toBeInTheDocument();
+  });
+
   it("Contacto muestra una agencia y cambia con las pestañas, también con las flechas", async () => {
     renderAt("/contacto");
 

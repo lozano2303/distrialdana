@@ -31,6 +31,7 @@ import co.distrialdana.locations.service.TerritoryService;
 import co.distrialdana.locations.service.TerritoryViews.AgencyView;
 import co.distrialdana.locations.service.TerritoryViews.DepartmentView;
 import co.distrialdana.locations.service.TerritoryViews.MunicipalityPage;
+import co.distrialdana.locations.service.TerritoryViews.PublicAgencyView;
 import co.distrialdana.platform.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -72,6 +73,14 @@ class LocationsController {
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic())
 			.body(territory.searchMunicipalities(q, departmentId, page, size));
+	}
+
+	/** Para Contacto, sin sesión (CA5). Como los municipios, la cobertura puede cambiar: caché de 5 minutos. */
+	@GetMapping("/coverage")
+	ResponseEntity<Items<PublicAgencyView>> coverage() {
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic())
+			.body(new Items<>(territory.publicCoverage()));
 	}
 
 	@GetMapping("/agencies")

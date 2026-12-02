@@ -16,10 +16,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import co.distrialdana.platform.ApiException;
 import co.distrialdana.locations.service.TerritoryViews.AgencyView;
+import co.distrialdana.locations.service.TerritoryViews.CoveredMunicipalityView;
 import co.distrialdana.locations.service.TerritoryViews.DepartmentView;
 import co.distrialdana.locations.service.TerritoryViews.MunicipalityPage;
 import co.distrialdana.locations.service.TerritoryViews.MunicipalityView;
 import co.distrialdana.locations.service.TerritoryViews.PageInfo;
+import co.distrialdana.locations.service.TerritoryViews.PublicAgencyView;
 
 /**
  * Consultas del territorio (HU-LOC-001): departamentos, municipios con la agencia que los atiende y las agencias con su
@@ -92,6 +94,40 @@ public class TerritoryService {
 	@Transactional(readOnly = true)
 	public Optional<AgencyView> agency(int agencyId) {
 		return agencies(agencyId).stream().findFirst();
+	}
+
+	/**
+	 * La cobertura que ve cualquiera, sin sesión (CA5): solo las agencias activas, la sede principal primero, con su
+	 * municipio y los que atienden. Nada interno, como si está activa o su versión.
+	 */
+	@Transactional(readOnly = true)
+	public List<PublicAgencyView> publicCoverage() {
+		Map<Integer, List<CoveredMunicipalityView>> coverage = new LinkedHashMap<>();
+		jdbc.query("""
+				select c.agency_id, m.municipality_id, m.name, d.name as department_name
+				from locations.agency_coverage c
+				join locations.agency a on a.agency_id = c.agency_id
+				join locations.municipality m on m.municipality_id = c.municipality_id
+				join locations.department d on d.department_id = m.department_id
+				where a.is_active
+				order by m.name, d.name
+				""", (ResultSet rs) -> {
+			coverage.computeIfAbsent(rs.getInt("agency_id"), id -> new ArrayList<>())
+				.add(new CoveredMunicipalityView(rs.getInt("municipality_id"), rs.getString("name"),
+						rs.getString("department_name")));
+		});
+		return jdbc.query("""
+				select a.agency_id, a.name, m.name as municipality_name, d.name as department_name, a.is_headquarters
+				from locations.agency a
+				join locations.municipality m on m.municipality_id = a.municipality_id
+				join locations.department d on d.department_id = m.department_id
+				where a.is_active
+				order by a.is_headquarters desc, a.name
+				""", (rs, row) -> {
+			int id = rs.getInt("agency_id");
+			return new PublicAgencyView(id, rs.getString("name"), rs.getString("municipality_name"),
+					rs.getString("department_name"), rs.getBoolean("is_headquarters"), coverage.getOrDefault(id, List.of()));
+		});
 	}
 
 	private List<AgencyView> agencies(Integer agencyId) {

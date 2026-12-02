@@ -50,8 +50,10 @@ class SecurityConfiguration {
 			.permitAll()
 			.requestMatchers(HttpMethod.GET, "/api/v1/security/legal-documents/current")
 			.permitAll()
-			// Departamentos y municipios: los formularios los usan antes de iniciar sesión (contracts/04-locations.yaml)
-			.requestMatchers(HttpMethod.GET, "/api/v1/locations/departments", "/api/v1/locations/municipalities")
+			// Departamentos y municipios: los formularios los usan antes de iniciar sesión. La cobertura de las agencias
+			// activas la muestra Contacto (contracts/04-locations.yaml)
+			.requestMatchers(HttpMethod.GET, "/api/v1/locations/departments", "/api/v1/locations/municipalities",
+					"/api/v1/locations/coverage")
 			.permitAll()
 			// El catálogo público se ve sin sesión; con sesión, el detalle trae las cajas (contracts/05-catalog.yaml)
 			.requestMatchers(HttpMethod.GET, "/api/v1/catalog/lines", "/api/v1/catalog/partners",
