@@ -1,10 +1,10 @@
 # Distrialdana
 
-Código de la plataforma Distrialdana (fase 2): backend, web y app de campo en un solo repositorio.
+Código de la plataforma Distrialdana (fase 2): backend y web en un solo repositorio. La app de campo vendrá aquí mismo.
 
 El diseño (contexto, requisitos, arquitectura, modelos de datos y contratos de la API) está en [distrialdana-docs](https://github.com/lozano2303/distrialdana-docs). Si el código cambia una regla del negocio, un contrato o el modelo de datos, el documento cambia en el mismo trabajo.
 
-> **Estado:** en construcción. El backend tiene Security, Ubicaciones, Archivos, Avisos y Tiempo real; la web tiene la entrada (ingresar, registro, activar y recuperar) y la campana con el aviso al instante.
+> **Estado:** en construcción, sin publicar. El backend tiene Security, Ubicaciones, Archivos, Avisos, Tiempo real y Catálogo (público y administración); la web tiene el sitio, el catálogo, la cuenta, el panel (usuarios, auditoría, agencias y catálogo) y la campana con el aviso al instante. Faltan clientes, la importación del ERP, cotizaciones y lo demás del roadmap, y la app de campo todavía no existe.
 
 ---
 
@@ -14,10 +14,11 @@ El diseño (contexto, requisitos, arquitectura, modelos de datos y contratos de 
 |---------|--------|------------|
 | `backend/` | API, tiempo real y worker: un solo código que corre como uno de los tres procesos según su perfil | Java 25 LTS, Spring Boot 4, Maven (`mvnw`) |
 | `web/` | Sitio público, web del cliente y panel interno | React + Vite |
-| `app/` | App del personal de campo, con el catálogo sin internet | Expo (React Native) |
-| `packages/` | Código compartido entre la web y la app, como el cliente de la API | TypeScript |
-| `infra/` | Docker Compose y Caddy | |
+| `packages/` | Código compartido: el cliente de la API (`api-client`) y los colores de la marca (`tokens`) | TypeScript |
+| `infra/` | Docker Compose de local y de pruebas de carga. El de producción y el Caddyfile todavía no existen | |
 | `load-tests/` | Pruebas de carga | k6 |
+
+La app del personal de campo (Expo, con el catálogo sin internet, ADR-009) irá en `app/` cuando se construya, dentro del mismo workspace de pnpm.
 
 La base de datos es PostgreSQL 18 y sus migraciones se manejan con Flyway, en `backend/src/main/resources/db/`.
 
