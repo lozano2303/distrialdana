@@ -1,11 +1,11 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 
-import { agencies } from "./content";
+import { agencies, company } from "./content";
 import styles from "./Site.module.css";
 import { Icon, PageBand } from "./SiteParts";
 
-/** Contacto: las agencias en pestañas, cada una con su dirección, teléfono y horario. Datos de ejemplo. */
+/** Contacto: las agencias en pestañas, cada una con su ubicación, su teléfono si lo tiene y su horario. */
 export function ContactPage() {
   const [selected, setSelected] = useState(0);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -28,7 +28,12 @@ export function ContactPage() {
 
   return (
     <>
-      <PageBand id="contacto" eyebrow="Estamos para atenderte" title="Nuestras agencias" lead="Escoge una agencia para ver su dirección, su teléfono y su horario." />
+      <PageBand
+        id="contacto"
+        eyebrow="Estamos para atenderte"
+        title="Nuestras agencias"
+        lead="Cuatro puntos de operación para cubrir Huila, Caquetá, Tolima y Putumayo. Escoge una agencia para ver su ubicación y sus datos."
+      />
 
       <div role="tablist" aria-label="Agencias" className={styles.tabs} onKeyDown={onKeyDown}>
         {agencies.map((a, i) => (
@@ -65,9 +70,15 @@ export function ContactPage() {
               <p>{agency.address}</p>
             </li>
             <li className={styles.fact}>
-              <Icon name="phone" size={20} />
-              <p>{agency.phone}</p>
+              <Icon name="store" size={20} />
+              <p>{company.legalName}</p>
             </li>
+            {agency.phone && (
+              <li className={styles.fact}>
+                <Icon name="phone" size={20} />
+                <p>{agency.phone}</p>
+              </li>
+            )}
             <li className={styles.fact}>
               <Icon name="clock" size={20} />
               <div>

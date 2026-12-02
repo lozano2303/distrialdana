@@ -49,7 +49,7 @@ describe("Páginas de la empresa", () => {
     renderAt("/nosotros");
 
     expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
-    for (const name of ["Quiénes somos", "Nuestro modelo", "Cobertura", "Nuestra historia", "Lo que nos define"]) {
+    for (const name of ["Quiénes somos", "Nuestro modelo", "Cobertura regional", "Nuestra línea de tiempo", "Lo que nos define"]) {
       expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
     }
   });
