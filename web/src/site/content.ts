@@ -132,9 +132,10 @@ export type Agency = {
   name: string;
   main?: boolean;
   address: string;
-  /** Sin teléfono propio publicado: se muestran los canales de servicio al cliente. */
-  phone?: string;
+  phones: string[];
   hours: string[];
+  /** El mapa de Google de la sede, como en la propuesta (enlace "embed"). */
+  mapUrl: string;
 };
 
 const usualHours = ["Lunes a viernes · 8:00 a. m. a 6:00 p. m.", "Sábados · 8:00 a. m. a 12:00 m."];
@@ -146,10 +147,39 @@ export const agencies: Agency[] = [
     name: "Palermo",
     main: true,
     address: "Parque Industrial Palermo, Bodega E-2, Vereda Oriente, Palermo, Huila",
-    phone: serviceChannels.phone,
+    phones: [serviceChannels.phone, "317 370 5756"],
     hours: usualHours,
+    mapUrl:
+      "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3984.601626735231!2d-75.31420895305787!3d2.930259391820345!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8e3b7458d40140bf%3A0x845d671168d8acb!2sDISTRIBUCIONES%20ALDANA%20%26%20CIA.%20S.%20EN%20C.!5e0!3m2!1ses-419!2sco!4v1789221483983!5m2!1ses-419!2sco",
   },
-  { id: "florencia", zone: "Caquetá", name: "Florencia", address: "Florencia, Caquetá", hours: usualHours },
-  { id: "ibague", zone: "Tolima", name: "Ibagué", address: "Ibagué, Tolima", hours: usualHours },
-  { id: "puerto-asis", zone: "Putumayo", name: "Puerto Asís", address: "Puerto Asís, Putumayo", hours: usualHours },
+  {
+    id: "florencia",
+    zone: "Caquetá",
+    name: "Florencia",
+    address: "Carrera 9A n.° 7-38, barrio La Estrella, Florencia, Caquetá",
+    phones: ["317 331 5813"],
+    hours: usualHours,
+    mapUrl:
+      "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d249.26498084566492!2d-75.60748985823837!3d1.6118147590168934!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8e244f0014296083%3A0x5dcc3525b969ac27!2sDISTRIBUCIONES%20ALDANA%20FLORENCIA!5e0!3m2!1ses-419!2sco!4v1789221859181!5m2!1ses-419!2sco",
+  },
+  {
+    id: "ibague",
+    zone: "Tolima",
+    name: "Ibagué",
+    address: "Carrera 14 n.° 134 A-47, barrio El Salado, Ibagué, Tolima",
+    phones: ["317 368 3293"],
+    hours: usualHours,
+    mapUrl:
+      "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d994.4486779335463!2d-75.15369154263787!3d4.449258211620631!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8e38cf49e91ab85b%3A0xa45472f859679cfc!2sDISTRIBUCIONES%20ALDANA%20Y%20CIA.%20S.%20EN%20C.%20IBAGUE!5e0!3m2!1ses-419!2sco!4v1789222083631!5m2!1ses-419!2sco",
+  },
+  {
+    id: "puerto-asis",
+    zone: "Putumayo",
+    name: "Puerto Asís",
+    address: "Calle 10 n.° 31-43, Puerto Asís, Putumayo",
+    phones: ["317 370 5756"],
+    hours: usualHours,
+    mapUrl:
+      "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d997.4174013034022!2d-76.49433924360886!3d0.49469781938225005!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8e2878d942455031%3A0xa4db66d55ce7d94e!2sDISTRIALDANA%20-%20DISTRIBUCIONES%20ALDANA!5e0!3m2!1ses-419!2sco!4v1789221659274!5m2!1ses-419!2sco",
+  },
 ];
