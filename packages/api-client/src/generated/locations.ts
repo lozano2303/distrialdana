@@ -43,6 +43,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cobertura de las agencias, pública
+         * @description Para la página de Contacto, sin sesión: las agencias activas, la sede principal primero y luego por
+         *     nombre, cada una con su municipio y los municipios que atiende, por nombre. Sale de la misma cobertura
+         *     que se administra en el panel. No incluye las agencias inactivas ni nada interno.
+         *     Con Cache-Control public y max-age de 5 minutos, porque la cobertura puede cambiar.
+         */
+        get: operations["listPublicCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agencies": {
         parameters: {
             query?: never;
@@ -153,6 +176,29 @@ export interface components {
             isActive: boolean;
             /** @description Municipios que atiende, por nombre. */
             coverage: components["schemas"]["Municipality"][];
+        };
+        /** @description Una agencia activa tal como se ve sin sesión. */
+        PublicAgency: {
+            agencyId: number;
+            /** @example Agencia Centro */
+            name: string;
+            /**
+             * @description Dónde queda la agencia.
+             * @example Neiva
+             */
+            municipalityName: string;
+            /** @example Huila */
+            departmentName: string;
+            isHeadquarters: boolean;
+            /** @description Municipios que atiende, por nombre. */
+            municipalities: components["schemas"]["CoveredMunicipality"][];
+        };
+        CoveredMunicipality: {
+            municipalityId: number;
+            /** @example Neiva */
+            name: string;
+            /** @example Huila */
+            departmentName: string;
         };
         AgencyInput: {
             name: string;
@@ -356,6 +402,29 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listPublicCoverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agencias activas con su cobertura. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PublicAgency"][];
+                    };
+                };
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };
