@@ -247,7 +247,7 @@ public class SessionService {
 	@Transactional(noRollbackFor = ApiException.class)
 	public SessionTokens refresh(String rawRefreshToken) {
 		Instant now = now();
-		RefreshToken token = refreshTokens.findByTokenHash(hash(rawRefreshToken))
+		RefreshToken token = refreshTokens.findForUpdateByTokenHash(hash(rawRefreshToken))
 			.orElseThrow(SessionService::invalidRefreshToken);
 		AuthSession session = token.getSession();
 

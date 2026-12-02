@@ -9,6 +9,11 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -223,6 +228,48 @@ class SessionServiceTests {
 		assertThat(limited.getCode()).isEqualTo("too_many_attempts");
 		assertThat(limited.getRetryAfter()).isPresent();
 		assertThat(lastFailureReason()).isEqualTo("ip_limit_reached");
+	}
+
+	/**
+	 * Dos renovaciones a la vez con el mismo token (hallazgo S-03): solo una gana. Sin bloquear la fila, las dos lo
+	 * veían sin usar y la sesión quedaba con dos tokens vivos. Se repite varias veces porque es una carrera.
+	 */
+	@Test
+	void twoRefreshesAtTheSameTimeNeverSplitTheSession() throws Exception {
+		createUser("active");
+		ExecutorService pool = Executors.newFixedThreadPool(2);
+		try {
+			for (int round = 0; round < 8; round++) {
+				SessionTokens tokens = sessions.login(email, PASSWORD, origin);
+				String jti = accessTokens.decode(tokens.accessToken()).getId();
+				CyclicBarrier start = new CyclicBarrier(2);
+				Callable<Boolean> refresh = () -> {
+					start.await();
+					try {
+						sessions.refresh(tokens.refreshToken());
+						return true;
+					}
+					catch (ApiException ex) {
+						return false;
+					}
+				};
+				List<Future<Boolean>> results = pool.invokeAll(List.of(refresh, refresh));
+
+				long wins = 0;
+				for (Future<Boolean> result : results) {
+					wins += result.get() ? 1 : 0;
+				}
+				assertThat(wins).as("renovaciones que ganaron en la vuelta %d", round).isLessThanOrEqualTo(1);
+				assertThat(jdbc.queryForObject("""
+						select count(*) from security.refresh_token t
+						join security.auth_session s on s.auth_session_id = t.auth_session_id
+						where s.jti = ?::uuid and t.revoked_at is null
+						""", Long.class, jti)).as("tokens vivos en la vuelta %d", round).isLessThanOrEqualTo(1);
+			}
+		}
+		finally {
+			pool.shutdownNow();
+		}
 	}
 
 	@Test
