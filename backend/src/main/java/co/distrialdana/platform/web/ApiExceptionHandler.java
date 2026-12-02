@@ -4,6 +4,10 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -21,6 +25,8 @@ import co.distrialdana.platform.ApiException;
 @RestControllerAdvice
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
+	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
 	@ExceptionHandler(ApiException.class)
 	ResponseEntity<ProblemDetail> handleApiException(ApiException ex) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
@@ -31,6 +37,33 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		ex.getRetryAfter()
 			.ifPresent(wait -> response.header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1, wait.toSeconds()))));
 		return response.body(problem);
+	}
+
+	/**
+	 * Una llave única, una llave foránea o un CHECK que la base rechaza: casi siempre dos peticiones a la vez que los
+	 * servicios no alcanzaron a ver (hallazgo B-01). No es un error del servidor; la persona vuelve a cargar e intenta.
+	 * El detalle de la base (restricción y valores) no sale de la API.
+	 */
+	@ExceptionHandler(DataIntegrityViolationException.class)
+	ResponseEntity<ProblemDetail> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+		log.info("Choque con una restricción de la base: {}", ex.getClass().getSimpleName());
+		return conflict();
+	}
+
+	/** Otro cambio llegó primero a la misma fila (@Version). Las rutas con If-Match ya responden 412 antes. */
+	@ExceptionHandler(OptimisticLockingFailureException.class)
+	ResponseEntity<ProblemDetail> handleOptimisticLockingFailure(OptimisticLockingFailureException ex) {
+		log.info("Cambio simultáneo sobre la misma fila: {}", ex.getClass().getSimpleName());
+		return conflict();
+	}
+
+	private static ResponseEntity<ProblemDetail> conflict() {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+				"Otro cambio llegó primero o ya existe un registro igual. Vuelve a cargar e inténtalo de nuevo.");
+		problem.setTitle("No se pudo guardar el cambio");
+		problem.setType(type("conflict"));
+		problem.setProperty("code", "conflict");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
 	}
 
 	@Override
