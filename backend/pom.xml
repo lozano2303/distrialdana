@@ -21,7 +21,7 @@
 		<findsecbugs.version>1.14.0</findsecbugs.version>
 		<bouncycastle.version>1.87</bouncycastle.version>
 		<bucket4j.version>8.23.0</bucket4j.version>
-		<awssdk.version>2.59.11</awssdk.version>
+		<awssdk.version>2.59.12</awssdk.version>
 		<json-schema-validator.version>3.0.9</json-schema-validator.version>
 	</properties>
 	<dependencies>
