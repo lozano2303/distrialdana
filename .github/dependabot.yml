@@ -11,6 +11,11 @@ updates:
       npm:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint todavía no soporta TypeScript 7 y el lint se cae (#71).
+      # Quitar cuando typescript-eslint lo soporte
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
     commit-message:
       prefix: chore
       include: scope
