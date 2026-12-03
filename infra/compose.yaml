@@ -8,7 +8,7 @@ name: distrialdana
 services:
   postgres:
     build: ./postgres
-    image: distrialdana/postgres:18-pgbackrest
+    image: distrialdana/postgres:pgbackrest
     # El WAL se archiva con pgBackRest solo si POSTGRES_ARCHIVE_MODE=on (en local, apagado por defecto)
     command:
       - postgres
@@ -50,7 +50,7 @@ services:
   # Restauración aparte, para comparar antes de tocar la base (perfil restore). Sin puertos publicados
   # y sin archivar: no escribe en el repositorio de respaldos (13-operations/runbooks.md#restaurar-datos-dañados)
   postgres-restore:
-    image: distrialdana/postgres:18-pgbackrest
+    image: distrialdana/postgres:pgbackrest
     profiles: [restore]
     command: ["postgres", "-c", "archive_mode=off"]
     environment:

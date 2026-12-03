@@ -26,7 +26,7 @@ services:
 
   # Catálogo ficticio con el volumen de los supuestos (2.500 presentaciones). Solo en esta base, nunca en db/seed
   loadtest-data:
-    image: distrialdana/postgres:18-pgbackrest
+    image: distrialdana/postgres:pgbackrest
     depends_on:
       flyway:
         condition: service_completed_successfully
