@@ -119,7 +119,7 @@ public class SessionService {
 			throw invalidCredentials();
 		}
 
-		AccountLockout lockout = lockouts.findById(user.getId()).orElseGet(() -> lockouts.save(new AccountLockout(user)));
+		AccountLockout lockout = lockedCounter(user);
 		if (lockout.isLocked(now)) {
 			record(user, email, LoginFailureReason.ACCOUNT_LOCKED, origin);
 			throw locked(Duration.between(now, lockout.getLockedUntil()));
@@ -189,7 +189,7 @@ public class SessionService {
 			.orElseThrow(() -> new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "password_not_set",
 					"Tu cuenta no tiene contraseña",
 					"Entras con Google. Para crear una contraseña usa \"¿Olvidaste tu contraseña?\"."));
-		AccountLockout lockout = lockouts.findById(user.getId()).orElseGet(() -> lockouts.save(new AccountLockout(user)));
+		AccountLockout lockout = lockedCounter(user);
 		if (lockout.isLocked(now)) {
 			record(user, user.getEmail(), LoginFailureReason.ACCOUNT_LOCKED, origin);
 			throw locked(Duration.between(now, lockout.getLockedUntil()));
@@ -311,6 +311,15 @@ public class SessionService {
 			throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "too_many_attempts", "Demasiados intentos",
 					"Hubo demasiados intentos desde esta conexión. Espera unos minutos.", wait);
 		}
+	}
+
+	/**
+	 * El contador de fallos de la cuenta, con la fila bloqueada hasta el fin de la transacción (hallazgo S-04). Así,
+	 * en una ráfaga, cada intento ve los fallos de los anteriores y solo 5 contraseñas se revisan antes del bloqueo.
+	 */
+	private AccountLockout lockedCounter(AppUser user) {
+		lockouts.createIfMissing(user.getId());
+		return lockouts.findForUpdateById(user.getId()).orElseThrow();
 	}
 
 	private void record(AppUser user, String email, LoginFailureReason reason, RequestOrigin origin) {

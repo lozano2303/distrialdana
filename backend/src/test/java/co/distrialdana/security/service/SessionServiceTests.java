@@ -35,6 +35,7 @@ import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.platform.ApiException;
 import co.distrialdana.security.AccountLocked;
 import co.distrialdana.security.SecurityTestSupport;
+import co.distrialdana.security.persistence.AccountLockout;
 import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.LoginCredentials;
@@ -186,6 +187,56 @@ class SessionServiceTests {
 
 		clock.advance(Duration.ofMinutes(15));
 		assertThat(sessions.login(email, PASSWORD, origin).accessToken()).isNotBlank();
+	}
+
+	/**
+	 * Muchas contraseñas a la vez (hallazgo S-04): solo 5 se revisan antes del bloqueo. Sin bloquear la fila, cada
+	 * intento leía el mismo contador y una ráfaga probaba tantas contraseñas como mandara.
+	 */
+	@Test
+	void aBurstOfWrongPasswordsChecksOnlyFiveBeforeTheLock() throws Exception {
+		createUser("active");
+		burstOfWrongPasswords();
+	}
+
+	/** Igual, cuando la cuenta ya tenía un fallo: el contador existe y la ráfaga no debe pisarlo. */
+	@Test
+	void aBurstAfterAFailureStillChecksOnlyFiveInTotal() throws Exception {
+		createUser("active");
+		failure(() -> sessions.login(email, "mala", origin));
+		burstOfWrongPasswords();
+	}
+
+	private void burstOfWrongPasswords() throws Exception {
+		int burst = 12;
+		ExecutorService pool = Executors.newFixedThreadPool(burst);
+		try {
+			CyclicBarrier start = new CyclicBarrier(burst);
+			Callable<String> attempt = () -> {
+				start.await();
+				try {
+					sessions.login(email, "mala " + UUID.randomUUID(), origin);
+					return "entró";
+				}
+				catch (ApiException ex) {
+					return ex.getCode();
+				}
+			};
+			List<Future<String>> results = pool.invokeAll(java.util.Collections.nCopies(burst, attempt));
+			List<String> codes = new java.util.ArrayList<>();
+			for (Future<String> result : results) {
+				codes.add(result.get());
+			}
+
+			assertThat(codes).as("respuestas de la ráfaga").containsOnly("invalid_credentials", "account_locked");
+			assertThat(jdbc.queryForObject(
+					"select count(*) from security.login_attempt where email_attempted = ? and failure_reason = 'bad_password'",
+					Long.class, email)).as("contraseñas revisadas").isEqualTo(AccountLockout.MAX_FAILURES);
+			assertThat(failure(() -> sessions.login(email, PASSWORD, origin)).getCode()).isEqualTo("account_locked");
+		}
+		finally {
+			pool.shutdownNow();
+		}
 	}
 
 	@Test

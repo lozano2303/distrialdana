@@ -88,7 +88,7 @@ public class PasswordResetService {
 
 		// Si entraba solo con Google, ahora también tiene contraseña
 		passwords.apply(user, newPassword, now);
-		lockouts.findById(user.getId()).ifPresent(AccountLockout::reset);
+		lockouts.findForUpdateById(user.getId()).ifPresent(AccountLockout::reset);
 		sessions.revokeAll(user, SessionRevokeReason.PASSWORD_CHANGE);
 	}
 
