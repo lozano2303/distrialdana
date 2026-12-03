@@ -147,7 +147,7 @@ class UserAdminControllerTests {
 	}
 
 	private RequestOrigin origin() {
-		return new RequestOrigin(InetAddress.ofLiteral("2001:db8:3::" + Integer.toHexString((int) (Math.random() * 65000))),
+		return new RequestOrigin(SecurityTestSupport.randomIpv6(),
 				"Prueba");
 	}
 

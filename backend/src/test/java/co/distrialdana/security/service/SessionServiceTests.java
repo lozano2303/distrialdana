@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -14,7 +13,6 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.ThreadLocalRandom;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +33,7 @@ import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.platform.ApiException;
 import co.distrialdana.security.AccountLocked;
 import co.distrialdana.security.SecurityTestSupport;
+import co.distrialdana.security.persistence.AccountLockout;
 import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.LoginCredentials;
@@ -99,12 +98,43 @@ class SessionServiceTests {
 	void setUp() {
 		clock.set(Instant.now());
 		email = "sesion-" + UUID.randomUUID() + "@example.com";
-		// Una IP distinta en cada prueba, para que el límite por IP no se cruce entre pruebas
-		byte[] suffix = new byte[6];
-		ThreadLocalRandom.current().nextBytes(suffix);
-		String hex = HexFormat.of().formatHex(suffix);
-		origin = new RequestOrigin(InetAddress.ofLiteral("2001:db8::" + hex.substring(0, 4) + ":" + hex.substring(4, 8)
-				+ ":" + hex.substring(8, 12)), "Prueba");
+		// Una red distinta en cada prueba, para que el límite por IP no se cruce entre pruebas
+		origin = new RequestOrigin(SecurityTestSupport.randomIpv6(), "Prueba");
+	}
+
+	/** Otra dirección del mismo /64 que la de la prueba: la misma conexión, para los límites (S-09). */
+	private RequestOrigin sameNetwork(int host) {
+		byte[] address = origin.ipAddress().getAddress();
+		address[14] = (byte) (host >> 8);
+		address[15] = (byte) host;
+		try {
+			return new RequestOrigin(InetAddress.getByAddress(address), "Prueba");
+		}
+		catch (java.net.UnknownHostException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	/**
+	 * Hallazgo S-09: el límite de 20 intentos cuenta todo el /64. Antes, cambiar la dirección dentro de la misma red
+	 * daba 20 intentos nuevos cada vez.
+	 */
+	@Test
+	void theIpLimitCountsTheWholeIpv6Network() {
+		createUser("active");
+		for (int i = 0; i < SessionService.MAX_ATTEMPTS_PER_IP; i++) {
+			RequestOrigin from = sameNetwork(i + 1);
+			String other = "otra-" + i + "-" + email;
+			assertThat(failure(() -> sessions.login(other, "mala", from)).getCode()).isEqualTo("invalid_credentials");
+		}
+
+		ApiException limited = failure(() -> sessions.login(email, PASSWORD, sameNetwork(999)));
+		assertThat(limited.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(limited.getCode()).isEqualTo("too_many_attempts");
+
+		// Otra red sí puede
+		assertThat(sessions.login(email, PASSWORD, new RequestOrigin(SecurityTestSupport.randomIpv6(), "Prueba"))
+			.accessToken()).isNotBlank();
 	}
 
 	private UUID createUser(String status) {
@@ -186,6 +216,56 @@ class SessionServiceTests {
 
 		clock.advance(Duration.ofMinutes(15));
 		assertThat(sessions.login(email, PASSWORD, origin).accessToken()).isNotBlank();
+	}
+
+	/**
+	 * Muchas contraseñas a la vez (hallazgo S-04): solo 5 se revisan antes del bloqueo. Sin bloquear la fila, cada
+	 * intento leía el mismo contador y una ráfaga probaba tantas contraseñas como mandara.
+	 */
+	@Test
+	void aBurstOfWrongPasswordsChecksOnlyFiveBeforeTheLock() throws Exception {
+		createUser("active");
+		burstOfWrongPasswords();
+	}
+
+	/** Igual, cuando la cuenta ya tenía un fallo: el contador existe y la ráfaga no debe pisarlo. */
+	@Test
+	void aBurstAfterAFailureStillChecksOnlyFiveInTotal() throws Exception {
+		createUser("active");
+		failure(() -> sessions.login(email, "mala", origin));
+		burstOfWrongPasswords();
+	}
+
+	private void burstOfWrongPasswords() throws Exception {
+		int burst = 12;
+		ExecutorService pool = Executors.newFixedThreadPool(burst);
+		try {
+			CyclicBarrier start = new CyclicBarrier(burst);
+			Callable<String> attempt = () -> {
+				start.await();
+				try {
+					sessions.login(email, "mala " + UUID.randomUUID(), origin);
+					return "entró";
+				}
+				catch (ApiException ex) {
+					return ex.getCode();
+				}
+			};
+			List<Future<String>> results = pool.invokeAll(java.util.Collections.nCopies(burst, attempt));
+			List<String> codes = new java.util.ArrayList<>();
+			for (Future<String> result : results) {
+				codes.add(result.get());
+			}
+
+			assertThat(codes).as("respuestas de la ráfaga").containsOnly("invalid_credentials", "account_locked");
+			assertThat(jdbc.queryForObject(
+					"select count(*) from security.login_attempt where email_attempted = ? and failure_reason = 'bad_password'",
+					Long.class, email)).as("contraseñas revisadas").isEqualTo(AccountLockout.MAX_FAILURES);
+			assertThat(failure(() -> sessions.login(email, PASSWORD, origin)).getCode()).isEqualTo("account_locked");
+		}
+		finally {
+			pool.shutdownNow();
+		}
 	}
 
 	@Test

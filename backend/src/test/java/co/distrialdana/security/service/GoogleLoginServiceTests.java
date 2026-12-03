@@ -103,7 +103,7 @@ class GoogleLoginServiceTests {
 		clock.set(Instant.now());
 		email = "google-" + UUID.randomUUID() + "@example.com";
 		subject = "google-" + UUID.randomUUID();
-		origin = new RequestOrigin(InetAddress.ofLiteral("2001:db8:1::" + Integer.toHexString((int) (Math.random() * 65000))),
+		origin = new RequestOrigin(SecurityTestSupport.randomIpv6(),
 				"Prueba");
 		documentIds = SecurityTestSupport.currentDocuments(documents);
 		googleSays(subject, email);

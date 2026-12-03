@@ -1,6 +1,5 @@
 package co.distrialdana.security.service;
 
-import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -22,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.distrialdana.platform.ApiException;
+import co.distrialdana.platform.ClientNetwork;
 import co.distrialdana.security.AccountLocked;
 import co.distrialdana.security.persistence.AccountLockout;
 import co.distrialdana.security.persistence.AccountLockoutRepository;
@@ -119,7 +119,7 @@ public class SessionService {
 			throw invalidCredentials();
 		}
 
-		AccountLockout lockout = lockouts.findById(user.getId()).orElseGet(() -> lockouts.save(new AccountLockout(user)));
+		AccountLockout lockout = lockedCounter(user);
 		if (lockout.isLocked(now)) {
 			record(user, email, LoginFailureReason.ACCOUNT_LOCKED, origin);
 			throw locked(Duration.between(now, lockout.getLockedUntil()));
@@ -189,7 +189,7 @@ public class SessionService {
 			.orElseThrow(() -> new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "password_not_set",
 					"Tu cuenta no tiene contraseña",
 					"Entras con Google. Para crear una contraseña usa \"¿Olvidaste tu contraseña?\"."));
-		AccountLockout lockout = lockouts.findById(user.getId()).orElseGet(() -> lockouts.save(new AccountLockout(user)));
+		AccountLockout lockout = lockedCounter(user);
 		if (lockout.isLocked(now)) {
 			record(user, user.getEmail(), LoginFailureReason.ACCOUNT_LOCKED, origin);
 			throw locked(Duration.between(now, lockout.getLockedUntil()));
@@ -301,16 +301,26 @@ public class SessionService {
 	}
 
 	private void requireIpBelowLimit(String email, RequestOrigin origin, Instant now) {
-		InetAddress ip = origin.ipAddress();
+		// Con IPv6 cuenta todo el /64: cambiar de dirección dentro de la misma red no da intentos nuevos (S-09)
+		String network = ClientNetwork.of(origin.ipAddress());
 		Instant since = now.minus(IP_WINDOW);
-		if (attempts.countByIpAddressAndCreatedAtAfter(ip, since) >= MAX_ATTEMPTS_PER_IP) {
-			Duration wait = attempts.findFirstByIpAddressAndCreatedAtAfterOrderByCreatedAtAsc(ip, since)
-				.map(oldest -> Duration.between(now, oldest.getCreatedAt().plus(IP_WINDOW)))
+		if (attempts.countFromNetworkSince(network, since) >= MAX_ATTEMPTS_PER_IP) {
+			Duration wait = attempts.oldestFromNetworkSince(network, since)
+				.map(oldest -> Duration.between(now, oldest.plus(IP_WINDOW)))
 				.orElse(IP_WINDOW);
 			record(users.findByEmail(email).orElse(null), email, LoginFailureReason.IP_LIMIT_REACHED, origin);
 			throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "too_many_attempts", "Demasiados intentos",
 					"Hubo demasiados intentos desde esta conexión. Espera unos minutos.", wait);
 		}
+	}
+
+	/**
+	 * El contador de fallos de la cuenta, con la fila bloqueada hasta el fin de la transacción (hallazgo S-04). Así,
+	 * en una ráfaga, cada intento ve los fallos de los anteriores y solo 5 contraseñas se revisan antes del bloqueo.
+	 */
+	private AccountLockout lockedCounter(AppUser user) {
+		lockouts.createIfMissing(user.getId());
+		return lockouts.findForUpdateById(user.getId()).orElseThrow();
 	}
 
 	private void record(AppUser user, String email, LoginFailureReason reason, RequestOrigin origin) {

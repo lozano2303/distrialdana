@@ -84,6 +84,42 @@ class RateLimitTests {
 		assertThat(Long.parseLong(limited.getResponse().getHeader(HttpHeaders.RETRY_AFTER))).isPositive();
 	}
 
+	/**
+	 * Hallazgo S-09: con IPv6 una sola conexión tiene todo un /64. Cambiar la dirección dentro de la red no da
+	 * registros nuevos; otra red sí.
+	 */
+	@Test
+	void registrationsCountTheWholeIpv6Network() {
+		String network = "2001:db8:%x:%x::".formatted(ThreadLocalRandom.current().nextInt(0x10000),
+				ThreadLocalRandom.current().nextInt(0x10000));
+		for (int i = 0; i < AuthController.REGISTER_PER_IP.capacity(); i++) {
+			assertThat(post("/register", registerBody(), network + Integer.toHexString(i + 1)))
+				.hasStatus(HttpStatus.ACCEPTED);
+		}
+
+		assertThat(post("/register", registerBody(), network + "abcd")).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(post("/register", registerBody(), SecurityTestSupport.randomIpv6().getHostAddress()))
+			.hasStatus(HttpStatus.ACCEPTED);
+	}
+
+	@Test
+	void theWholeApiLimitCountsTheIpv6Network() {
+		String network = "2001:db8:%x:%x::".formatted(ThreadLocalRandom.current().nextInt(0x10000),
+				ThreadLocalRandom.current().nextInt(0x10000));
+		for (int i = 0; i < RateLimit.API_PER_IP.capacity(); i++) {
+			String ip = network + Integer.toHexString(i + 1);
+			mvc.get().uri("/api/v1/security/legal-documents/current").with(request -> {
+				request.setRemoteAddr(ip);
+				return request;
+			}).exchange();
+		}
+
+		assertThat(mvc.get().uri("/api/v1/security/legal-documents/current").with(request -> {
+			request.setRemoteAddr(network + "ffff");
+			return request;
+		}).exchange()).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+	}
+
 	@Test
 	void codesAreLimitedPerEmailAcrossBothRoutes() {
 		String email = "limite-" + UUID.randomUUID() + "@example.com";

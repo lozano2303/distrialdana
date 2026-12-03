@@ -93,8 +93,7 @@ class PasswordResetServiceTests {
 	void setUp() {
 		clock.set(Instant.now());
 		email = "recuperar-" + UUID.randomUUID() + "@example.com";
-		origin = new RequestOrigin(InetAddress.ofLiteral("2001:db8::" + Integer.toHexString((int) (Math.random() * 65000))
-				+ ":" + Integer.toHexString((int) (Math.random() * 65000))), "Prueba");
+		origin = new RequestOrigin(SecurityTestSupport.randomIpv6(), "Prueba");
 	}
 
 	private UUID createUser(String status, boolean withPassword) {
