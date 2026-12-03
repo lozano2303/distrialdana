@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -14,7 +13,6 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.ThreadLocalRandom;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -100,12 +98,43 @@ class SessionServiceTests {
 	void setUp() {
 		clock.set(Instant.now());
 		email = "sesion-" + UUID.randomUUID() + "@example.com";
-		// Una IP distinta en cada prueba, para que el límite por IP no se cruce entre pruebas
-		byte[] suffix = new byte[6];
-		ThreadLocalRandom.current().nextBytes(suffix);
-		String hex = HexFormat.of().formatHex(suffix);
-		origin = new RequestOrigin(InetAddress.ofLiteral("2001:db8::" + hex.substring(0, 4) + ":" + hex.substring(4, 8)
-				+ ":" + hex.substring(8, 12)), "Prueba");
+		// Una red distinta en cada prueba, para que el límite por IP no se cruce entre pruebas
+		origin = new RequestOrigin(SecurityTestSupport.randomIpv6(), "Prueba");
+	}
+
+	/** Otra dirección del mismo /64 que la de la prueba: la misma conexión, para los límites (S-09). */
+	private RequestOrigin sameNetwork(int host) {
+		byte[] address = origin.ipAddress().getAddress();
+		address[14] = (byte) (host >> 8);
+		address[15] = (byte) host;
+		try {
+			return new RequestOrigin(InetAddress.getByAddress(address), "Prueba");
+		}
+		catch (java.net.UnknownHostException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	/**
+	 * Hallazgo S-09: el límite de 20 intentos cuenta todo el /64. Antes, cambiar la dirección dentro de la misma red
+	 * daba 20 intentos nuevos cada vez.
+	 */
+	@Test
+	void theIpLimitCountsTheWholeIpv6Network() {
+		createUser("active");
+		for (int i = 0; i < SessionService.MAX_ATTEMPTS_PER_IP; i++) {
+			RequestOrigin from = sameNetwork(i + 1);
+			String other = "otra-" + i + "-" + email;
+			assertThat(failure(() -> sessions.login(other, "mala", from)).getCode()).isEqualTo("invalid_credentials");
+		}
+
+		ApiException limited = failure(() -> sessions.login(email, PASSWORD, sameNetwork(999)));
+		assertThat(limited.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(limited.getCode()).isEqualTo("too_many_attempts");
+
+		// Otra red sí puede
+		assertThat(sessions.login(email, PASSWORD, new RequestOrigin(SecurityTestSupport.randomIpv6(), "Prueba"))
+			.accessToken()).isNotBlank();
 	}
 
 	private UUID createUser(String status) {

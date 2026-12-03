@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import co.distrialdana.platform.ClientNetwork;
 import co.distrialdana.platform.RateLimit;
 import co.distrialdana.platform.RateLimiter;
 import co.distrialdana.security.service.PasswordResetService;
@@ -50,7 +51,7 @@ class AuthController {
 	@PostMapping("/register")
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	void register(@Valid @RequestBody RegisterRequest request, HttpServletRequest http) {
-		limiter.check(REGISTER_PER_IP, http.getRemoteAddr());
+		limiter.check(REGISTER_PER_IP, ClientNetwork.of(http.getRemoteAddr()));
 		registration.register(new RegisterCommand(request.email(), request.password(), request.firstName().strip(),
 				request.lastName().strip(), request.acceptedDocumentIds()), origin(http));
 	}
@@ -91,7 +92,7 @@ class AuthController {
 
 	/** Primero la IP y después el correo. El límite aplica exista o no la cuenta: no revela nada. */
 	private void checkCodeLimits(String email, HttpServletRequest http) {
-		limiter.check(CODES_PER_IP, http.getRemoteAddr());
+		limiter.check(CODES_PER_IP, ClientNetwork.of(http.getRemoteAddr()));
 		limiter.check(CODES_PER_EMAIL, email);
 	}
 

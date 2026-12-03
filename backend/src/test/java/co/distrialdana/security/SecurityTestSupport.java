@@ -1,8 +1,10 @@
 package co.distrialdana.security;
 
+import java.net.InetAddress;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
 import org.springframework.boot.test.context.TestConfiguration;
@@ -20,6 +22,16 @@ public final class SecurityTestSupport {
 	public static final Instant EFFECTIVE_FROM = Instant.parse("2026-01-01T00:00:00Z");
 
 	private SecurityTestSupport() {
+	}
+
+	/**
+	 * Una IPv6 de documentación en un /64 al azar. Los límites cuentan todo el /64 (S-09), así que cada prueba usa el
+	 * suyo para no gastar el límite de otra.
+	 */
+	public static InetAddress randomIpv6() {
+		ThreadLocalRandom random = ThreadLocalRandom.current();
+		return InetAddress.ofLiteral("2001:db8:%x:%x::%x".formatted(random.nextInt(0x10000), random.nextInt(0x10000),
+				random.nextInt(1, 0x10000)));
 	}
 
 	/** Crea una versión vigente de cada documento legal, si todavía no hay. Devuelve sus ids. */

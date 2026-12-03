@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import co.distrialdana.platform.ClientNetwork;
 import co.distrialdana.platform.RateLimit;
 import co.distrialdana.platform.RateLimiter;
 import jakarta.servlet.FilterChain;
@@ -42,7 +43,7 @@ class RateLimitFilter extends OncePerRequestFilter {
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
-		Optional<Duration> wait = limiter.tryConsume(RateLimit.API_PER_IP, request.getRemoteAddr());
+		Optional<Duration> wait = limiter.tryConsume(RateLimit.API_PER_IP, ClientNetwork.of(request.getRemoteAddr()));
 		if (wait.isEmpty()) {
 			chain.doFilter(request, response);
 			return;

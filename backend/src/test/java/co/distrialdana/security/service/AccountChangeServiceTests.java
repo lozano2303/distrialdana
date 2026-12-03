@@ -97,7 +97,7 @@ class AccountChangeServiceTests {
 		clock.set(Instant.now());
 		email = "cuenta-" + UUID.randomUUID() + "@example.com";
 		origin = new RequestOrigin(
-				InetAddress.ofLiteral("2001:db8:2::" + Integer.toHexString((int) (Math.random() * 65000))), "Prueba");
+				SecurityTestSupport.randomIpv6(), "Prueba");
 	}
 
 	private UUID createUser(boolean withPassword) {
