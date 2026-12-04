@@ -1,6 +1,7 @@
-# Espacios de trabajo de JavaScript (ADR-017, TD-004): la web, la futura app y lo compartido
+# Espacios de trabajo de JavaScript (ADR-017, TD-004): la web, la app de campo y lo compartido
 packages:
   - web
+  - app
   - packages/*
 
 # Además de los binarios nativos de Windows, se instalan los de Linux. En Windows con el Control inteligente de

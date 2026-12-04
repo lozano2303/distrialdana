@@ -14,11 +14,12 @@ El diseño (contexto, requisitos, arquitectura, modelos de datos y contratos de 
 |---------|--------|------------|
 | `backend/` | API, tiempo real y worker: un solo código que corre como uno de los tres procesos según su perfil | Java 25 LTS, Spring Boot 4, Maven (`mvnw`) |
 | `web/` | Sitio público, web del cliente y panel interno | React + Vite |
+| `app/` | App de campo para asesores y mercaderistas: el catálogo sin precios (ADR-013) | Expo (React Native) |
 | `packages/` | Código compartido: el cliente de la API (`api-client`) y los colores de la marca (`tokens`) | TypeScript |
 | `infra/` | Docker Compose de local y de pruebas de carga. El de producción y el Caddyfile todavía no existen | |
 | `load-tests/` | Pruebas de carga | k6 |
 
-La app del personal de campo (Expo, con el catálogo sin internet, ADR-009) irá en `app/` cuando se construya, dentro del mismo workspace de pnpm.
+La app ya tiene ingresar, la restricción por rol, Cuenta y el catálogo con internet. El catálogo sin internet (ADR-009) llega con las Descargas.
 
 La base de datos es PostgreSQL 18 y sus migraciones se manejan con Flyway, en `backend/src/main/resources/db/`.
 
@@ -35,6 +36,13 @@ pnpm install
 pnpm dev          # http://localhost:5173; manda /api a la API (8080) y /ws al tiempo real (8090)
 pnpm test         # incluye los contrastes de los colores de la marca
 pnpm api:generate # regenera los tipos de la API desde ../distrialdana-docs/07-api/contracts
+```
+
+La app de campo, en corto (con su `.env` a partir de `app/.env.example`):
+
+```bash
+pnpm --filter app exec expo start   # Expo Go o un emulador de Android
+pnpm --filter app test              # jest-expo
 ```
 
 Los colores salen del manual de marca y viven en `packages/tokens/src/tokens.json`. Si cambian, se regenera `tokens.css` con `pnpm --filter @distrialdana/tokens build`.
