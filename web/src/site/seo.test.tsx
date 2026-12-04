@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { routes } from "../router";
 import { SessionProvider } from "../session/SessionProvider";
-import { agencies, company, serviceChannels } from "./content";
+import { agencies, company, companyNit, serviceChannels } from "./content";
 import { policies } from "./policies";
 import { homeTitle, publicRoutes, robotsTxt, sitemapXml } from "./seo";
 
@@ -135,6 +135,7 @@ describe("Datos estructurados", () => {
       legalName: company.legalName,
       foundingDate: company.founded,
       email: serviceChannels.email,
+      taxID: companyNit,
     });
   });
 

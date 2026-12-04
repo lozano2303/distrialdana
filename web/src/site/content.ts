@@ -9,8 +9,6 @@ export const company = {
   legalName: "Distribuciones Aldana y Cía. S. en C.",
   founded: "1972",
   hometown: "Neiva, Huila",
-  /** Para el aviso legal. Por confirmar (Q-066): vacío, no se muestra. */
-  nit: "",
 };
 
 /** Los canales de servicio al cliente: los mismos en Nosotros, las políticas y el pie. */
@@ -44,12 +42,16 @@ export const aboutSummary =
   "de las distribuidoras mayoristas más consolidadas del sur de Colombia. Operamos en Huila, Caquetá, Tolima y " +
   "Putumayo, con sede principal en el Parque Industrial Palermo y agencias en Florencia, Ibagué y Puerto Asís.";
 
+export const companyNit = "891.100.827-6";
+
 export type InfoItem = { label: string; value: string };
+
+/** Los datos de registro de la empresa: en Nosotros, en el aviso legal y en los datos estructurados. */
 
 export const companyInfo: InfoItem[] = [
   { label: "Nombre legal", value: "Distribuciones Aldana y Cía. S. en C." },
   { label: "Nombre comercial", value: "Distrialdana" },
-  { label: "NIT", value: "891.100.827-6" },
+  { label: "NIT", value: companyNit },
   { label: "Tipo societario", value: "Sociedad en comandita simple" },
   { label: "Actividad principal", value: "Comercio al por mayor no especializado (CIIU 4690)" },
   { label: "Matrícula", value: "19 de octubre de 1972" },

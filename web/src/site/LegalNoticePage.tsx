@@ -1,26 +1,22 @@
 import { Link } from "react-router";
 
 import { usePageMeta } from "../layout/usePageMeta";
-import { agencies, company, serviceChannels } from "./content";
+import { company, companyInfo, serviceChannels } from "./content";
 import styles from "./Site.module.css";
 import { PageBand } from "./SiteParts";
 
 /**
  * /aviso-legal: quién es el titular del sitio, cómo contactarlo y qué guarda el navegador (12-ux-ui/public-site.md).
- * Solo datos de la propuesta aprobada; el NIT aparece cuando se confirme (Q-066).
+ * Los datos de registro son los mismos de Nosotros, de la propuesta aprobada.
  */
 export function LegalNoticePage() {
   usePageMeta({
     title: "Aviso legal",
     description: `Titular del sitio de ${company.tradeName}, datos de contacto y cookies que usa.`,
   });
-  const main = agencies.find((a) => a.main) ?? agencies[0];
 
   const holder = [
-    { label: "Razón social", value: company.legalName },
-    { label: "Nombre comercial", value: company.tradeName },
-    ...(company.nit ? [{ label: "NIT", value: company.nit }] : []),
-    ...(main ? [{ label: "Domicilio", value: main.address }] : []),
+    ...companyInfo.filter((f) => f.label !== "Agencias"),
     { label: "Correo", value: serviceChannels.email },
     { label: "Teléfonos", value: `${serviceChannels.phone} · ${serviceChannels.mobile}` },
   ];

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { whatsAppLink, showsWhatsApp } from "../layout/WhatsAppButton";
 import { routes } from "../router";
 import { SessionProvider } from "../session/SessionProvider";
-import { agencies, company, serviceChannels } from "./content";
+import { agencies, company, companyNit, serviceChannels } from "./content";
 import { publicRoutes } from "./seo";
 
 const json = (status: number, body: unknown) =>
@@ -102,6 +102,7 @@ describe("Aviso legal", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Aviso legal" })).toBeInTheDocument();
     expect(screen.getAllByText(new RegExp(company.legalName.replace(/\./g, "\\."))).length).toBeGreaterThan(0);
     expect(screen.getAllByText(serviceChannels.email).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(companyNit).length).toBeGreaterThan(0);
     const cookies = screen.getByRole("table", { name: /cookies/i });
     expect(within(cookies).getByText(/renovación de la sesión/i)).toBeInTheDocument();
     expect(within(cookies).getByText(/mapas de google/i)).toBeInTheDocument();

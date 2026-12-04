@@ -4,7 +4,7 @@ import styles from "./Layout.module.css";
 
 const GREETING = "Hola, vengo de la página de Distrialdana.";
 
-/** El enlace de wa.me con el saludo; null si no hay número (12-ux-ui/public-site.md, Q-067). */
+/** El enlace de wa.me con el saludo; null si no hay número (12-ux-ui/public-site.md, Q-066). */
 export function whatsAppLink(number: string | undefined): string | null {
   const digits = (number ?? "").replace(/\D/g, "");
   return digits ? `https://wa.me/${digits}?text=${encodeURIComponent(GREETING)}` : null;

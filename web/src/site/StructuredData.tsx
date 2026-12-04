@@ -1,6 +1,6 @@
 // Datos estructurados de schema.org en JSON-LD: Google los lee para la ficha de la empresa y de cada sede.
 
-import { agencies, company, serviceChannels } from "./content";
+import { agencies, company, companyNit, serviceChannels } from "./content";
 
 function JsonLd({ data }: { data: object }) {
   // JSON.stringify no escapa "<": se cambia para que un texto nunca pueda cerrar la etiqueta <script>
@@ -21,6 +21,7 @@ export function OrganizationData() {
         name: company.tradeName,
         legalName: company.legalName,
         foundingDate: company.founded,
+        taxID: companyNit,
         url: `${origin()}/`,
         logo: `${origin()}/icon-512.png`,
         email: serviceChannels.email,
