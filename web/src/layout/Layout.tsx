@@ -1,8 +1,8 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 
-import logoDark from "../assets/logo-oscuro.png";
-import logo from "../assets/logo.png";
+import logoDark from "../assets/logo-oscuro.webp";
+import logo from "../assets/logo.webp";
 import { Button } from "../components/ui";
 import { NotificationBell } from "../notifications/NotificationBell";
 import { useRealtime } from "../notifications/useRealtime";

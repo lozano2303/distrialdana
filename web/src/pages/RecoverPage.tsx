@@ -8,6 +8,7 @@ import { z } from "zod";
 import { api, problemOf } from "../api/api";
 import { applyProblem, PASSWORD_HINT } from "../components/forms";
 import { Alert, AuthCard, Button, ProblemAlert, TextField } from "../components/ui";
+import { usePageMeta } from "../layout/usePageMeta";
 
 const emailSchema = z.object({
   email: z.string().trim().min(1, "Escribe tu correo.").email("El correo no es válido."),
@@ -19,6 +20,7 @@ const confirmSchema = z.object({
 
 /** HU-SEC-003: recuperar la contraseña con un código al correo. Al cambiarla se cierran todas las sesiones. */
 export function RecoverPage() {
+  usePageMeta({ title: "Recuperar la contraseña", noindex: true });
   const [email, setEmail] = useState<string | null>(null);
   return email ? <ConfirmStep email={email} onRestart={() => setEmail(null)} /> : <EmailStep onSent={setEmail} />;
 }

@@ -1,5 +1,6 @@
 import { useSearchParams } from "react-router";
 
+import { usePageMeta } from "../layout/usePageMeta";
 import styles from "./Catalog.module.css";
 import { Breadcrumbs, ProductGrid, SearchBox } from "./CatalogParts";
 import { useProducts } from "./queries";
@@ -8,6 +9,7 @@ import { useProducts } from "./queries";
 export function SearchPage() {
   const q = (useSearchParams()[0].get("q") ?? "").trim().slice(0, 80);
   const products = useProducts({ q }, q.length > 0);
+  usePageMeta({ title: "Buscar en el catálogo", noindex: true });
 
   return (
     <>

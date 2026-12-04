@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from "react-router";
 
 import { problemOf } from "../api/api";
 import { ProblemAlert } from "../components/ui";
+import { usePageMeta } from "../layout/usePageMeta";
 import { useSession } from "../session/SessionProvider";
 import styles from "./Catalog.module.css";
 import { Breadcrumbs, PlaceholderImage } from "./CatalogParts";
@@ -21,6 +22,11 @@ export function ProductPage() {
   // El detalle trae la marca; el aliado y su línea salen de las listas, que ya suelen estar en caché
   const partners = usePartners();
   const lines = useLines();
+  usePageMeta({
+    title: product.data ? `${product.data.name} | Catálogo` : "Catálogo",
+    description: product.data ? `${product.data.name}, de ${product.data.brand.name}, en el catálogo de Distrialdana.` : undefined,
+    noindex: product.data === null,
+  });
 
   if (product.isError) return <ProblemAlert problem={problemOf(product.error)} />;
   if (product.isPending) return <p className={styles.empty}>Cargando…</p>;

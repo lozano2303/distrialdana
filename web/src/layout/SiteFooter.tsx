@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 
-import logoDark from "../assets/logo-oscuro.png";
-import logo from "../assets/logo.png";
+import logoDark from "../assets/logo-oscuro.webp";
+import logo from "../assets/logo.webp";
 import { usePartners } from "../catalog/queries";
 import { agencies, company, productLines } from "../site/content";
 import { policies } from "../site/policies";

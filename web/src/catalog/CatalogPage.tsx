@@ -2,6 +2,7 @@ import { Link, NavLink, useParams } from "react-router";
 
 import { problemOf } from "../api/api";
 import { ProblemAlert } from "../components/ui";
+import { usePageMeta } from "../layout/usePageMeta";
 import { NotFoundPage } from "../pages/HomePage";
 import styles from "./Catalog.module.css";
 import { GridSkeleton, PlaceholderImage, SearchBox } from "./CatalogParts";
@@ -14,8 +15,14 @@ export function CatalogPage() {
   const lines = useLines();
   const line = slug && lines.data ? lineBySlug(lines.data, slug) : undefined;
   const partners = usePartners(line?.lineId);
+  const missing = Boolean(slug && lines.data && !line);
+  usePageMeta({
+    title: line ? `${line.name} | Catálogo` : "Catálogo",
+    description: "El catálogo de Distrialdana por línea y aliado: confitería, comida y aseo para tiendas y supermercados.",
+    skip: missing,
+  });
 
-  if (slug && lines.data && !line) return <NotFoundPage />;
+  if (missing) return <NotFoundPage />;
   const error = lines.error ?? partners.error;
 
   return (

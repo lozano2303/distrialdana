@@ -3,9 +3,11 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 
 import { api, problemOf } from "../api/api";
+import { usePageMeta } from "../layout/usePageMeta";
 import { agencies, company } from "./content";
 import styles from "./Site.module.css";
 import { Icon, PageBand } from "./SiteParts";
+import { AgenciesData } from "./StructuredData";
 
 /** "Puerto Asís" y "puerto asis" son el mismo municipio. */
 const sameName = (a: string, b: string) => a.localeCompare(b, "es", { sensitivity: "base" }) === 0;
@@ -44,6 +46,10 @@ export function ContactPage() {
   const [selected, setSelected] = useState(0);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const agency = agencies[selected];
+  usePageMeta({
+    title: "Contacto",
+    description: `Sedes y agencias de ${company.tradeName} en ${agencies.map((a) => `${a.name} (${a.zone})`).join(", ")}: direcciones, teléfonos y horarios.`,
+  });
 
   // Las flechas, Inicio y Fin mueven entre pestañas, como pide el patrón de pestañas de WAI-ARIA
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -62,6 +68,7 @@ export function ContactPage() {
 
   return (
     <>
+      <AgenciesData />
       <PageBand
         id="contacto"
         eyebrow="Estamos para atenderte"

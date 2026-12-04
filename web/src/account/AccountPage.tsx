@@ -4,6 +4,7 @@ import { NavLink, Outlet } from "react-router";
 import { Button } from "../components/ui";
 import { useSession } from "../session/SessionProvider";
 import { useSignOut } from "../session/useSignOut";
+import { usePageMeta } from "../layout/usePageMeta";
 import styles from "./Account.module.css";
 
 const SECTIONS = [
@@ -15,6 +16,7 @@ const SECTIONS = [
 
 /** HU-SEC-004 y 12-ux-ui/navigation-map.md: /cuenta, con una ruta por sección. */
 export function AccountPage() {
+  usePageMeta({ title: "Mi cuenta", noindex: true });
   const { session } = useSession();
   const signOut = useSignOut();
   const email = session.status === "authenticated" ? session.me.email : "";

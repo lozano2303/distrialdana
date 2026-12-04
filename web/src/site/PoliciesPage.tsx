@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router";
 
+import { usePageMeta } from "../layout/usePageMeta";
 import { NotFoundPage } from "../pages/HomePage";
 import { company, serviceChannels } from "./content";
 import { policies, policiesIntro, policyBySlug } from "./policies";
@@ -8,6 +9,7 @@ import { Icon, PageBand, Section } from "./SiteParts";
 
 /** /politicas: las políticas corporativas y a quién escribir por ellas (propuesta de la fase 1). */
 export function PoliciesPage() {
+  usePageMeta({ title: "Políticas", description: policiesIntro });
   return (
     <>
       <PageBand id="politicas" eyebrow="Información corporativa" title="Políticas y normativas" lead={policiesIntro} />
@@ -39,6 +41,7 @@ export function PoliciesPage() {
 /** /politicas/{slug}: el texto completo de una política. */
 export function PolicyPage() {
   const policy = policyBySlug(useParams().slug);
+  usePageMeta({ title: policy?.title, description: policy?.summary, skip: !policy });
   if (!policy) return <NotFoundPage />;
 
   return (

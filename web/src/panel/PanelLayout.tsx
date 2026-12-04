@@ -2,10 +2,12 @@ import { Link, NavLink, Outlet } from "react-router";
 
 import { useSession } from "../session/SessionProvider";
 import { sectionsFor } from "./access";
+import { usePageMeta } from "../layout/usePageMeta";
 import styles from "./Panel.module.css";
 
 /** El marco del panel interno: el menú lateral solo muestra lo que el rol puede usar. */
 export function PanelLayout() {
+  usePageMeta({ title: "Panel", noindex: true });
   const { session } = useSession();
   const sections = session.status === "authenticated" ? sectionsFor(session.me) : [];
   return (
