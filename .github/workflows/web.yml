@@ -1,4 +1,5 @@
-# Revisa la web y los paquetes compartidos en cada pull request, solo si cambiaron.
+# Revisa la web y los paquetes compartidos en cada pull request, solo si cambiaron. La app de campo tiene su propio
+# workflow (app.yml).
 # Qué revisa y por qué: distrialdana-docs, 10-devops/ci-cd.md#pipeline-de-pull-request
 # Los tipos de la API (packages/api-client/src/generated) van en el repositorio: aquí no se regeneran.
 name: web
@@ -43,14 +44,14 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Lint
-        run: pnpm lint
+        run: pnpm -r --filter '!app' lint
 
       - name: Tipos
-        run: pnpm typecheck
+        run: pnpm -r --filter '!app' typecheck
 
       # Incluye los contrastes de los tokens de la marca (WCAG AA) y que tokens.css esté al día
       - name: Pruebas
-        run: pnpm test
+        run: pnpm -r --filter '!app' test
 
       - name: Build
-        run: pnpm build
+        run: pnpm -r --filter '!app' build

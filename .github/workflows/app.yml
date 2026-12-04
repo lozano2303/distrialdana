@@ -1,0 +1,57 @@
+# Revisa la app de campo (Expo) en cada pull request, solo si cambió ella o lo que comparte con la web.
+# Qué revisa y por qué: distrialdana-docs, 10-devops/ci-cd.md#pipeline-de-pull-request y 10-devops/release-app.md
+# Publicar en EAS (canales preview y production) se agrega cuando exista la cuenta de Expo.
+name: app
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "packages/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/app.yml"
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: App (lint, tipos, pruebas y expo-doctor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # Usa la versión de pnpm que fija packageManager en el package.json de la raíz
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Instalar
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm --filter app lint
+
+      - name: Tipos
+        run: pnpm --filter app typecheck
+
+      - name: Pruebas
+        run: pnpm --filter app test
+
+      # Que las versiones de los paquetes de Expo correspondan a su SDK
+      - name: expo-doctor
+        working-directory: app
+        run: npx --yes expo-doctor@latest
