@@ -33,6 +33,7 @@ import { RequireSession } from "./session/RequireSession";
 import { useSession, type Me } from "./session/SessionProvider";
 import { AboutPage } from "./site/AboutPage";
 import { ContactPage } from "./site/ContactPage";
+import { LegalNoticePage } from "./site/LegalNoticePage";
 import { PoliciesPage, PolicyPage } from "./site/PoliciesPage";
 
 /**
@@ -63,6 +64,7 @@ export const routes = [
       { path: "contacto", element: <ContactPage /> },
       { path: "politicas", element: <PoliciesPage /> },
       { path: "politicas/:slug", element: <PolicyPage /> },
+      { path: "aviso-legal", element: <LegalNoticePage /> },
       { path: "ingresar", element: <AnonymousOnly><LoginPage /></AnonymousOnly> },
       { path: "registro", element: <AnonymousOnly><RegisterPage /></AnonymousOnly> },
       { path: "activar", element: <AnonymousOnly><ActivatePage /></AnonymousOnly> },

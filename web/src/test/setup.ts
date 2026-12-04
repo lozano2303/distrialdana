@@ -7,5 +7,8 @@ import { afterEach, beforeEach, vi } from "vitest";
 afterEach(() => cleanup());
 
 // Las pruebas no dependen del .env local: sin client ID no aparece el botón de Google (las suyas lo ponen)
-beforeEach(() => vi.stubEnv("VITE_GOOGLE_CLIENT_ID", ""));
+beforeEach(() => {
+  vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "");
+  vi.stubEnv("VITE_WHATSAPP_NUMBER", "");
+});
 afterEach(() => vi.unstubAllEnvs());

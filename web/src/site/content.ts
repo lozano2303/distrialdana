@@ -9,6 +9,8 @@ export const company = {
   legalName: "Distribuciones Aldana y Cía. S. en C.",
   founded: "1972",
   hometown: "Neiva, Huila",
+  /** Para el aviso legal. Por confirmar (Q-066): vacío, no se muestra. */
+  nit: "",
 };
 
 /** Los canales de servicio al cliente: los mismos en Nosotros, las políticas y el pie. */

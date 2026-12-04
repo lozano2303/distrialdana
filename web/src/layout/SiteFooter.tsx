@@ -63,6 +63,9 @@ export function SiteFooter() {
               <Link to={`/politicas/${p.slug}`}>{p.title}</Link>
             </li>
           ))}
+          <li>
+            <Link to="/aviso-legal">Aviso legal</Link>
+          </li>
         </FooterColumn>
 
         <FooterColumn title="Sedes">

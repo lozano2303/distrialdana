@@ -11,6 +11,7 @@ import { useSession } from "../session/SessionProvider";
 import { useSignOut } from "../session/useSignOut";
 import styles from "./Layout.module.css";
 import { SiteFooter } from "./SiteFooter";
+import { WhatsAppButton } from "./WhatsAppButton";
 import { applyTheme, LABEL, NEXT, readTheme, type ThemeChoice } from "./theme";
 
 // El catálogo y las páginas de la empresa: van en el encabezado (en computador) y siempre en el pie
@@ -147,6 +148,7 @@ export function Layout() {
         {session.status === "loading" ? <p className={styles.loading}>Cargando…</p> : <Outlet />}
       </main>
       <SiteFooter />
+      <WhatsAppButton />
     </div>
   );
 }

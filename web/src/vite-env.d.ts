@@ -8,6 +8,8 @@ declare module "*.module.css" {
 interface ImportMetaEnv {
   /** El client ID web de Google (el mismo del backend). Vacío: no aparece el botón de Google. */
   readonly VITE_GOOGLE_CLIENT_ID?: string;
+  /** El número de WhatsApp de atención, con indicativo. Vacío: no aparece el botón (Q-067). */
+  readonly VITE_WHATSAPP_NUMBER?: string;
 }
 
 interface ImportMeta {

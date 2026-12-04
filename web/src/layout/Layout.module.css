@@ -153,7 +153,9 @@
   padding: var(--space-6) var(--space-4);
 }
 
+/* Mientras se sabe si hay sesión, el pie queda fuera de la pantalla: si no, salta cuando llega la página (CLS) */
 .loading {
+  min-height: 100vh;
   text-align: center;
   color: var(--color-text-muted);
 }
@@ -427,5 +429,42 @@
     height: auto;
     max-height: 34px;
     max-width: 100%;
+  }
+}
+
+/* El botón de WhatsApp, fijo abajo a la derecha en la zona pública (12-ux-ui/public-site.md) */
+.whatsApp {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  border-radius: 999px;
+  background: var(--color-accent-strong);
+  color: var(--color-on-accent);
+  font-family: var(--font-heading);
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+}
+
+.whatsApp:hover {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+}
+
+@media (max-width: 600px) {
+  .whatsApp span {
+    display: none;
+  }
+
+  .whatsApp {
+    width: 52px;
+    padding: 0;
+    justify-content: center;
   }
 }

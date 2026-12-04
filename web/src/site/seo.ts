@@ -24,6 +24,7 @@ export const publicRoutes: string[] = [
   "/contacto",
   "/catalogo",
   "/politicas",
+  "/aviso-legal",
   ...policies.map((p) => `/politicas/${p.slug}`),
 ];
 

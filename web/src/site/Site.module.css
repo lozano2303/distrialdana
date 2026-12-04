@@ -704,3 +704,99 @@
   color: var(--color-text);
   font-size: 0.875rem;
 }
+
+/* ---- Contacto: el mapa espera a que lo pidan (TD-027) ---- */
+.mapOff {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--color-text-soft);
+}
+
+.mapOff svg {
+  color: var(--color-accent);
+}
+
+.mapOff p {
+  max-width: 32ch;
+  margin: 0;
+}
+
+.mapOff a {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.mapButton {
+  min-height: 44px;
+  padding: 0 var(--space-6);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mapButton:hover {
+  background: var(--color-accent-strong);
+}
+
+/* ---- Aviso legal: la tabla de cookies ---- */
+.legalTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.legalTable caption {
+  margin-bottom: var(--space-2);
+  text-align: left;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.legalTable th,
+.legalTable td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+  color: var(--color-text-soft);
+}
+
+.legalTable th {
+  font-family: var(--font-heading);
+  color: var(--color-text);
+}
+
+@media (max-width: 600px) {
+  .legalTable thead {
+    display: none;
+  }
+
+  .legalTable tr {
+    display: block;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .legalTable td {
+    display: block;
+    padding: var(--space-1) 0;
+    border: none;
+  }
+
+  .legalTable td:first-child {
+    font-weight: 700;
+    color: var(--color-text);
+  }
+}
