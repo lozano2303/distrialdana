@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -25,6 +26,7 @@ import co.distrialdana.catalog.service.CatalogViews.ImageView;
 import co.distrialdana.catalog.service.CatalogViews.LineView;
 import co.distrialdana.catalog.service.CatalogViews.PageInfo;
 import co.distrialdana.catalog.service.CatalogViews.PartnerView;
+import co.distrialdana.catalog.service.CatalogViews.PresentationThumbnail;
 import co.distrialdana.catalog.service.CatalogViews.PresentationView;
 import co.distrialdana.catalog.service.CatalogViews.ProductPage;
 import co.distrialdana.catalog.service.CatalogViews.ProductSummary;
@@ -145,6 +147,27 @@ public class CatalogService {
 	/** Las presentaciones activas, las mismas que muestra el detalle. */
 	private static final String PRESENTATIONS = """
 			(select count(*) from catalog.presentation pr where pr.product_id = v.product_id and pr.is_active)
+			""";
+
+	/**
+	 * Las miniaturas de la tarjeta: las primeras 3 presentaciones activas con imagen propia, en el orden del detalle,
+	 * cada una con su imagen de menor orden. Solo para productos con más de una presentación.
+	 */
+	private static final String THUMBNAILS = """
+			select t.product_id, t.presentation_id, t.stored_file_id
+			from (
+			  select pr.product_id, pr.presentation_id, img.stored_file_id,
+			         row_number() over (partition by pr.product_id order by pr.sort_order, pr.reference) as position
+			  from catalog.presentation pr
+			  join lateral (
+			    select i.stored_file_id from catalog.product_image i
+			    where i.presentation_id = pr.presentation_id and i.removed_at is null
+			    order by i.sort_order, i.product_image_id limit 1
+			  ) img on true
+			  where pr.product_id in (:ids) and pr.is_active
+			) t
+			where t.position <= 3
+			order by t.product_id, t.position
 			""";
 
 	private final NamedParameterJdbcTemplate jdbc;
@@ -348,8 +371,16 @@ public class CatalogService {
 						uuid(rs, "main_file_id"), rs.getInt("presentations"), rs.getBoolean("sold_out"),
 						rs.getBoolean("is_active"),
 						rs.getLong("total")));
-		Map<UUID, String> images = files
-			.publicUrls(rows.stream().map(SummaryRow::mainFileId).filter(Objects::nonNull).toList());
+		List<UUID> several = rows.stream().filter(r -> r.presentations > 1).map(SummaryRow::productId).toList();
+		List<ThumbnailRow> thumbnails = several.isEmpty() ? List.of()
+				: jdbc.query(THUMBNAILS, Map.of("ids", several),
+						(rs, row) -> new ThumbnailRow(rs.getObject("product_id", UUID.class),
+								rs.getObject("presentation_id", UUID.class), rs.getObject("stored_file_id", UUID.class)));
+		Map<UUID, String> images = files.publicUrls(Stream
+			.concat(rows.stream().map(SummaryRow::mainFileId).filter(Objects::nonNull),
+					thumbnails.stream().map(ThumbnailRow::fileId))
+			.distinct()
+			.toList());
 		long count;
 		if (!rows.isEmpty()) {
 			count = rows.getFirst().total();
@@ -364,7 +395,12 @@ public class CatalogService {
 		}
 		return new ProductPage(rows.stream()
 			.map(r -> new ProductSummary(r.productId, r.slug, r.name, r.brandName, r.partnerName,
-					r.mainFileId == null ? null : images.get(r.mainFileId), r.presentations, r.soldOut, r.active))
+					r.mainFileId == null ? null : images.get(r.mainFileId), r.presentations,
+					thumbnails.stream()
+						.filter(t -> t.productId.equals(r.productId) && images.containsKey(t.fileId))
+						.map(t -> new PresentationThumbnail(t.presentationId, images.get(t.fileId)))
+						.toList(),
+					r.soldOut, r.active))
 			.toList(), new PageInfo(page, size, count, (count + size - 1) / size));
 	}
 
@@ -512,6 +548,9 @@ public class CatalogService {
 
 	private record SummaryRow(UUID productId, String slug, String name, String brandName, String partnerName,
 			UUID mainFileId, int presentations, boolean soldOut, boolean active, long total) {
+	}
+
+	private record ThumbnailRow(UUID productId, UUID presentationId, UUID fileId) {
 	}
 
 	private record DetailRow(UUID productId, String slug, String name, String commercialName, String description,
