@@ -1,14 +1,15 @@
-// El dispositivo de verdad (TD-028): la base con expo-sqlite en su carpeta de siempre y las imágenes con
-// expo-file-system en documentos, que el sistema no borra como la caché. En las pruebas se cambia por
-// src/test/offlineDevice.ts.
+// El dispositivo de verdad (TD-028): la base con expo-sqlite y las imágenes con expo-file-system, las dos en
+// documentos, que el sistema no borra como la caché. No va en la carpeta por defecto de expo-sqlite: en Expo Go cada
+// proyecto solo puede escribir en la suya, y ahí expo-file-system no podría copiar ni mover la base. En las pruebas
+// se cambia por src/test/offlineDevice.ts.
 import { Directory, File, Paths } from "expo-file-system";
-import { defaultDatabaseDirectory, openDatabaseAsync } from "expo-sqlite";
+import { openDatabaseAsync } from "expo-sqlite";
 
-import { fileUri } from "./paths";
+import { filePath } from "./paths";
 import type { CatalogDb, OfflineDevice } from "./types";
 
 function databases(): Directory {
-  const dir = new Directory(fileUri(defaultDatabaseDirectory as string));
+  const dir = new Directory(Paths.document, "catalog-db");
   if (!dir.exists) dir.create({ intermediates: true });
   return dir;
 }
@@ -28,7 +29,7 @@ export function deviceStorage(): OfflineDevice {
       exists: (name) => database(name).exists,
       // Sin WAL: la base queda en un solo archivo, que se puede copiar y mover cerrada
       open: async (name) => {
-        const db = await openDatabaseAsync(name);
+        const db = await openDatabaseAsync(name, undefined, filePath(databases().uri));
         await db.execAsync("pragma journal_mode = delete");
         return db as unknown as CatalogDb;
       },
