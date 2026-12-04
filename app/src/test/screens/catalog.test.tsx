@@ -155,6 +155,46 @@ describe("catálogo", () => {
     expect(screen.getByText("Galletas de avena")).toBeTruthy();
   });
 
+  it("al bajar, los segmentos quedan en una barra lateral que se cierra al escoger", async () => {
+    const calls = await catalogServer();
+    await renderApp("/catalog/partner/1");
+    const list = await screen.findByTestId("product-list");
+    // Arriba no hay pestaña: están los segmentos a la vista
+    expect(screen.queryByRole("button", { name: "Segmentos" })).toBeNull();
+
+    await fireEvent.scroll(list, {
+      nativeEvent: { contentOffset: { y: 400 }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } },
+    });
+    await fireEvent.press(await screen.findByRole("button", { name: "Segmentos" }));
+    const panel = await screen.findByTestId("segment-panel");
+    await fireEvent.press(within(panel).getByRole("button", { name: "Pasabocas" }));
+
+    await waitFor(() => expect(screen.queryByTestId("segment-panel")).toBeNull());
+    await waitFor(() => {
+      const filtered = calls.filter((request) => new URL(request.url).searchParams.get("segmentId") === "101");
+      expect(filtered.length).toBeGreaterThan(0);
+    });
+  });
+
+  it("al subir otra vez se van la pestaña y la barra lateral", async () => {
+    await catalogServer();
+    await renderApp("/catalog/partner/1");
+    const list = await screen.findByTestId("product-list");
+    const scrollTo = (y: number) =>
+      fireEvent.scroll(list, {
+        nativeEvent: { contentOffset: { y }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } },
+      });
+
+    await scrollTo(400);
+    await fireEvent.press(await screen.findByRole("button", { name: "Segmentos" }));
+    expect(await screen.findByTestId("segment-panel")).toBeTruthy();
+    await scrollTo(300);
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Segmentos" })).toBeNull());
+    // La barra lateral sale deslizándose y luego se desmonta
+    await waitFor(() => expect(screen.queryByTestId("segment-panel")).toBeNull());
+  });
+
   it("las tarjetas de producto no dicen si está agotado", async () => {
     await catalogServer();
     await renderApp("/catalog/partner/1");

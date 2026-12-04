@@ -2,7 +2,7 @@
 // (12-ux-ui/design-system.md#tarjeta-de-producto) y la lista con "Cargar más".
 import { Link } from "expo-router";
 import { ImageOff } from "lucide-react-native";
-import { Animated, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Animated, FlatList, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { messageOf, problemOf } from "../api/api";
 import { columnsFor } from "../ui/layout";
@@ -45,6 +45,7 @@ export function ProductGrid({
   empty,
   onScroll,
   topInset = 0,
+  listRef,
 }: {
   query: ReturnType<typeof useProducts>;
   empty: string;
@@ -52,6 +53,8 @@ export function ProductGrid({
   onScroll?: React.ComponentProps<typeof Animated.FlatList>["onScroll"];
   /** El alto de lo que flota encima: la lista empieza debajo y luego pasa por detrás. */
   topInset?: number;
+  /** Para volver arriba, por ejemplo al cambiar de segmento. */
+  listRef?: React.Ref<FlatList<ProductSummary>>;
 }) {
   const columns = useColumns();
   const inset = { paddingTop: topInset };
@@ -79,6 +82,7 @@ export function ProductGrid({
   }
   return (
     <Animated.FlatList
+      ref={listRef}
       columnWrapperStyle={columns > 1 ? styles.row : undefined}
       contentContainerStyle={[styles.list, inset]}
       data={items}
