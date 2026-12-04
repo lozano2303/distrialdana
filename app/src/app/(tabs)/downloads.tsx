@@ -64,6 +64,11 @@ function Status({ state }: { state: DownloadState }) {
           <Text style={text.body}>
             {state.products === 1 ? "1 producto" : `${state.products} productos`} · {megabytes(state.bytes)}
           </Text>
+          {state.missingImages > 0 ? (
+            <Text style={text.small}>
+              {state.missingImages === 1 ? "Falta 1 imagen." : `Faltan ${state.missingImages} imágenes.`}
+            </Text>
+          ) : null}
         </View>
       );
   }
@@ -71,7 +76,10 @@ function Status({ state }: { state: DownloadState }) {
 
 function Action({ state, online, download }: { state: DownloadState; online: boolean; download: () => Promise<void> }) {
   if (state.status === "loading" || state.status === "downloading" || state.status === "failed") return null;
-  const label = { none: "Descargar catálogo", interrupted: "Reintentar", ready: "Actualizar" }[state.status];
+  const label =
+    state.status === "ready" && state.missingImages > 0
+      ? "Reintentar"
+      : { none: "Descargar catálogo", interrupted: "Reintentar", ready: "Actualizar" }[state.status];
   return (
     <View style={styles.action}>
       {online ? null : (

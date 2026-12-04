@@ -241,17 +241,23 @@ describe("si se corta", () => {
     expect(await catalogState(device)).toMatchObject({ status: "ready" });
   });
 
-  it("si se cortan las imágenes, las ya bajadas no se piden otra vez", async () => {
+  it("si fallan imágenes, el catálogo igual queda en uso y al reintentar se piden solo esas", async () => {
     const { server } = fakeServer();
     device.failOn = (url) => url.includes(LOGO_FILE);
-    await expect(syncCatalog(device, server)).rejects.toThrow();
-    expect(await catalogState(device)).toMatchObject({ status: "interrupted", updatedAt: null });
+    await syncCatalog(device, server);
+
+    expect(await catalogState(device)).toMatchObject({ status: "ready", products: 1, missingImages: 1 });
+    const catalog = await open();
+    expect((await catalog.partners())[0].logoUrl).toBeNull();
+    expect((await catalog.products({}, 0, 20)).items[0].mainImageUrl).toBe(device.images.uri(IMG_FILE));
+    await catalog.db.closeAsync();
 
     device.failOn = undefined;
     device.downloads.length = 0;
     await syncCatalog(device, server);
 
     expect(device.downloads).toEqual([`https://cdn.example.com/${LOGO_FILE}/h2.webp`]);
+    expect(await catalogState(device)).toMatchObject({ status: "ready", missingImages: 0 });
   });
 });
 

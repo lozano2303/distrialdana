@@ -27,18 +27,19 @@ export type CatalogState =
   | { status: "none" }
   /** Una descarga quedó a medias; {@code updatedAt} es la del catálogo que sigue en uso, si hay. */
   | { status: "interrupted"; updatedAt: string | null }
-  | { status: "ready"; updatedAt: string; products: number; bytes: number };
+  /** {@code missingImages}: las que fallaron en la última descarga; se piden otra vez al actualizar. */
+  | { status: "ready"; updatedAt: string; products: number; bytes: number; missingImages: number };
 
 /** En qué va lo que hay en el dispositivo, sin abrir la red. */
 export async function catalogState({ files, images }: OfflineDevice): Promise<CatalogState> {
   const updatedAt = files.exists(CATALOG) ? await withDb(files, CATALOG, (db) => getMeta(db, "updatedAt")) : null;
   if (files.exists(NEXT)) return { status: "interrupted", updatedAt };
   if (!updatedAt) return { status: "none" };
-  const products = await withDb(files, CATALOG, async (db) => {
+  const { products, missingImages } = await withDb(files, CATALOG, async (db) => {
     const row = await db.getFirstAsync<{ total: number }>(`select count(*) as total from (${VISIBLE}) v`);
-    return row?.total ?? 0;
+    return { products: row?.total ?? 0, missingImages: Number((await getMeta(db, "missingImages")) ?? 0) };
   });
-  return { status: "ready", updatedAt, products, bytes: files.size(CATALOG) + images.size() };
+  return { status: "ready", updatedAt, products, bytes: files.size(CATALOG) + images.size(), missingImages };
 }
 
 async function withDb<T>(files: OfflineDevice["files"], name: string, task: (db: CatalogDb) => Promise<T>): Promise<T> {
@@ -175,13 +176,20 @@ async function downloadImages(
   );
   const total = referenced.length;
   let done = 0;
+  let missing = 0;
   for (const image of referenced) {
     if (saved.get(image.file_id) !== image.hash) {
-      await images.save(image.file_id, image.url);
-      // Cada imagen queda anotada apenas se baja: si se corta, no se pide otra vez
-      await db.runAsync("insert or replace into local_image (file_id, hash) values (?, ?)", image.file_id, image.hash);
+      try {
+        await images.save(image.file_id, image.url);
+        // Cada imagen queda anotada apenas se baja: la próxima vez no se pide otra vez
+        await db.runAsync("insert or replace into local_image (file_id, hash) values (?, ?)", image.file_id, image.hash);
+      } catch {
+        // Una imagen que no baja no deja a la persona sin catálogo: se cuenta y se pide en la próxima (ADR-009)
+        missing++;
+      }
     }
     done++;
     onProgress({ step: "images", done, total });
   }
+  await setMeta(db, "missingImages", String(missing));
 }

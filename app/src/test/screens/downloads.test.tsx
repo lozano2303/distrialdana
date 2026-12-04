@@ -128,3 +128,20 @@ it("si el dispositivo no deja leer lo guardado, lo dice en vez de quedarse carga
   await fireEvent.press(screen.getByRole("button", { name: "Reintentar" }));
   expect(await screen.findByRole("button", { name: "Descargar catálogo" })).toBeTruthy();
 });
+
+it("si fallan imágenes, el catálogo queda y dice cuántas faltan", async () => {
+  await serve(catalogApi());
+  const device = sharedDevice();
+  device.failOn = () => true;
+  await renderApp("/downloads");
+
+  await fireEvent.press(await screen.findByRole("button", { name: "Descargar catálogo" }));
+
+  expect(await screen.findByText(/^Catálogo del/)).toBeTruthy();
+  expect(screen.getByText("Falta 1 imagen.")).toBeTruthy();
+
+  device.failOn = undefined;
+  await fireEvent.press(screen.getByRole("button", { name: "Reintentar" }));
+  await waitFor(() => expect(screen.queryByText("Falta 1 imagen.")).toBeNull());
+  expect(screen.getByRole("button", { name: "Actualizar" })).toBeTruthy();
+});
