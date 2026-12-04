@@ -2,29 +2,16 @@
 // (12-ux-ui/design-system.md#tarjeta-de-producto) y la lista con "Cargar más".
 import { Link } from "expo-router";
 import { ImageOff } from "lucide-react-native";
-import {
-  FlatList,
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
-} from "react-native";
+import { Animated, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { messageOf, problemOf } from "../api/api";
+import { columnsFor } from "../ui/layout";
 import { colors, radius, space, text } from "../ui/theme";
 import { Button, Loading, Notice } from "../ui/ui";
 import type { ProductSummary, useProducts } from "./queries";
 
-/** Columnas según el ancho: 2 en el celular, 3 o 4 en la tablet (12-ux-ui/design-system.md#puntos-de-quiebre). */
 export function useColumns(): number {
-  const { width } = useWindowDimensions();
-  if (width >= 1024) return 4;
-  if (width >= 600) return 3;
-  return 2;
+  return columnsFor(useWindowDimensions());
 }
 
 export function ProductCard({ product }: { product: ProductSummary }) {
@@ -57,20 +44,43 @@ export function ProductGrid({
   query,
   empty,
   onScroll,
+  topInset = 0,
 }: {
   query: ReturnType<typeof useProducts>;
   empty: string;
-  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  /** Un `Animated.event`, para lo que flota sobre la lista. */
+  onScroll?: React.ComponentProps<typeof Animated.FlatList>["onScroll"];
+  /** El alto de lo que flota encima: la lista empieza debajo y luego pasa por detrás. */
+  topInset?: number;
 }) {
   const columns = useColumns();
-  if (query.isPending) return <Loading />;
-  if (query.isError) return <Notice tone="error">{messageOf(problemOf(query.error))}</Notice>;
+  const inset = { paddingTop: topInset };
+  if (query.isPending) {
+    return (
+      <View style={[styles.state, inset]}>
+        <Loading />
+      </View>
+    );
+  }
+  if (query.isError) {
+    return (
+      <View style={inset}>
+        <Notice tone="error">{messageOf(problemOf(query.error))}</Notice>
+      </View>
+    );
+  }
   const items = query.data.pages.flatMap((page) => page.items);
-  if (items.length === 0) return <Text style={text.body}>{empty}</Text>;
+  if (items.length === 0) {
+    return (
+      <View style={inset}>
+        <Text style={text.body}>{empty}</Text>
+      </View>
+    );
+  }
   return (
-    <FlatList
+    <Animated.FlatList
       columnWrapperStyle={columns > 1 ? styles.row : undefined}
-      contentContainerStyle={styles.list}
+      contentContainerStyle={[styles.list, inset]}
       data={items}
       key={columns}
       keyExtractor={(item) => item.productId}
@@ -98,6 +108,7 @@ export function ProductGrid({
 }
 
 const styles = StyleSheet.create({
+  state: { flex: 1 },
   list: { gap: space["4"], paddingBottom: space["6"] },
   row: { gap: space["4"] },
   card: { gap: space["2"], padding: space["3"], borderRadius: radius.lg, backgroundColor: colors.surface },

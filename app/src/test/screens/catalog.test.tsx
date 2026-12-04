@@ -141,20 +141,18 @@ describe("catálogo", () => {
     expect(within(list).getByText("Aliados")).toBeTruthy();
   });
 
-  it("los segmentos se esconden al bajar por los productos y vuelven al subir", async () => {
+  it("los segmentos flotan sobre los productos: al bajar no cambian el alto de la lista", async () => {
     await catalogServer();
     await renderApp("/catalog/partner/1");
     const list = await screen.findByTestId("product-list");
-    const scrollTo = (y: number) =>
-      fireEvent.scroll(list, {
-        nativeEvent: { contentOffset: { y }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } },
-      });
 
-    await scrollTo(400);
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Todos" })).toBeNull());
-
-    await scrollTo(300);
-    expect(await screen.findByRole("button", { name: "Todos" })).toBeTruthy();
+    // Encima de la lista y fuera de su flujo: esconderlos no mueve las tarjetas
+    expect(screen.getByTestId("segment-bar")).toHaveStyle({ position: "absolute" });
+    await fireEvent.scroll(list, {
+      nativeEvent: { contentOffset: { y: 400 }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } },
+    });
+    expect(screen.getByRole("button", { name: "Todos" })).toBeTruthy();
+    expect(screen.getByText("Galletas de avena")).toBeTruthy();
   });
 
   it("las tarjetas de producto no dicen si está agotado", async () => {

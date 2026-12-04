@@ -1,4 +1,4 @@
-import { followScroll, tabBarPositionFor } from "./layout";
+import { columnsFor, tabBarOptionsFor, tabBarPositionFor } from "./layout";
 
 // Más alto para las tarjetas en horizontal (12-ux-ui/design-system.md#otros).
 
@@ -12,35 +12,33 @@ describe("tabBarPositionFor", () => {
   });
 });
 
-describe("followScroll", () => {
-  const shown = { visible: true, anchor: 0 };
-  const long = 1400;
-
-  it("se esconde al bajar un buen tramo", () => {
-    expect(followScroll(shown, { y: 60, room: long }).visible).toBe(false);
+describe("tabBarOptionsFor", () => {
+  it("abajo, con ícono y nombre", () => {
+    expect(tabBarOptionsFor("bottom")).toMatchObject({ tabBarPosition: "bottom", tabBarShowLabel: true });
   });
 
-  it("no se esconde por un temblor del dedo", () => {
-    expect(followScroll(shown, { y: 10, room: long }).visible).toBe(true);
+  it("el riel va angosto, solo con íconos", () => {
+    expect(tabBarOptionsFor("left")).toMatchObject({
+      tabBarPosition: "left",
+      tabBarVariant: "material",
+      tabBarShowLabel: false,
+      // Sin nombres al lado del ícono, el riel no toma el ancho de un menú lateral
+      tabBarLabelPosition: "below-icon",
+    });
+  });
+});
+
+describe("columnsFor", () => {
+  it("celular en vertical: 2", () => {
+    expect(columnsFor({ width: 390, height: 844 })).toBe(2);
   });
 
-  it("vuelve al subir un buen tramo, aunque no llegue arriba", () => {
-    const hidden = followScroll(shown, { y: 600, room: long });
-    expect(followScroll(hidden, { y: 540, room: long }).visible).toBe(true);
+  it("tablet en vertical: 3", () => {
+    expect(columnsFor({ width: 800, height: 1280 })).toBe(3);
   });
 
-  it("escondido, seguir bajando no lo trae de vuelta", () => {
-    let state = followScroll(shown, { y: 300, room: long });
-    state = followScroll(state, { y: 700, room: long });
-    expect(followScroll(state, { y: 690, room: long }).visible).toBe(false);
-  });
-
-  it("arriba del todo siempre se ve", () => {
-    const hidden = followScroll(shown, { y: 300, room: long });
-    expect(followScroll(hidden, { y: 0, room: long }).visible).toBe(true);
-  });
-
-  it("con poca lista no se esconde, para que no salte al ganar el alto", () => {
-    expect(followScroll(shown, { y: 80, room: 80 }).visible).toBe(true);
+  it("en horizontal: 4, para que una tarjeta quepa en el alto", () => {
+    expect(columnsFor({ width: 844, height: 390 })).toBe(4);
+    expect(columnsFor({ width: 1280, height: 800 })).toBe(4);
   });
 });

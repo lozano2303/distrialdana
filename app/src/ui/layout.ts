@@ -1,53 +1,59 @@
 // Más alto para las tarjetas cuando la tablet está en horizontal (12-ux-ui/design-system.md#otros).
-import { useRef, useState } from "react";
-import { LayoutAnimation, type NativeScrollEvent, type NativeSyntheticEvent, useWindowDimensions } from "react-native";
+import { useState } from "react";
+import { Animated, useWindowDimensions } from "react-native";
+
+interface Size {
+  width: number;
+  height: number;
+}
 
 /** En horizontal sobra ancho y falta alto: las pestañas pasan a un riel a la izquierda. */
-export function tabBarPositionFor({ width, height }: { width: number; height: number }): "bottom" | "left" {
+export function tabBarPositionFor({ width, height }: Size): "bottom" | "left" {
   return width > height ? "left" : "bottom";
 }
 
-export function useTabBarPosition() {
-  return tabBarPositionFor(useWindowDimensions());
-}
-
-/** Cuánto hay que desplazarse, hacia abajo o hacia arriba, para esconder o mostrar. Evita que tiemble con el dedo. */
-const STEP = 48;
-/** Con menos lista que esto no se esconde: al ganar el alto la lista dejaría de desplazarse y volvería a aparecer. */
-const MIN_ROOM = 160;
-
-export interface ScrollFollow {
-  visible: boolean;
-  /** Dónde se dio la vuelta por última vez: el punto más bajo visible o el más alto escondido. */
-  anchor: number;
-}
-
-export function followScroll(state: ScrollFollow, { y, room }: { y: number; room: number }): ScrollFollow {
-  if (y <= 0 || room < MIN_ROOM) return { visible: true, anchor: Math.max(y, 0) };
-  if (state.visible) {
-    if (y - state.anchor > STEP) return { visible: false, anchor: y };
-    return y < state.anchor ? { visible: true, anchor: y } : state;
+/**
+ * Abajo, ícono y nombre. El riel, solo íconos: con el nombre al lado, la barra toma el ancho de un menú lateral
+ * (360 px). El nombre sigue llegando al lector de pantalla.
+ */
+export function tabBarOptionsFor(position: "bottom" | "left") {
+  if (position === "left") {
+    return {
+      tabBarPosition: "left",
+      tabBarVariant: "material",
+      tabBarShowLabel: false,
+      tabBarLabelPosition: "below-icon",
+    } as const;
   }
-  if (state.anchor - y > STEP) return { visible: true, anchor: y };
-  return y > state.anchor ? { visible: false, anchor: y } : state;
+  return { tabBarPosition: "bottom", tabBarVariant: "uikit", tabBarShowLabel: true, tabBarStyle: { minHeight: 64 } } as const;
 }
 
-/** Lo que está sobre una lista (los segmentos) se esconde al bajar y vuelve al subir. */
-export function useHideOnScroll() {
-  const state = useRef<ScrollFollow>({ visible: true, anchor: 0 });
-  const [visible, setVisible] = useState(true);
+export function useTabBarOptions() {
+  return tabBarOptionsFor(tabBarPositionFor(useWindowDimensions()));
+}
 
-  const onScroll = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const next = followScroll(state.current, {
-      y: nativeEvent.contentOffset.y,
-      room: nativeEvent.contentSize.height - nativeEvent.layoutMeasurement.height,
-    });
-    if (next.visible !== state.current.visible) {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      setVisible(next.visible);
-    }
-    state.current = next;
-  };
+/**
+ * Columnas del catálogo: 2 en el celular, 3 en la tablet en vertical y 4 en horizontal, donde con menos columnas
+ * una tarjeta no cabe en el alto (12-ux-ui/design-system.md#puntos-de-quiebre).
+ */
+export function columnsFor({ width, height }: Size): number {
+  if (width >= 1024 || (width >= 600 && width > height)) return 4;
+  if (width >= 600) return 3;
+  return 2;
+}
 
-  return { visible, onScroll };
+/**
+ * Una barra que flota sobre una lista: se desliza hacia arriba al bajar y vuelve al subir, sin cambiar el alto de la
+ * lista (cambiarlo hace saltar las tarjetas mientras el dedo todavía se mueve). Corre en el hilo nativo.
+ */
+export function useFloatingBar(height: number) {
+  // Se arma una sola vez: los valores animados viven lo que viva la pantalla
+  const [bar] = useState(() => {
+    const scrollY = new Animated.Value(0);
+    return {
+      translateY: Animated.diffClamp(scrollY, 0, height).interpolate({ inputRange: [0, height], outputRange: [0, -height] }),
+      onScroll: Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true }),
+    };
+  });
+  return bar;
 }
