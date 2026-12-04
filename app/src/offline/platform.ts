@@ -5,7 +5,6 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { openDatabaseAsync } from "expo-sqlite";
 
-import { filePath } from "./paths";
 import type { CatalogDb, OfflineDevice } from "./types";
 
 function databases(): Directory {
@@ -27,9 +26,10 @@ export function deviceStorage(): OfflineDevice {
   return {
     files: {
       exists: (name) => database(name).exists,
-      // Sin WAL: la base queda en un solo archivo, que se puede copiar y mover cerrada
+      // Sin WAL: la base queda en un solo archivo, que se puede copiar y mover cerrada. La carpeta va como URL, tal
+      // cual: expo-sqlite la vuelve a decodificar, y en Expo Go la carpeta del proyecto lleva %40 y %2F en el nombre.
       open: async (name) => {
-        const db = await openDatabaseAsync(name, undefined, filePath(databases().uri));
+        const db = await openDatabaseAsync(name, undefined, databases().uri);
         await db.execAsync("pragma journal_mode = delete");
         return db as unknown as CatalogDb;
       },
