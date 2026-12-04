@@ -120,8 +120,9 @@ export function localCatalog(db: CatalogDb, images: ImageStore) {
       const total =
         (await db.getFirstAsync<{ total: number }>(`select count(*) as total from (${VISIBLE}) v ${search} ${filters}`, ...params))
           ?.total ?? 0;
-      const rows = await db.getAllAsync<VisibleRow & { file_id: string | null; downloaded: number | null }>(
-        `select v.*, i.file_id, (select 1 from local_image li where li.file_id = i.file_id) as downloaded
+      const rows = await db.getAllAsync<VisibleRow & { file_id: string | null; downloaded: number | null; presentations: number }>(
+        `select v.*, i.file_id, (select 1 from local_image li where li.file_id = i.file_id) as downloaded,
+                (select count(*) from presentation pr where pr.product_id = v.product_id) as presentations
          from (${VISIBLE}) v ${search}
          left join product_image i on i.image_id = (select x.image_id from product_image x where x.product_id = v.product_id
                                                      order by x.sort_order, x.image_id limit 1)
@@ -141,6 +142,7 @@ export function localCatalog(db: CatalogDb, images: ImageStore) {
             brandName: row.brand_name,
             partnerName: row.partner_name,
             mainImageUrl: imageUrl(row.file_id, row.downloaded),
+            presentationCount: row.presentations,
             soldOut: false,
             isActive: true,
           }),

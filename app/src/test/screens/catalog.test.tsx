@@ -33,13 +33,14 @@ const lines = {
   ],
 };
 
-const summary = (name: string, slug: string) => ({
+const summary = (name: string, slug: string, presentationCount = 1) => ({
   productId: `0190a000-0000-7000-8000-${slug.length.toString().padStart(12, "0")}`,
   slug,
   name,
   brandName: "Marca B",
   partnerName: "Aliado A",
   mainImageUrl: null,
+  presentationCount,
   soldOut: true,
   isActive: true,
 });
@@ -55,7 +56,16 @@ const product = {
   brand: { brandId: 5, name: "Marca B", isActive: true },
   segmentId: 100,
   isActive: true,
-  images: [],
+  images: [
+    { imageId: 1, fileId: "0190a000-0000-7000-8000-0000000000f1", presentationId: null, url: "https://cdn.example.com/general.webp", sortOrder: 1 },
+    {
+      imageId: 2,
+      fileId: "0190a000-0000-7000-8000-0000000000f2",
+      presentationId: "0190a000-0000-7000-8000-000000000201",
+      url: "https://cdn.example.com/24.webp",
+      sortOrder: 2,
+    },
+  ],
   presentations: [
     {
       presentationId: "0190a000-0000-7000-8000-000000000200",
@@ -87,13 +97,13 @@ function scroll(list: ReturnType<typeof screen.getByTestId>, y: number) {
   });
 }
 
-function catalogServer(products = page([summary("Galletas de avena", "galletas-de-avena")])) {
+function catalogServer(products = page([summary("Galletas de avena", "galletas-de-avena")]), detail: unknown = product) {
   return serve((request) => {
     const path = pathOf(request);
     if (path.endsWith("/catalog/partners")) return json(200, partners);
     if (path.endsWith("/catalog/lines")) return json(200, lines);
     if (path.endsWith("/catalog/products")) return json(200, products);
-    if (path.endsWith("/product-pages/galletas-de-avena")) return json(200, product);
+    if (path.endsWith("/product-pages/galletas-de-avena")) return json(200, detail);
     return undefined;
   });
 }
@@ -130,12 +140,54 @@ describe("catálogo", () => {
 
     await renderApp("/catalog/product/galletas-de-avena");
 
-    expect(await screen.findByText("Galletas avena 12 × 30 g")).toBeTruthy();
-    expect(screen.getByText("Caja × 12 · Bolsa de 12 unidades")).toBeTruthy();
-    expect(screen.getByText("Ref. REF-0001")).toBeTruthy();
+    expect(await screen.findByText("Presentaciones disponibles (2)")).toBeTruthy();
+    const info = within(screen.getByLabelText("Información adicional"));
+    expect(info.getByText("Galletas avena 12 × 30 g")).toBeTruthy();
+    expect(info.getByText("REF-0001")).toBeTruthy();
+    expect(info.getByText("Bolsa de 12 unidades")).toBeTruthy();
+    expect(info.getByText("Caja × 12")).toBeTruthy();
     expect(screen.queryByText(/\$/)).toBeNull();
     expect(screen.queryByText(/37/)).toBeNull();
-    expect(screen.queryByText(/agotad|disponible/i)).toBeNull();
+    expect(screen.queryByText(/agotad|cajas disponibles/i)).toBeNull();
+  });
+
+  it("al escoger otra presentación cambian la imagen y la información", async () => {
+    await catalogServer();
+    await renderApp("/catalog/product/galletas-de-avena");
+
+    const first = await screen.findByRole("radio", { name: /Galletas avena 12 × 30 g/ });
+    expect(first.props.accessibilityState).toMatchObject({ checked: true });
+    // Sin imagen propia, la del producto
+    expect(screen.getByLabelText("Imagen de Galletas avena 12 × 30 g").props.source).toEqual({ uri: "https://cdn.example.com/general.webp" });
+
+    await fireEvent.press(screen.getByRole("radio", { name: /Galletas avena 24 × 30 g/ }));
+
+    expect(screen.getByRole("radio", { name: /Galletas avena 24 × 30 g/ }).props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByRole("radio", { name: /Galletas avena 12 × 30 g/ }).props.accessibilityState).toMatchObject({ checked: false });
+    expect(screen.getByLabelText("Imagen de Galletas avena 24 × 30 g").props.source).toEqual({ uri: "https://cdn.example.com/24.webp" });
+    const info = within(screen.getByLabelText("Información adicional"));
+    expect(info.getByText("REF-0002")).toBeTruthy();
+    expect(info.getByText("Caja × 24")).toBeTruthy();
+    // Sin empaque, no sale la fila
+    expect(info.queryByText("Empaque")).toBeNull();
+  });
+
+  it("con una sola presentación no hay selector, solo la información", async () => {
+    await catalogServer(undefined, { ...product, presentations: [product.presentations[0]] });
+    await renderApp("/catalog/product/galletas-de-avena");
+
+    expect(await screen.findByLabelText("Información adicional")).toBeTruthy();
+    expect(screen.queryByText(/Presentaciones disponibles/)).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("la tarjeta dice cuántas presentaciones hay cuando son varias", async () => {
+    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 3), summary("Chicles", "chicles")]));
+    await renderApp("/catalog/partner/1");
+
+    expect(await screen.findByText("Galletas de avena")).toBeTruthy();
+    expect(screen.getByText("3 presentaciones")).toBeTruthy();
+    expect(screen.queryByText(/1 presentaci/)).toBeNull();
   });
 
   it("el buscador y el título se van con la lista de aliados", async () => {

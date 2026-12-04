@@ -533,6 +533,8 @@ export interface components {
             partnerName: string;
             /** Format: uri */
             mainImageUrl?: string | null;
+            /** @description Las presentaciones activas, las mismas que muestra el detalle. La tarjeta dice "3 presentaciones" cuando hay más de una. */
+            presentationCount: number;
             /** @description true si ninguna presentación tiene cajas disponibles. */
             soldOut: boolean;
             /** @description Del producto. Solo puede ser false con includeInactive. */

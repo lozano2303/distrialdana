@@ -124,6 +124,7 @@ describe("la primera descarga", () => {
       brandName: "Marca Ñandú",
       partnerName: "Aliado Mar",
       mainImageUrl: device.images.uri(IMG_FILE),
+      presentationCount: 1,
       soldOut: false,
       isActive: true,
     });

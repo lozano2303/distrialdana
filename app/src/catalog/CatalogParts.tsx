@@ -6,7 +6,7 @@ import { Animated, FlatList, Image, Pressable, StyleSheet, Text, useWindowDimens
 
 import { messageOf, problemOf } from "../api/api";
 import { columnsFor } from "../ui/layout";
-import { colors, radius, space, text } from "../ui/theme";
+import { colors, fontFamily, fontSize, radius, space, text } from "../ui/theme";
 import { Button, Loading, Notice } from "../ui/ui";
 import type { ProductSummary, useProducts } from "./queries";
 
@@ -18,7 +18,12 @@ export function ProductCard({ product }: { product: ProductSummary }) {
   return (
     <Link asChild href={{ pathname: "/catalog/product/[slug]", params: { slug: product.slug } }}>
       <Pressable accessibilityRole="link" style={styles.card}>
-        <Picture uri={product.mainImageUrl} />
+        <View>
+          <Picture uri={product.mainImageUrl} />
+          {product.presentationCount > 1 ? (
+            <Text style={styles.badge}>{`${product.presentationCount} presentaciones`}</Text>
+          ) : null}
+        </View>
         <Text numberOfLines={2} style={text.h3}>
           {product.name}
         </Text>
@@ -28,7 +33,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
   );
 }
 
-export function Picture({ uri, large = false }: { uri?: string | null; large?: boolean }) {
+export function Picture({ uri, large = false, label }: { uri?: string | null; large?: boolean; label?: string }) {
   if (!uri) {
     return (
       <View accessibilityLabel="Sin imagen" style={[styles.picture, large && styles.large, styles.empty]}>
@@ -36,7 +41,15 @@ export function Picture({ uri, large = false }: { uri?: string | null; large?: b
       </View>
     );
   }
-  return <Image accessibilityIgnoresInvertColors resizeMode="contain" source={{ uri }} style={[styles.picture, large && styles.large]} />;
+  return (
+    <Image
+      accessibilityIgnoresInvertColors
+      accessibilityLabel={label}
+      resizeMode="contain"
+      source={{ uri }}
+      style={[styles.picture, large && styles.large]}
+    />
+  );
 }
 
 /** La lista de productos de una consulta, con su vacío, su error y "Cargar más". */
@@ -106,4 +119,18 @@ const styles = StyleSheet.create({
   picture: { width: "100%", aspectRatio: 1, borderRadius: radius.md, backgroundColor: colors.surface },
   large: { maxWidth: 420 },
   empty: { alignItems: "center", justifyContent: "center", backgroundColor: colors["accent-pale"] },
+  // Como en el prototipo: sobre la imagen, arriba a la izquierda
+  badge: {
+    position: "absolute",
+    top: space["2"],
+    left: space["2"],
+    paddingHorizontal: space["2"],
+    paddingVertical: space["1"],
+    borderRadius: radius.pill,
+    overflow: "hidden",
+    backgroundColor: colors["brand-dark"],
+    color: colors["on-brand"],
+    fontFamily: fontFamily.button,
+    fontSize: fontSize.small,
+  },
 });
