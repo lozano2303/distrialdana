@@ -44,50 +44,37 @@ export function ProductGrid({
   query,
   empty,
   onScroll,
-  topInset = 0,
+  header,
   listRef,
 }: {
   query: ReturnType<typeof useProducts>;
   empty: string;
-  /** Un `Animated.event`, para lo que flota sobre la lista. */
+  /** Un `Animated.event`, para lo que sigue al desplazamiento. */
   onScroll?: React.ComponentProps<typeof Animated.FlatList>["onScroll"];
-  /** El alto de lo que flota encima: la lista empieza debajo y luego pasa por detrás. */
-  topInset?: number;
+  /** Lo que va arriba de los productos y se va con ellos (los segmentos). Se ve también mientras carga o si no hay. */
+  header?: React.ReactElement;
   /** Para volver arriba, por ejemplo al cambiar de segmento. */
   listRef?: React.Ref<FlatList<ProductSummary>>;
 }) {
   const columns = useColumns();
-  const inset = { paddingTop: topInset };
-  if (query.isPending) {
-    return (
-      <View style={[styles.state, inset]}>
-        <Loading />
-      </View>
-    );
-  }
-  if (query.isError) {
-    return (
-      <View style={inset}>
-        <Notice tone="error">{messageOf(problemOf(query.error))}</Notice>
-      </View>
-    );
-  }
-  const items = query.data.pages.flatMap((page) => page.items);
-  if (items.length === 0) {
-    return (
-      <View style={inset}>
-        <Text style={text.body}>{empty}</Text>
-      </View>
-    );
-  }
+  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   return (
     <Animated.FlatList
       ref={listRef}
       columnWrapperStyle={columns > 1 ? styles.row : undefined}
-      contentContainerStyle={[styles.list, inset]}
+      contentContainerStyle={styles.list}
       data={items}
       key={columns}
       keyExtractor={(item) => item.productId}
+      ListEmptyComponent={
+        query.isPending ? (
+          <Loading />
+        ) : query.isError ? (
+          <Notice tone="error">{messageOf(problemOf(query.error))}</Notice>
+        ) : (
+          <Text style={text.body}>{empty}</Text>
+        )
+      }
       ListFooterComponent={
         query.hasNextPage ? (
           <Button
@@ -98,6 +85,7 @@ export function ProductGrid({
           />
         ) : undefined
       }
+      ListHeaderComponent={header}
       numColumns={columns}
       onScroll={onScroll}
       scrollEventThrottle={16}
@@ -112,7 +100,6 @@ export function ProductGrid({
 }
 
 const styles = StyleSheet.create({
-  state: { flex: 1 },
   list: { gap: space["4"], paddingBottom: space["6"] },
   row: { gap: space["4"] },
   card: { gap: space["2"], padding: space["3"], borderRadius: radius.lg, backgroundColor: colors.surface },

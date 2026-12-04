@@ -1,4 +1,4 @@
-import { columnsFor, followBar, tabBarOptionsFor, tabBarPositionFor } from "./layout";
+import { columnsFor, tabBarOptionsFor, tabBarPositionFor } from "./layout";
 
 // Más alto para las tarjetas en horizontal (12-ux-ui/design-system.md#otros).
 
@@ -43,21 +43,3 @@ describe("columnsFor", () => {
   });
 });
 
-// Lo mismo que hace la barra en el hilo nativo, para saber en JS si ya se fue del todo.
-describe("followBar", () => {
-  const start = { offset: 0, lastY: 0 };
-
-  it("se va del todo después de bajar su alto", () => {
-    expect(followBar(start, 30, 60).offset).toBe(30);
-    expect(followBar(start, 200, 60).offset).toBe(60);
-  });
-
-  it("vuelve en cuanto se sube, aunque no se llegue arriba", () => {
-    const gone = followBar(start, 800, 60);
-    expect(followBar(gone, 770, 60).offset).toBe(30);
-  });
-
-  it("el rebote de arriba no la saca de su sitio", () => {
-    expect(followBar(start, -40, 60).offset).toBe(0);
-  });
-});

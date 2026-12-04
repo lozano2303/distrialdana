@@ -6,7 +6,7 @@ import { Animated, FlatList, Pressable, ScrollView, StyleSheet, Text, View } fro
 
 import { ProductGrid } from "../../../../catalog/CatalogParts";
 import { useProducts, useSegments, type ProductSummary } from "../../../../catalog/queries";
-import { useFloatingBar } from "../../../../ui/layout";
+import { useRevealPast } from "../../../../ui/layout";
 import { SidePanel } from "../../../../ui/SidePanel";
 import { colors, fontFamily, fontSize, radius, space, TOUCH } from "../../../../ui/theme";
 import { Screen } from "../../../../ui/ui";
@@ -19,16 +19,30 @@ export default function PartnerScreen() {
   const [segmentId, setSegmentId] = useState<number | undefined>(undefined);
   const products = useProducts({ partnerId, segmentId });
   const list = useRef<FlatList<ProductSummary>>(null);
-  // Los segmentos flotan sobre los productos: al bajar se van y quedan en una pestaña que abre una barra lateral;
-  // al subir vuelven (12-ux-ui/design-system.md#otros)
-  const bar = useFloatingBar(BAR_HEIGHT);
+  // Los segmentos van arriba de los productos y se van con ellos; pasada la fila, quedan en una pestaña que abre una
+  // barra lateral (12-ux-ui/design-system.md#otros)
+  const tab = useRevealPast(ROW_HEIGHT);
 
   const options = [{ segmentId: undefined, name: "Todos" }, ...(segments.data ?? [])];
+  const current = options.find((option) => option.segmentId === segmentId)?.name ?? "Todos";
   const choose = (id: number | undefined) => {
     setSegmentId(id);
-    bar.setOpen(false);
+    tab.setOpen(false);
     list.current?.scrollToOffset({ offset: 0, animated: false });
   };
+
+  const row = (
+    <ScrollView contentContainerStyle={styles.chips} horizontal showsHorizontalScrollIndicator={false} style={styles.row}>
+      {options.map((option) => (
+        <Chip
+          key={option.segmentId ?? "all"}
+          label={option.name}
+          onPress={() => setSegmentId(option.segmentId)}
+          selected={segmentId === option.segmentId}
+        />
+      ))}
+    </ScrollView>
+  );
 
   return (
     <Screen>
@@ -36,35 +50,37 @@ export default function PartnerScreen() {
       <View style={styles.area}>
         <ProductGrid
           empty="Este aliado todavía no tiene productos en este segmento."
+          header={row}
           listRef={list}
-          onScroll={bar.onScroll}
+          onScroll={tab.onScroll}
           query={products}
-          topInset={BAR_HEIGHT}
         />
-        <Animated.View style={[styles.bar, { transform: [{ translateY: bar.translateY }] }]} testID="segment-bar">
-          <ScrollView contentContainerStyle={styles.chips} horizontal showsHorizontalScrollIndicator={false}>
-            {options.map((option) => (
-              <Chip
-                key={option.segmentId ?? "all"}
-                label={option.name}
-                onPress={() => setSegmentId(option.segmentId)}
-                selected={segmentId === option.segmentId}
-              />
-            ))}
-          </ScrollView>
-        </Animated.View>
-        {bar.gone ? (
+        {/* Entra desde la derecha siguiendo el dedo; solo se puede tocar cuando la fila ya se fue */}
+        <Animated.View
+          aria-hidden={!tab.past}
+          pointerEvents={tab.past ? "box-none" : "none"}
+          style={[
+            styles.tabWrap,
+            {
+              opacity: tab.reveal,
+              transform: [{ translateX: tab.reveal.interpolate({ inputRange: [0, 1], outputRange: [48, 0] }) }],
+            },
+          ]}
+        >
           <Pressable
-            accessibilityLabel="Segmentos"
+            accessibilityLabel={`Segmentos, ahora ${current}`}
             accessibilityRole="button"
-            accessibilityState={{ expanded: bar.open }}
-            onPress={() => bar.setOpen(true)}
-            style={styles.handle}
+            accessibilityState={{ expanded: tab.open }}
+            onPress={() => tab.setOpen(true)}
+            style={styles.tab}
           >
-            <ListFilter color={colors["on-accent"]} />
+            <ListFilter color={colors["on-accent"]} size={20} />
+            <Text numberOfLines={1} style={styles.tabLabel}>
+              {current}
+            </Text>
           </Pressable>
-        ) : null}
-        <SidePanel onClose={() => bar.setOpen(false)} testID="segment-panel" title="Segmentos" visible={bar.open}>
+        </Animated.View>
+        <SidePanel onClose={() => tab.setOpen(false)} testID="segment-panel" title="Segmentos" visible={tab.open}>
           {options.map((option) => (
             <Chip
               key={option.segmentId ?? "all"}
@@ -92,33 +108,33 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
   );
 }
 
-/** El alto de la fila de segmentos: el chip y un respiro antes de las tarjetas. */
-const BAR_HEIGHT = TOUCH + space["3"];
+/** El alto de la fila de segmentos: el chip y un respiro antes de las tarjetas. Pasado esto, sale la pestaña. */
+const ROW_HEIGHT = TOUCH + space["3"];
 
 const styles = StyleSheet.create({
-  // Lo que se desliza fuera de la vista no se pinta sobre el encabezado
   area: { flex: 1, overflow: "hidden" },
-  bar: { position: "absolute", top: 0, left: 0, right: 0, height: BAR_HEIGHT, backgroundColor: colors.bg },
+  row: { flexGrow: 0, marginBottom: space["3"] },
   chips: { gap: space["2"] },
-  // Pegada al borde derecho, con la esquina de afuera recta
-  handle: {
-    position: "absolute",
-    top: space["2"],
-    right: -space["4"],
-    width: TOUCH + space["4"],
-    height: TOUCH,
-    paddingRight: space["4"],
+  // Pegada al borde derecho, arriba, con la esquina de afuera recta
+  tabWrap: { position: "absolute", top: space["2"], right: 0 },
+  tab: {
+    minHeight: TOUCH,
+    maxWidth: 220,
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: space["2"],
+    paddingLeft: space["4"],
+    paddingRight: space["3"],
     borderTopLeftRadius: radius.pill,
     borderBottomLeftRadius: radius.pill,
     backgroundColor: colors.accent,
-    elevation: 4,
+    elevation: 6,
     shadowColor: "#000",
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    shadowOffset: { width: -1, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    shadowOffset: { width: -2, height: 2 },
   },
+  tabLabel: { flexShrink: 1, fontFamily: fontFamily.bodyMedium, fontSize: fontSize.small, color: colors["on-accent"] },
   chip: {
     minHeight: TOUCH,
     justifyContent: "center",

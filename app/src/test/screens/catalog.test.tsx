@@ -80,6 +80,13 @@ const product = {
   ],
 };
 
+/** Desplaza una lista hasta `y`, como lo haría el dedo. */
+function scroll(list: ReturnType<typeof screen.getByTestId>, y: number) {
+  return fireEvent.scroll(list, {
+    nativeEvent: { contentOffset: { y }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } },
+  });
+}
+
 function catalogServer(products = page([summary("Galletas de avena", "galletas-de-avena")])) {
   return serve((request) => {
     const path = pathOf(request);
@@ -141,18 +148,14 @@ describe("catálogo", () => {
     expect(within(list).getByText("Aliados")).toBeTruthy();
   });
 
-  it("los segmentos flotan sobre los productos: al bajar no cambian el alto de la lista", async () => {
+  it("los segmentos van arriba de los productos y se van con ellos al bajar", async () => {
     await catalogServer();
     await renderApp("/catalog/partner/1");
     const list = await screen.findByTestId("product-list");
 
-    // Encima de la lista y fuera de su flujo: esconderlos no mueve las tarjetas
-    expect(screen.getByTestId("segment-bar")).toHaveStyle({ position: "absolute" });
-    await fireEvent.scroll(list, {
-      nativeEvent: { contentOffset: { y: 400 }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } },
-    });
-    expect(screen.getByRole("button", { name: "Todos" })).toBeTruthy();
-    expect(screen.getByText("Galletas de avena")).toBeTruthy();
+    // Dentro de la lista, no encima: no tapan las tarjetas
+    expect(within(list).getByRole("button", { name: "Todos" })).toBeTruthy();
+    expect(await within(list).findByText("Galletas de avena")).toBeTruthy();
   });
 
   it("al bajar, los segmentos quedan en una barra lateral que se cierra al escoger", async () => {
@@ -160,12 +163,11 @@ describe("catálogo", () => {
     await renderApp("/catalog/partner/1");
     const list = await screen.findByTestId("product-list");
     // Arriba no hay pestaña: están los segmentos a la vista
-    expect(screen.queryByRole("button", { name: "Segmentos" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Segmentos/ })).toBeNull();
 
-    await fireEvent.scroll(list, {
-      nativeEvent: { contentOffset: { y: 400 }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } },
-    });
-    await fireEvent.press(await screen.findByRole("button", { name: "Segmentos" }));
+    await scroll(list, 400);
+    // La pestaña dice en qué segmento estás
+    await fireEvent.press(await screen.findByRole("button", { name: "Segmentos, ahora Todos" }));
     const panel = await screen.findByTestId("segment-panel");
     await fireEvent.press(within(panel).getByRole("button", { name: "Pasabocas" }));
 
@@ -176,21 +178,21 @@ describe("catálogo", () => {
     });
   });
 
-  it("al subir otra vez se van la pestaña y la barra lateral", async () => {
+  it("subir un poco no trae la fila ni cierra la barra lateral; arriba del todo, sí", async () => {
     await catalogServer();
     await renderApp("/catalog/partner/1");
     const list = await screen.findByTestId("product-list");
-    const scrollTo = (y: number) =>
-      fireEvent.scroll(list, {
-        nativeEvent: { contentOffset: { y }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } },
-      });
 
-    await scrollTo(400);
-    await fireEvent.press(await screen.findByRole("button", { name: "Segmentos" }));
+    await scroll(list, 900);
+    await fireEvent.press(await screen.findByRole("button", { name: /^Segmentos/ }));
     expect(await screen.findByTestId("segment-panel")).toBeTruthy();
-    await scrollTo(300);
+    // Un rebote al final de la lista, o subir un poco
+    await scroll(list, 850);
+    expect(screen.getByTestId("segment-panel")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Segmentos/ })).toBeTruthy();
 
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Segmentos" })).toBeNull());
+    await scroll(list, 0);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Segmentos/ })).toBeNull());
     // La barra lateral sale deslizándose y luego se desmonta
     await waitFor(() => expect(screen.queryByTestId("segment-panel")).toBeNull());
   });
