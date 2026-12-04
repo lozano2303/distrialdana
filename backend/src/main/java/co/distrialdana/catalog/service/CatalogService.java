@@ -142,6 +142,11 @@ public class CatalogService {
 			 order by (i.presentation_id is not null), i.sort_order, i.product_image_id limit 1)
 			""";
 
+	/** Las presentaciones activas, las mismas que muestra el detalle. */
+	private static final String PRESENTATIONS = """
+			(select count(*) from catalog.presentation pr where pr.product_id = v.product_id and pr.is_active)
+			""";
+
 	private final NamedParameterJdbcTemplate jdbc;
 
 	private final StoredFiles files;
@@ -331,15 +336,17 @@ public class CatalogService {
 				  order by position limit :limit offset :offset
 				)
 				select v.product_id, v.slug, v.name, v.brand_name, v.partner_name, v.is_active, v.total,
-				       {mainImage} as main_file_id, {soldOut} as sold_out
+				       {mainImage} as main_file_id, {presentations} as presentations, {soldOut} as sold_out
 				from page v order by v.position
 				""".replace("{order}", order)
 			.replace("{where}", where)
 			.replace("{mainImage}", MAIN_IMAGE)
+			.replace("{presentations}", PRESENTATIONS)
 			.replace("{soldOut}", SOLD_OUT), params,
 				(rs, row) -> new SummaryRow(rs.getObject("product_id", UUID.class), rs.getString("slug"),
 						rs.getString("name"), rs.getString("brand_name"), rs.getString("partner_name"),
-						uuid(rs, "main_file_id"), rs.getBoolean("sold_out"), rs.getBoolean("is_active"),
+						uuid(rs, "main_file_id"), rs.getInt("presentations"), rs.getBoolean("sold_out"),
+						rs.getBoolean("is_active"),
 						rs.getLong("total")));
 		Map<UUID, String> images = files
 			.publicUrls(rows.stream().map(SummaryRow::mainFileId).filter(Objects::nonNull).toList());
@@ -357,7 +364,7 @@ public class CatalogService {
 		}
 		return new ProductPage(rows.stream()
 			.map(r -> new ProductSummary(r.productId, r.slug, r.name, r.brandName, r.partnerName,
-					r.mainFileId == null ? null : images.get(r.mainFileId), r.soldOut, r.active))
+					r.mainFileId == null ? null : images.get(r.mainFileId), r.presentations, r.soldOut, r.active))
 			.toList(), new PageInfo(page, size, count, (count + size - 1) / size));
 	}
 
@@ -504,7 +511,7 @@ public class CatalogService {
 	}
 
 	private record SummaryRow(UUID productId, String slug, String name, String brandName, String partnerName,
-			UUID mainFileId, boolean soldOut, boolean active, long total) {
+			UUID mainFileId, int presentations, boolean soldOut, boolean active, long total) {
 	}
 
 	private record DetailRow(UUID productId, String slug, String name, String commercialName, String description,

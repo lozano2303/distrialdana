@@ -417,6 +417,19 @@ class CatalogControllerTests {
 	}
 
 	@Test
+	void theListSaysHowManyActivePresentationsAProductHas() {
+		UUID productId = product("Chicles " + tag, "chicles");
+		presentation(productId, "REF-A", "CHICLE X12", 3, 1);
+		presentation(productId, "REF-B", "CHICLE X24", 3, 2);
+		UUID retired = presentation(productId, "REF-C", "CHICLE X48", 3, 3);
+		jdbc.update("update catalog.presentation set is_active = false where presentation_id = ?", retired);
+
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[0].presentationCount", count -> count.assertThat().isEqualTo(2));
+	}
+
+	@Test
 	void inactiveOrUnknownProductsAreNotFound() {
 		UUID productId = product("Galletas de avena " + tag, "galletas-de-avena");
 		presentation(productId, "REF-A", "GALL AVENA X6", 7, 1);

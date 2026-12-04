@@ -46,7 +46,7 @@ public final class CatalogViews {
 	}
 
 	public record ProductSummary(UUID productId, String slug, String name, String brandName, String partnerName,
-			String mainImageUrl, boolean soldOut, boolean isActive) {
+			String mainImageUrl, int presentationCount, boolean soldOut, boolean isActive) {
 	}
 
 	public record PageInfo(int number, int size, long totalElements, long totalPages) {
