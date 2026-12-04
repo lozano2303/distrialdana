@@ -416,9 +416,29 @@ export interface paths {
         };
         /**
          * Cambios del catálogo desde la última descarga
-         * @description Devuelve lo que cambió después de `since` (o todo, la primera vez): líneas, aliados, marcas,
-         *     productos, presentaciones e imágenes, incluidos los desactivados o retirados para quitarlos de
-         *     la tablet. Nunca lleva precios ni stock. Las imágenes se bajan con /api/v1/files/changes.
+         * @description Devuelve lo que cambió desde `since` (incluido) o, sin `since`, todo lo activo: líneas,
+         *     categorías, segmentos, aliados, marcas, productos, presentaciones e imágenes. Lo desactivado
+         *     o retirado sale como `remove`, para quitarlo de la tablet. Nunca lleva precios ni stock. Las
+         *     imágenes se bajan con /api/v1/files/changes (ADR-009).
+         *
+         *     Orden: por `changedAt` y, a igual hora, por entidad e id; `after` sigue desde ahí.
+         *     `serverTime` es la hora del servidor menos 2 minutos: la app guarda la de la primera página
+         *     y la manda como `since` la próxima vez. Puede recibir repetidos; aplicarlos otra vez da lo mismo.
+         *
+         *     `data` según la entidad (todo lo de la API pública, sin precios ni stock):
+         *
+         *     | entity | id | data |
+         *     |--------|----|------|
+         *     | line | lineId | lineId, code, name, sortOrder |
+         *     | category | categoryId | categoryId, lineId, name, sortOrder |
+         *     | segment | segmentId | segmentId, categoryId, name, sortOrder |
+         *     | partner | partnerId | partnerId, lineId, code, name, logoFileId, sortOrder |
+         *     | brand | brandId | brandId, partnerId, name |
+         *     | product | productId | productId, brandId, segmentId, slug, name, description |
+         *     | presentation | presentationId | presentationId, productId, reference, shortName, packaging, unitsPerBox, sortOrder |
+         *     | product_image | imageId | imageId, productId, presentationId, fileId, sortOrder |
+         *
+         *     `name` del producto es su nombre comercial o, si no tiene, el de su primera presentación.
          */
         get: operations["listCatalogChanges"];
         put?: never;
@@ -1501,6 +1521,7 @@ export interface operations {
                     } & components["schemas"]["CursorInfo"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };

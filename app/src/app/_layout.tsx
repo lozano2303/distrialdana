@@ -1,4 +1,4 @@
-// La raíz de la app: fuentes, datos y sesión. Las pestañas validan la sesión y el rol en (tabs)/_layout.tsx.
+// La raíz de la app: fuentes, datos, el catálogo descargado y la sesión. Las pestañas validan la sesión y el rol en (tabs)/_layout.tsx.
 import { Blinker_600SemiBold, Blinker_700Bold, Blinker_800ExtraBold } from "@expo-google-fonts/blinker";
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from "@expo-google-fonts/inter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -7,6 +7,7 @@ import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useState } from "react";
 
+import { OfflineCatalogProvider } from "../offline/OfflineCatalog";
 import { SessionProvider } from "../session/SessionProvider";
 import { Loading } from "../ui/ui";
 
@@ -25,10 +26,12 @@ export default function RootLayout() {
   if (!fontsLoaded) return <Loading />;
   return (
     <QueryClientProvider client={queryClient}>
-      <SessionProvider>
-        <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false }} />
-      </SessionProvider>
+      <OfflineCatalogProvider>
+        <SessionProvider>
+          <StatusBar style="dark" />
+          <Stack screenOptions={{ headerShown: false }} />
+        </SessionProvider>
+      </OfflineCatalogProvider>
     </QueryClientProvider>
   );
 }

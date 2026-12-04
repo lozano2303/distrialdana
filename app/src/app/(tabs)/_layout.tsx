@@ -5,6 +5,7 @@ import { Bell, BookOpen, Download, User } from "lucide-react-native";
 import { StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { useOfflineCatalog } from "../../offline/OfflineCatalog";
 import { canUseFieldApp } from "../../session/access";
 import { useSession } from "../../session/SessionProvider";
 import { ConnectionBanner } from "../../ui/ConnectionBanner";
@@ -16,6 +17,8 @@ export default function TabsLayout() {
   const { session, logout, retry } = useSession();
   // En horizontal, riel de íconos a la izquierda: ahí sobra ancho y falta alto (12-ux-ui/design-system.md#otros)
   const tabBar = useTabBarOptions();
+  const { local, state } = useOfflineCatalog();
+  const savedOn = local && (state.status === "ready" || state.status === "interrupted") ? state.updatedAt : null;
 
   if (session.status === "loading") return <Loading />;
   if (session.status === "anonymous") return <Redirect href="/sign-in" />;
@@ -39,7 +42,7 @@ export default function TabsLayout() {
 
   return (
     <SafeAreaView edges={["top"]} style={styles.page}>
-      <ConnectionBanner />
+      <ConnectionBanner savedOn={savedOn} />
       <Tabs
         screenOptions={{
           headerShown: false,
