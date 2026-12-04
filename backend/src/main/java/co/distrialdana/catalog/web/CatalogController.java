@@ -1,6 +1,7 @@
 package co.distrialdana.catalog.web;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -8,6 +9,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,9 +19,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import co.distrialdana.catalog.service.CatalogService;
+import co.distrialdana.catalog.service.OfflineCatalogService;
 import co.distrialdana.catalog.service.CatalogService.ProductFilter;
 import co.distrialdana.catalog.service.CatalogService.Sort;
 import co.distrialdana.catalog.service.CatalogViews.AvailabilityView;
+import co.distrialdana.catalog.service.CatalogViews.CatalogChangesPage;
 import co.distrialdana.catalog.service.CatalogViews.LineView;
 import co.distrialdana.catalog.service.CatalogViews.PartnerView;
 import co.distrialdana.catalog.service.CatalogViews.ProductPage;
@@ -46,8 +50,11 @@ class CatalogController {
 
 	private final CatalogService catalog;
 
-	CatalogController(CatalogService catalog) {
+	private final OfflineCatalogService offline;
+
+	CatalogController(CatalogService catalog, OfflineCatalogService offline) {
 		this.catalog = catalog;
+		this.offline = offline;
 	}
 
 	@GetMapping("/lines")
@@ -101,6 +108,21 @@ class CatalogController {
 	@GetMapping("/presentations/{presentationId}/availability")
 	AvailabilityView availability(@PathVariable UUID presentationId) {
 		return catalog.availability(presentationId);
+	}
+
+	/**
+	 * El catálogo para la app de campo sin internet (HU-CAT-005, ADR-009): sin {@code since}, todo lo activo; con
+	 * {@code since}, lo que cambió. Solo asesores y mercaderistas, que son quienes usan la app.
+	 */
+	@GetMapping("/offline/changes")
+	@PreAuthorize("hasAnyRole('sales_advisor', 'merchandiser')")
+	CatalogChangesPage offlineChanges(@RequestParam(required = false) Instant since,
+			@RequestParam(defaultValue = "20") int limit, @RequestParam(required = false) String after) {
+		if (limit < 1 || limit > MAX_PAGE_SIZE) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_paging", "La paginación no es válida",
+					"limit va de 1 a 100.");
+		}
+		return offline.changes(since, limit, after);
 	}
 
 	private static ResponseEntity.BodyBuilder cached(boolean includeInactive) {

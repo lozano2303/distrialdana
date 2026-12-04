@@ -33,8 +33,7 @@ class ContractRoutesTests {
 			Map.entry("PATCH /api/v1/notifications/types/{}", NOTICES_PANEL),
 			Map.entry("GET /api/v1/notifications/types/{}/templates/{}", NOTICES_PANEL),
 			Map.entry("PUT /api/v1/notifications/types/{}/templates/{}", NOTICES_PANEL),
-			Map.entry("GET /api/v1/notifications/email-deliveries", NOTICES_PANEL),
-			Map.entry("GET /api/v1/catalog/offline/changes", "v0.4: el catálogo sin internet de la app de campo (ADR-009)"));
+			Map.entry("GET /api/v1/notifications/email-deliveries", NOTICES_PANEL));
 
 	@Autowired
 	@Qualifier("requestMappingHandlerMapping")

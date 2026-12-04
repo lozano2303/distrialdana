@@ -1,9 +1,11 @@
 package co.distrialdana.catalog.service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonRawValue;
 
 /** Lo que devuelven las rutas del catálogo (contracts/05-catalog.yaml). */
 public final class CatalogViews {
@@ -83,6 +85,23 @@ public final class CatalogViews {
 	}
 
 	public record AvailabilityView(UUID presentationId, int availableBoxes, boolean soldOut) {
+	}
+
+	/**
+	 * Un cambio para el catálogo sin internet: {@code data} es el objeto JSON tal como lo armó la consulta, null en un
+	 * {@code remove}.
+	 */
+	public record CatalogChange(String entity, String id, String action, @JsonRawValue String data,
+			Instant changedAt) {
+	}
+
+	/** Una página de cambios; {@code nextCursor} es null cuando no hay más. */
+	public record CatalogChangesPage(List<CatalogChange> items, Instant serverTime, String nextCursor) {
+
+		public CatalogChangesPage {
+			items = List.copyOf(items);
+		}
+
 	}
 
 	/** El ETag de un producto: su versión entre comillas. */
