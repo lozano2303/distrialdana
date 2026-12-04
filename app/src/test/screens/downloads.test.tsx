@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 
 import { setNetwork } from "../network";
+import { sharedDevice } from "../offlineDevice";
 import { json, pathOf, renderApp, serve } from "../fakeServer";
 
 // Descargas (HU-CAT-005, 12-ux-ui/navigation-map.md#app-de-campo): bajar el catálogo, ver en qué va, seguir si se
@@ -109,4 +110,21 @@ it("sin internet, el botón se deshabilita con la razón", async () => {
 
   expect(await screen.findByText("Para descargar el catálogo necesitas internet.")).toBeTruthy();
   await waitFor(() => expect(screen.getByRole("button", { name: "Descargar catálogo" })).toBeDisabled());
+});
+
+it("si el dispositivo no deja leer lo guardado, lo dice en vez de quedarse cargando", async () => {
+  jest.spyOn(console, "warn").mockImplementation(() => undefined);
+  const device = sharedDevice();
+  const exists = device.files.exists;
+  device.files.exists = () => {
+    throw new Error("URI is not absolute");
+  };
+  await serve(catalogApi());
+  await renderApp("/downloads");
+
+  expect(await screen.findByText(/No pudimos leer el catálogo guardado/)).toBeTruthy();
+
+  device.files.exists = exists;
+  await fireEvent.press(screen.getByRole("button", { name: "Reintentar" }));
+  expect(await screen.findByRole("button", { name: "Descargar catálogo" })).toBeTruthy();
 });

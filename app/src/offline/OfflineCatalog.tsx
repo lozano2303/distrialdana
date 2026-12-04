@@ -14,7 +14,12 @@ export { shortDate, shortDateTime } from "./dates";
 
 const PAGE = 100;
 
-export type DownloadState = { status: "loading" } | CatalogState | { status: "downloading"; progress: Progress | null; updatedAt: string | null };
+export type DownloadState =
+  | { status: "loading" }
+  | CatalogState
+  | { status: "downloading"; progress: Progress | null; updatedAt: string | null }
+  /** No se pudo leer lo guardado en el dispositivo; el catálogo sigue con la API. */
+  | { status: "failed" };
 
 interface OfflineCatalogApi {
   state: DownloadState;
@@ -24,6 +29,8 @@ interface OfflineCatalogApi {
   version: number;
   /** Descarga la primera vez, actualiza después o sigue la que quedó a medias. */
   download(): Promise<void>;
+  /** Vuelve a leer lo guardado, después de un fallo. */
+  reload(): Promise<void>;
 }
 
 const OfflineContext = createContext<OfflineCatalogApi | null>(null);
@@ -82,32 +89,53 @@ export function OfflineCatalogProvider({ children }: { children: ReactNode }) {
     await opened?.db.closeAsync();
   }, []);
 
+  /** Si el dispositivo falla al leer, la pantalla lo dice en vez de quedarse cargando. */
+  const failed = useCallback((error: unknown) => {
+    console.warn("No se pudo leer el catálogo guardado", error);
+    setState({ status: "failed" });
+  }, []);
+
   useEffect(() => {
     let active = true;
-    void openCatalog(device).then((opened) => {
-      if (active) show(opened);
-      else void opened.local?.db.closeAsync();
-    });
+    openCatalog(device).then(
+      (opened) => {
+        if (active) show(opened);
+        else void opened.local?.db.closeAsync();
+      },
+      (error: unknown) => {
+        if (active) failed(error);
+      },
+    );
     return () => {
       active = false;
       void close();
     };
-  }, [device, show, close]);
+  }, [device, show, close, failed]);
+
+  const reload = useCallback(async () => {
+    setState({ status: "loading" });
+    try {
+      show(await openCatalog(device));
+    } catch (error) {
+      failed(error);
+    }
+  }, [device, show, failed]);
 
   const download = useCallback(async () => {
     const updatedAt = state.status === "ready" || state.status === "interrupted" ? state.updatedAt : null;
     setState({ status: "downloading", progress: null, updatedAt });
     try {
       await syncCatalog(device, apiServer, (progress) => setState({ status: "downloading", progress, updatedAt }), close);
-    } catch {
+    } catch (error) {
       // Lo que quedó a medias sigue en catalog-next.db; la pantalla ofrece reintentar
+      console.warn("La descarga del catálogo se interrumpió", error);
     }
     await close();
-    show(await openCatalog(device));
+    await reload();
     await queryClient.invalidateQueries({ queryKey: ["catalog"] });
-  }, [device, state, close, show, queryClient]);
+  }, [device, state, close, reload, queryClient]);
 
-  const value = useMemo(() => ({ state, local, version, download }), [state, local, version, download]);
+  const value = useMemo(() => ({ state, local, version, download, reload }), [state, local, version, download, reload]);
   return <OfflineContext.Provider value={value}>{children}</OfflineContext.Provider>;
 }
 

@@ -4,10 +4,11 @@
 import { Directory, File, Paths } from "expo-file-system";
 import { defaultDatabaseDirectory, openDatabaseAsync } from "expo-sqlite";
 
+import { fileUri } from "./paths";
 import type { CatalogDb, OfflineDevice } from "./types";
 
 function databases(): Directory {
-  const dir = new Directory(defaultDatabaseDirectory as string);
+  const dir = new Directory(fileUri(defaultDatabaseDirectory as string));
   if (!dir.exists) dir.create({ intermediates: true });
   return dir;
 }

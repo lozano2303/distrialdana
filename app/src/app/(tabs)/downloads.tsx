@@ -8,7 +8,7 @@ import { colors, radius, space, text } from "../../ui/theme";
 import { Button, Loading, Notice, Screen } from "../../ui/ui";
 
 export default function DownloadsScreen() {
-  const { state, download } = useOfflineCatalog();
+  const { state, download, reload } = useOfflineCatalog();
   const online = useOnline();
 
   return (
@@ -17,7 +17,11 @@ export default function DownloadsScreen() {
         Descargas
       </Text>
       <Status state={state} />
-      <Action download={download} online={online} state={state} />
+      {state.status === "failed" ? (
+        <Button label="Reintentar" onPress={() => void reload()} variant="secondary" />
+      ) : (
+        <Action download={download} online={online} state={state} />
+      )}
     </Screen>
   );
 }
@@ -26,6 +30,12 @@ function Status({ state }: { state: DownloadState }) {
   switch (state.status) {
     case "loading":
       return <Loading />;
+    case "failed":
+      return (
+        <Notice tone="error">
+          No pudimos leer el catálogo guardado en este dispositivo. Mientras tanto, el catálogo usa internet.
+        </Notice>
+      );
     case "none":
       return <Text style={text.body}>Descarga el catálogo para verlo sin internet. Mejor con Wi-Fi.</Text>;
     case "downloading":
@@ -60,7 +70,7 @@ function Status({ state }: { state: DownloadState }) {
 }
 
 function Action({ state, online, download }: { state: DownloadState; online: boolean; download: () => Promise<void> }) {
-  if (state.status === "loading" || state.status === "downloading") return null;
+  if (state.status === "loading" || state.status === "downloading" || state.status === "failed") return null;
   const label = { none: "Descargar catálogo", interrupted: "Reintentar", ready: "Actualizar" }[state.status];
   return (
     <View style={styles.action}>
