@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { ProductGrid } from "../../../../catalog/CatalogParts";
 import { useProducts, useSegments } from "../../../../catalog/queries";
 import { colors, fontFamily, fontSize, radius, space, TOUCH } from "../../../../ui/theme";
+import { useHideOnScroll } from "../../../../ui/layout";
 import { Screen } from "../../../../ui/ui";
 
 export default function PartnerScreen() {
@@ -15,22 +16,30 @@ export default function PartnerScreen() {
   // Sin escoger, todos los productos del aliado
   const [segmentId, setSegmentId] = useState<number | undefined>(undefined);
   const products = useProducts({ partnerId, segmentId });
+  // Al bajar por los productos, los segmentos ceden su alto a las tarjetas (12-ux-ui/design-system.md#otros)
+  const chips = useHideOnScroll();
 
   return (
     <Screen>
       <Stack.Screen options={{ title: params.name ?? "Aliado" }} />
-      <ScrollView contentContainerStyle={styles.chips} horizontal showsHorizontalScrollIndicator={false} style={styles.chipBar}>
-        <Chip label="Todos" onPress={() => setSegmentId(undefined)} selected={segmentId === undefined} />
-        {(segments.data ?? []).map((segment) => (
-          <Chip
-            key={segment.segmentId}
-            label={segment.name}
-            onPress={() => setSegmentId(segment.segmentId)}
-            selected={segmentId === segment.segmentId}
-          />
-        ))}
-      </ScrollView>
-      <ProductGrid empty="Este aliado todavía no tiene productos en este segmento." query={products} />
+      {chips.visible ? (
+        <ScrollView contentContainerStyle={styles.chips} horizontal showsHorizontalScrollIndicator={false} style={styles.chipBar}>
+          <Chip label="Todos" onPress={() => setSegmentId(undefined)} selected={segmentId === undefined} />
+          {(segments.data ?? []).map((segment) => (
+            <Chip
+              key={segment.segmentId}
+              label={segment.name}
+              onPress={() => setSegmentId(segment.segmentId)}
+              selected={segmentId === segment.segmentId}
+            />
+          ))}
+        </ScrollView>
+      ) : null}
+      <ProductGrid
+        empty="Este aliado todavía no tiene productos en este segmento."
+        onScroll={chips.onScroll}
+        query={products}
+      />
     </Screen>
   );
 }

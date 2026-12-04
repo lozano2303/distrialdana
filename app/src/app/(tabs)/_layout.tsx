@@ -8,11 +8,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { canUseFieldApp } from "../../session/access";
 import { useSession } from "../../session/SessionProvider";
 import { ConnectionBanner } from "../../ui/ConnectionBanner";
+import { useTabBarPosition } from "../../ui/layout";
 import { colors, fontFamily, space, text } from "../../ui/theme";
 import { Button, Loading } from "../../ui/ui";
 
 export default function TabsLayout() {
   const { session, logout, retry } = useSession();
+  // En horizontal, riel a la izquierda: ahí sobra ancho y falta alto (12-ux-ui/design-system.md#otros)
+  const tabBarPosition = useTabBarPosition();
 
   if (session.status === "loading") return <Loading />;
   if (session.status === "anonymous") return <Redirect href="/sign-in" />;
@@ -43,7 +46,10 @@ export default function TabsLayout() {
           tabBarActiveTintColor: colors.accent,
           tabBarInactiveTintColor: colors["text-muted"],
           tabBarLabelStyle: { fontFamily: fontFamily.bodyMedium, fontSize: 14 },
-          tabBarStyle: { minHeight: 64 },
+          tabBarPosition,
+          // El riel usa la variante "material": ícono arriba y nombre debajo
+          tabBarVariant: tabBarPosition === "left" ? "material" : "uikit",
+          tabBarStyle: tabBarPosition === "left" ? undefined : { minHeight: 64 },
         }}
       >
         <Tabs.Screen name="catalog" options={{ title: "Catálogo", tabBarIcon: ({ color }) => <BookOpen color={color} /> }} />

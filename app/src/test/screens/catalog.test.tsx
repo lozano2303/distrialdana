@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 
 import { json, pathOf, serve, renderApp } from "../fakeServer";
 
@@ -129,6 +129,32 @@ describe("catálogo", () => {
     expect(screen.queryByText(/\$/)).toBeNull();
     expect(screen.queryByText(/37/)).toBeNull();
     expect(screen.queryByText(/agotad|disponible/i)).toBeNull();
+  });
+
+  it("el buscador y el título se van con la lista de aliados", async () => {
+    await catalogServer();
+    await renderApp("/");
+
+    const list = await screen.findByTestId("partner-list");
+
+    expect(within(list).getByText("Buscar en todo el catálogo…")).toBeTruthy();
+    expect(within(list).getByText("Aliados")).toBeTruthy();
+  });
+
+  it("los segmentos se esconden al bajar por los productos y vuelven al subir", async () => {
+    await catalogServer();
+    await renderApp("/catalog/partner/1");
+    const list = await screen.findByTestId("product-list");
+    const scrollTo = (y: number) =>
+      fireEvent.scroll(list, {
+        nativeEvent: { contentOffset: { y }, contentSize: { height: 2000 }, layoutMeasurement: { height: 600 } },
+      });
+
+    await scrollTo(400);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Todos" })).toBeNull());
+
+    await scrollTo(300);
+    expect(await screen.findByRole("button", { name: "Todos" })).toBeTruthy();
   });
 
   it("las tarjetas de producto no dicen si está agotado", async () => {

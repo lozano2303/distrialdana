@@ -1,7 +1,7 @@
 // Los aliados, la entrada del catálogo (HU-CAT-004), y el acceso a buscar en todos a la vez.
 import { Link } from "expo-router";
 import { ChevronRight, Search } from "lucide-react-native";
-import { FlatList, Pressable, StyleSheet, Text } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { messageOf, problemOf } from "../../../api/api";
 import { usePartners } from "../../../catalog/queries";
@@ -11,8 +11,9 @@ import { Loading, Notice, Screen } from "../../../ui/ui";
 export default function CatalogScreen() {
   const partners = usePartners();
 
-  return (
-    <Screen>
+  // El buscador y el título van dentro de la lista y se van con ella al desplazarse (12-ux-ui/design-system.md#otros)
+  const header = (
+    <View style={styles.header}>
       <Link asChild href="/catalog/search">
         <Pressable accessibilityRole="search" accessibilityLabel="Buscar en todo el catálogo" style={styles.search}>
           <Search color={colors["text-muted"]} />
@@ -22,34 +23,44 @@ export default function CatalogScreen() {
       <Text accessibilityRole="header" style={text.h2}>
         Aliados
       </Text>
-      {partners.isPending ? (
-        <Loading />
-      ) : partners.isError ? (
-        <Notice tone="error">{messageOf(problemOf(partners.error))}</Notice>
-      ) : (
-        <FlatList
-          contentContainerStyle={styles.list}
-          data={partners.data}
-          keyExtractor={(partner) => String(partner.partnerId)}
-          ListEmptyComponent={<Text style={text.body}>Todavía no hay aliados en el catálogo.</Text>}
-          renderItem={({ item }) => (
-            <Link
-              asChild
-              href={{ pathname: "/catalog/partner/[partnerId]", params: { partnerId: String(item.partnerId), name: item.name } }}
-            >
-              <Pressable accessibilityRole="link" style={styles.partner}>
-                <Text style={[text.h3, styles.grow]}>{item.name}</Text>
-                <ChevronRight color={colors["text-muted"]} />
-              </Pressable>
-            </Link>
-          )}
-        />
-      )}
+    </View>
+  );
+
+  return (
+    <Screen>
+      <FlatList
+        contentContainerStyle={styles.list}
+        data={partners.data ?? []}
+        keyExtractor={(partner) => String(partner.partnerId)}
+        ListEmptyComponent={
+          partners.isPending ? (
+            <Loading />
+          ) : partners.isError ? (
+            <Notice tone="error">{messageOf(problemOf(partners.error))}</Notice>
+          ) : (
+            <Text style={text.body}>Todavía no hay aliados en el catálogo.</Text>
+          )
+        }
+        ListHeaderComponent={header}
+        renderItem={({ item }) => (
+          <Link
+            asChild
+            href={{ pathname: "/catalog/partner/[partnerId]", params: { partnerId: String(item.partnerId), name: item.name } }}
+          >
+            <Pressable accessibilityRole="link" style={styles.partner}>
+              <Text style={[text.h3, styles.grow]}>{item.name}</Text>
+              <ChevronRight color={colors["text-muted"]} />
+            </Pressable>
+          </Link>
+        )}
+        testID="partner-list"
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  header: { gap: space["4"], paddingBottom: space["2"] },
   search: {
     minHeight: TOUCH,
     flexDirection: "row",

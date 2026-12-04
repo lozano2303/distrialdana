@@ -2,7 +2,17 @@
 // (12-ux-ui/design-system.md#tarjeta-de-producto) y la lista con "Cargar más".
 import { Link } from "expo-router";
 import { ImageOff } from "lucide-react-native";
-import { FlatList, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import {
+  FlatList,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
 
 import { messageOf, problemOf } from "../api/api";
 import { colors, radius, space, text } from "../ui/theme";
@@ -43,7 +53,15 @@ export function Picture({ uri, large = false }: { uri?: string | null; large?: b
 }
 
 /** La lista de productos de una consulta, con su vacío, su error y "Cargar más". */
-export function ProductGrid({ query, empty }: { query: ReturnType<typeof useProducts>; empty: string }) {
+export function ProductGrid({
+  query,
+  empty,
+  onScroll,
+}: {
+  query: ReturnType<typeof useProducts>;
+  empty: string;
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+}) {
   const columns = useColumns();
   if (query.isPending) return <Loading />;
   if (query.isError) return <Notice tone="error">{messageOf(problemOf(query.error))}</Notice>;
@@ -67,6 +85,9 @@ export function ProductGrid({ query, empty }: { query: ReturnType<typeof useProd
         ) : undefined
       }
       numColumns={columns}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      testID="product-list"
       renderItem={({ item }) => (
         <View style={{ flex: 1 / columns }}>
           <ProductCard product={item} />
