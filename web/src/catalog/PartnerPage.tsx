@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 
 import { problemOf } from "../api/api";
 import { ProblemAlert } from "../components/ui";
+import { usePageMeta } from "../layout/usePageMeta";
 import { NotFoundPage } from "../pages/HomePage";
 import styles from "./Catalog.module.css";
 import { Breadcrumbs, ProductGrid, SearchBox } from "./CatalogParts";
@@ -23,7 +24,13 @@ export function PartnerPage() {
   const products = useProducts({ partnerId, categoryId, segmentId }, valid);
 
   const partner = partners.data?.find((p) => p.partnerId === partnerId);
-  if (!valid || (partners.data && !partner)) return <NotFoundPage />;
+  const missing = !valid || Boolean(partners.data && !partner);
+  usePageMeta({
+    title: partner ? `${partner.name} | Catálogo` : "Catálogo",
+    description: partner ? `Productos de ${partner.name} en el catálogo de Distrialdana.` : undefined,
+    skip: missing,
+  });
+  if (missing) return <NotFoundPage />;
 
   const line = lines.data?.[0];
   const categories = line?.categories ?? [];

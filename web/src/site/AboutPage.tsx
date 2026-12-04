@@ -1,12 +1,14 @@
 import { useState } from "react";
 
-import { businessModel, company, companyInfo, coverage, milestones, values } from "./content";
+import { usePageMeta } from "../layout/usePageMeta";
+import { aboutSummary, businessModel, company, companyInfo, coverage, milestones, values } from "./content";
 import styles from "./Site.module.css";
 import { Icon, PageBand, Section } from "./SiteParts";
 
 /** Nosotros: quiénes somos, cómo operamos, dónde estamos, la historia y los valores (propuesta de la fase 1). */
 export function AboutPage() {
   const [open, setOpen] = useState<string | null>(milestones[0]?.year ?? null);
+  usePageMeta({ title: "Nosotros", description: aboutSummary });
 
   return (
     <>

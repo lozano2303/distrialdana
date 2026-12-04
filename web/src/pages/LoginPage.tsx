@@ -10,6 +10,7 @@ import { applyProblem } from "../components/forms";
 import { Alert, AuthCard, Button, ProblemAlert, TextField } from "../components/ui";
 import { GoogleSignIn } from "../session/GoogleSignIn";
 import { useSession } from "../session/SessionProvider";
+import { usePageMeta } from "../layout/usePageMeta";
 
 const schema = z.object({
   email: z.string().trim().min(1, "Escribe tu correo.").email("El correo no es válido."),
@@ -19,6 +20,7 @@ type Values = z.infer<typeof schema>;
 
 /** HU-SEC-002: ingresar con correo y contraseña. Después vuelve a donde estaba. */
 export function LoginPage() {
+  usePageMeta({ title: "Ingresar", noindex: true });
   const { login } = useSession();
   const navigate = useNavigate();
   const location = useLocation();

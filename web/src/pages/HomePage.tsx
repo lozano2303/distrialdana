@@ -1,14 +1,18 @@
 import { Link } from "react-router";
 
+import { usePageMeta } from "../layout/usePageMeta";
 import { useSession } from "../session/SessionProvider";
 import { HomeSections } from "../site/HomeSections";
+import { OrganizationData } from "../site/StructuredData";
 import styles from "./HomePage.module.css";
 
 /** El inicio: saluda, lleva al catálogo y presenta a la empresa. */
 export function HomePage() {
   const { session } = useSession();
+  usePageMeta({});
   return (
     <>
+      <OrganizationData />
       <section className={styles.hero} aria-labelledby="inicio">
         <p className={styles.eyebrow}>Distribuidora mayorista · Huila, Colombia · Desde 1972</p>
         <h1 id="inicio" className={styles.title}>
@@ -40,6 +44,7 @@ export function HomePage() {
 }
 
 export function NotFoundPage() {
+  usePageMeta({ title: "Página no encontrada", noindex: true });
   return (
     <section className={styles.notFound}>
       <h1>No encontramos esta página</h1>

@@ -8,6 +8,7 @@ import { z } from "zod";
 import { api, problemOf } from "../api/api";
 import { applyProblem } from "../components/forms";
 import { Alert, AuthCard, Button, ProblemAlert, TextField } from "../components/ui";
+import { usePageMeta } from "../layout/usePageMeta";
 
 const schema = z.object({
   email: z.string().trim().min(1, "Escribe tu correo.").email("El correo no es válido."),
@@ -17,6 +18,7 @@ type Values = z.infer<typeof schema>;
 
 /** HU-SEC-001: activar la cuenta con el código de 6 dígitos que llegó al correo. */
 export function ActivatePage() {
+  usePageMeta({ title: "Activar la cuenta", noindex: true });
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();

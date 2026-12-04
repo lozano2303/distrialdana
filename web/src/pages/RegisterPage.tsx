@@ -9,6 +9,7 @@ import { api, problemOf } from "../api/api";
 import { applyProblem, PASSWORD_HINT } from "../components/forms";
 import { AuthCard, Button, checkClass, ProblemAlert, TextField } from "../components/ui";
 import { GoogleSignIn } from "../session/GoogleSignIn";
+import { usePageMeta } from "../layout/usePageMeta";
 import { AcceptanceText, useLegalDocuments } from "./legal";
 
 const schema = z.object({
@@ -22,6 +23,7 @@ type Values = z.input<typeof schema>;
 
 /** HU-SEC-001: crear la cuenta. Llega un código al correo para activarla. */
 export function RegisterPage() {
+  usePageMeta({ title: "Crear cuenta", noindex: true });
   const navigate = useNavigate();
   const [problem, setProblem] = useState<Problem | null>(null);
   const documents = useLegalDocuments();

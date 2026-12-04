@@ -3,9 +3,11 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 
 import { api, problemOf } from "../api/api";
+import { usePageMeta } from "../layout/usePageMeta";
 import { agencies, company } from "./content";
 import styles from "./Site.module.css";
 import { Icon, PageBand } from "./SiteParts";
+import { AgenciesData } from "./StructuredData";
 
 /** "Puerto Asís" y "puerto asis" son el mismo municipio. */
 const sameName = (a: string, b: string) => a.localeCompare(b, "es", { sensitivity: "base" }) === 0;
@@ -42,8 +44,14 @@ function CoverageList({ agencyName }: { agencyName: string }) {
 /** Contacto: las agencias en pestañas, cada una con su ubicación, teléfonos, horario, mapa y cobertura. */
 export function ContactPage() {
   const [selected, setSelected] = useState(0);
+  // Los mapas de Google ponen cookies de terceros: cargan solo si la persona los pide (TD-027)
+  const [showMaps, setShowMaps] = useState(false);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const agency = agencies[selected];
+  usePageMeta({
+    title: "Contacto",
+    description: `Sedes y agencias de ${company.tradeName} en ${agencies.map((a) => `${a.name} (${a.zone})`).join(", ")}: direcciones, teléfonos y horarios.`,
+  });
 
   // Las flechas, Inicio y Fin mueven entre pestañas, como pide el patrón de pestañas de WAI-ARIA
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -62,6 +70,7 @@ export function ContactPage() {
 
   return (
     <>
+      <AgenciesData />
       <PageBand
         id="contacto"
         eyebrow="Estamos para atenderte"
@@ -92,15 +101,32 @@ export function ContactPage() {
       </div>
 
       <div role="tabpanel" id="agencia" aria-labelledby={`tab-${agency.id}`} className={`${styles.agency} ${styles.section}`}>
-        <iframe
-          key={agency.id}
-          className={styles.map}
-          src={agency.mapUrl}
-          title={`Mapa de la sede de ${agency.name}`}
-          loading="lazy"
-          referrerPolicy="no-referrer-when-downgrade"
-          allowFullScreen
-        />
+        {showMaps ? (
+          <iframe
+            key={agency.id}
+            className={styles.map}
+            src={agency.mapUrl}
+            title={`Mapa de la sede de ${agency.name}`}
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            allowFullScreen
+          />
+        ) : (
+          <div className={`${styles.map} ${styles.mapOff}`}>
+            <Icon name="map" size={28} />
+            <p>El mapa lo muestra Google, que puede guardar sus propias cookies.</p>
+            <button type="button" className={styles.mapButton} onClick={() => setShowMaps(true)}>
+              Ver mapa
+            </button>
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(agency.address)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Abrir en Google Maps
+            </a>
+          </div>
+        )}
         <div className={styles.card}>
           <span className={styles.badge}>{agency.main ? "Sede principal" : "Agencia"}</span>
           <h2 className={styles.agencyTitle}>{agency.name}</h2>
