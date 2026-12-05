@@ -3,6 +3,7 @@ package co.distrialdana.customers.service;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import co.distrialdana.customers.persistence.BusinessRegistration;
@@ -27,21 +28,30 @@ public final class RegistrationViews {
 
 	}
 
+	/** La agencia del cliente del ERP unido a una sucursal y si puede reservar. */
+	record CustomerState(int agencyId, boolean canReserve) {
+	}
+
 	/**
-	 * Mientras no esté aprobado, ninguna sucursal puede reservar. Al aprobarse (corte 2) cada sucursal trae su cliente,
-	 * su agencia y si ese cliente puede reservar.
+	 * Mientras no esté aprobado, ninguna sucursal puede reservar. Aprobado, cada sucursal trae su cliente, su agencia y
+	 * si ese cliente puede reservar ({@code states}, solo de los registros aprobados).
 	 */
-	static MyRegistrationView mine(BusinessRegistration registration) {
+	static MyRegistrationView mine(BusinessRegistration registration, Map<UUID, CustomerState> states) {
 		return new MyRegistrationView(registration.getId(), registration.getStatus().name(),
 				registration.getBusinessName(), registration.getQuickReviewRequestedAt() != null,
-				registration.getReviewNote(), registration.getBranches().stream().map(RegistrationViews::mine).toList(),
+				registration.getReviewNote(),
+				registration.getBranches()
+					.stream()
+					.map(branch -> mine(branch,
+							branch.getCustomerId() == null ? null : states.get(branch.getCustomerId())))
+					.toList(),
 				registration.getCreatedAt());
 	}
 
-	private static MyBranchView mine(BusinessRegistrationBranch branch) {
+	private static MyBranchView mine(BusinessRegistrationBranch branch, CustomerState state) {
 		return new MyBranchView(branch.getId(), branch.getAddress(), branch.getNeighborhood(),
-				branch.getMunicipalityId(), branch.getLatitude(), branch.getLongitude(), branch.getCustomerId(), null,
-				false);
+				branch.getMunicipalityId(), branch.getLatitude(), branch.getLongitude(), branch.getCustomerId(),
+				state == null ? null : state.agencyId(), state != null && state.canReserve());
 	}
 
 }

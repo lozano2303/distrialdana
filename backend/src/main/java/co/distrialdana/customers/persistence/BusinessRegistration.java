@@ -21,6 +21,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 /**
  * El registro con el que una cuenta de cliente queda unida a su negocio (HU-CUS-002, Q-017). El cliente lo escribe
@@ -64,9 +65,17 @@ public class BusinessRegistration {
 	@Column(name = "quick_review_requested_at")
 	private Instant quickReviewRequestedAt;
 
+	@Column(name = "reviewed_by")
+	private UUID reviewedBy;
+
+	@Column(name = "reviewed_at")
+	private Instant reviewedAt;
+
 	@Column(name = "review_note", length = 250)
 	private String reviewNote;
 
+	/** Cambia con cada revisión: de aquí sale el ETag. La verificación rápida no la cambia. */
+	@Version
 	@Column(nullable = false)
 	private int version;
 
@@ -101,12 +110,59 @@ public class BusinessRegistration {
 		branches.add(new BusinessRegistrationBranch(this, address, neighborhood, municipalityId, latitude, longitude));
 	}
 
+	/** Cada sucursal quedó unida a su cliente del ERP. */
+	public void approve(UUID reviewer, Instant at) {
+		review(RegistrationStatus.approved, reviewer, at, null);
+	}
+
+	/** El negocio no está en el ERP: lo crea cartera. */
+	public void sendToCredit() {
+		status = RegistrationStatus.new_customer;
+	}
+
+	/** Rechaza el registro, o lo retira si ya estaba aprobado. */
+	public void reject(UUID reviewer, Instant at, String note) {
+		review(status == RegistrationStatus.approved ? RegistrationStatus.revoked : RegistrationStatus.rejected,
+				reviewer, at, note);
+	}
+
+	private void review(RegistrationStatus newStatus, UUID reviewer, Instant at, String note) {
+		status = newStatus;
+		reviewedBy = reviewer;
+		reviewedAt = at;
+		reviewNote = note;
+	}
+
 	public UUID getId() {
 		return id;
 	}
 
 	public UUID getUserId() {
 		return userId;
+	}
+
+	public String getDocumentType() {
+		return documentType;
+	}
+
+	public String getTaxId() {
+		return taxId;
+	}
+
+	public String getLegalName() {
+		return legalName;
+	}
+
+	public String getPhone() {
+		return phone;
+	}
+
+	public String getEmail() {
+		return email;
+	}
+
+	public int getVersion() {
+		return version;
 	}
 
 	public String getBusinessName() {

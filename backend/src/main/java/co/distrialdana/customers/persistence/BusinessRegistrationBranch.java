@@ -70,6 +70,11 @@ public class BusinessRegistrationBranch {
 		this.longitude = longitude;
 	}
 
+	/** Al aprobar: el cliente del ERP de esta sucursal. */
+	public void linkTo(UUID customer) {
+		customerId = customer;
+	}
+
 	public Long getId() {
 		return id;
 	}
