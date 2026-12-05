@@ -17,9 +17,17 @@ export function useColumns(): number {
   return columnsFor(useWindowDimensions());
 }
 
+/** El detalle, con una presentación escogida si se sabe cuál. */
+function detailOf(slug: string, presentation: string | null) {
+  return {
+    pathname: "/catalog/product/[slug]" as const,
+    params: presentation ? { slug, presentation } : { slug },
+  };
+}
+
 export function ProductCard({ product }: { product: ProductSummary }) {
   return (
-    <Link asChild href={{ pathname: "/catalog/product/[slug]", params: { slug: product.slug } }}>
+    <Link asChild href={detailOf(product.slug, product.mainPresentationId)}>
       <Pressable accessibilityRole="link" style={styles.card}>
         <View>
           <Picture uri={product.mainImageUrl} />
@@ -40,17 +48,15 @@ export function ProductCard({ product }: { product: ProductSummary }) {
  */
 function Thumbnails({ product }: { product: ProductSummary }) {
   const { presentationCount: count, presentationImages: images } = product;
-  if (count <= 1) return null;
-  const shown = images.length === count && count <= 3 ? images : images.slice(0, 2);
-  const rest = count - shown.length;
+  // Las otras presentaciones: la de la imagen principal ya se ve
+  const others = count - (product.mainPresentationId ? 1 : 0);
+  if (count <= 1 || others <= 0) return null;
+  const shown = images.length === others && others <= 3 ? images : images.slice(0, 2);
+  const rest = others - shown.length;
   return (
     <View style={styles.thumbnails}>
       {shown.map((image, index) => (
-        <Link
-          key={image.presentationId}
-          asChild
-          href={{ pathname: "/catalog/product/[slug]", params: { slug: product.slug, presentation: image.presentationId } }}
-        >
+        <Link key={image.presentationId} asChild href={detailOf(product.slug, image.presentationId)}>
           <Pressable accessibilityLabel={`Ver la presentación ${index + 1} de ${count}`} accessibilityRole="link" style={styles.thumbnail}>
             <Image accessibilityIgnoresInvertColors resizeMode="contain" source={{ uri: image.url }} style={styles.thumbnailImage} />
           </Pressable>

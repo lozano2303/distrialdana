@@ -533,9 +533,11 @@ export interface components {
             partnerName: string;
             /** Format: uri */
             mainImageUrl?: string | null;
+            /** @description La presentación de la imagen principal; null si es una imagen del producto en general o no hay. */
+            mainPresentationId: components["schemas"]["Uuid"] | null;
             /** @description Las presentaciones activas, las mismas que muestra el detalle. Con más de una, la tarjeta muestra sus miniaturas y "+N" con las que faltan. */
             presentationCount: number;
-            /** @description Las primeras 3 presentaciones activas que tienen imagen propia, en el orden del detalle, con su imagen de menor orden. Vacío con una sola presentación. */
+            /** @description Las primeras 3 presentaciones activas con imagen propia, sin la de la imagen principal, en el orden del detalle, cada una con su imagen de menor orden. Vacío con una sola presentación. */
             presentationImages: components["schemas"]["PresentationThumbnail"][];
             /** @description true si ninguna presentación tiene cajas disponibles. */
             soldOut: boolean;

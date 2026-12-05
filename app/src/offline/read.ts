@@ -120,12 +120,16 @@ export function localCatalog(db: CatalogDb, images: ImageStore) {
       const total =
         (await db.getFirstAsync<{ total: number }>(`select count(*) as total from (${VISIBLE}) v ${search} ${filters}`, ...params))
           ?.total ?? 0;
-      const rows = await db.getAllAsync<VisibleRow & { file_id: string | null; downloaded: number | null; presentations: number }>(
-        `select v.*, i.file_id, (select 1 from local_image li where li.file_id = i.file_id) as downloaded,
+      const rows = await db.getAllAsync<
+        VisibleRow & { file_id: string | null; main_presentation_id: string | null; downloaded: number | null; presentations: number }
+      >(
+        `select v.*, i.file_id, i.presentation_id as main_presentation_id,
+                (select 1 from local_image li where li.file_id = i.file_id) as downloaded,
                 (select count(*) from presentation pr where pr.product_id = v.product_id) as presentations
          from (${VISIBLE}) v ${search}
          left join product_image i on i.image_id = (select x.image_id from product_image x where x.product_id = v.product_id
-                                                     order by x.sort_order, x.image_id limit 1)
+                                                     order by (x.presentation_id is not null), x.sort_order, x.image_id
+                                                     limit 1)
          ${filters}
          order by ${match ? "ps.rank, " : ""}v.name collate nocase, v.product_id
          limit ? offset ?`,
@@ -133,7 +137,8 @@ export function localCatalog(db: CatalogDb, images: ImageStore) {
         size,
         page * size,
       );
-      // Las miniaturas, como la API: las primeras 3 presentaciones con imagen propia, si hay más de una presentación
+      // Las miniaturas, como la API: las primeras 3 presentaciones con imagen propia, sin la de la imagen principal, si
+      // hay más de una presentación
       const thumbnails = new Map<string, ProductSummary["presentationImages"]>();
       for (const row of rows.filter((item) => item.presentations > 1)) {
         const pictures = await db.getAllAsync<{ presentation_id: string; file_id: string; downloaded: number | null }>(
@@ -141,10 +146,11 @@ export function localCatalog(db: CatalogDb, images: ImageStore) {
            from presentation pr
            join product_image i on i.image_id = (select x.image_id from product_image x where x.presentation_id = pr.presentation_id
                                                   order by x.sort_order, x.image_id limit 1)
-           where pr.product_id = ?
+           where pr.product_id = ? and pr.presentation_id is not ?
            order by pr.sort_order, pr.reference
            limit 3`,
           row.product_id,
+          row.main_presentation_id,
         );
         thumbnails.set(
           row.product_id,
@@ -163,6 +169,7 @@ export function localCatalog(db: CatalogDb, images: ImageStore) {
             brandName: row.brand_name,
             partnerName: row.partner_name,
             mainImageUrl: imageUrl(row.file_id, row.downloaded),
+            mainPresentationId: row.main_presentation_id,
             presentationCount: row.presentations,
             presentationImages: thumbnails.get(row.product_id) ?? [],
             soldOut: false,

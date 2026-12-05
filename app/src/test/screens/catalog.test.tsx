@@ -39,13 +39,20 @@ const thumbnails = (count: number) =>
     url: `https://cdn.example.com/presentation-${index}.webp`,
   }));
 
-const summary = (name: string, slug: string, presentationCount = 1, presentationImages = thumbnails(0)) => ({
+const summary = (
+  name: string,
+  slug: string,
+  presentationCount = 1,
+  presentationImages = thumbnails(0),
+  mainPresentationId: string | null = null,
+) => ({
   productId: `0190a000-0000-7000-8000-${slug.length.toString().padStart(12, "0")}`,
   slug,
   name,
   brandName: "Marca B",
   partnerName: "Aliado A",
   mainImageUrl: null,
+  mainPresentationId,
   presentationCount,
   presentationImages,
   soldOut: true,
@@ -205,6 +212,26 @@ describe("catálogo", () => {
     expect(await screen.findByText("Chicles")).toBeTruthy();
     expect(screen.getAllByRole("link", { name: /^Ver la presentación/ })).toHaveLength(3);
     expect(screen.queryByText(/^\+/)).toBeNull();
+  });
+
+  it("la presentación de la imagen principal no cuenta en las miniaturas", async () => {
+    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 3, thumbnails(2), "0190a000-0000-7000-8000-000000000299")]));
+    await renderApp("/catalog/partner/1");
+
+    expect(await screen.findByText("Galletas de avena")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /^Ver la presentación/ })).toHaveLength(2);
+    expect(screen.queryByText(/^\+/)).toBeNull();
+  });
+
+  it("tocar la tarjeta abre el detalle con la presentación de su imagen", async () => {
+    const main = product.presentations[1].presentationId;
+    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 2, thumbnails(0), main)]));
+    await renderApp("/catalog/partner/1");
+
+    await fireEvent.press(await screen.findByText("Galletas de avena"));
+
+    const chosen = await screen.findByRole("radio", { name: /Galletas avena 24 × 30 g/ });
+    expect(chosen.props.accessibilityState).toMatchObject({ checked: true });
   });
 
   it("una presentación sin imagen cuenta en el “+”", async () => {
