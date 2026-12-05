@@ -473,7 +473,7 @@ class CatalogControllerTests {
 	}
 
 	@Test
-	void theListBringsUpToThreePresentationThumbnailsInOrder() {
+	void thumbnailsFollowTheDetailOrderWithoutTheMainImagePresentation() {
 		UUID productId = product("Tumix " + tag, "tumix");
 		List<UUID> presentations = new ArrayList<>();
 		List<String> urls = new ArrayList<>();
@@ -485,23 +485,26 @@ class CatalogControllerTests {
 			}
 			UUID file = upload("tumix-" + i);
 			jdbc.update("insert into catalog.product_image (product_id, presentation_id, stored_file_id, sort_order) values (?, ?, ?, ?)",
-					productId, presentationId, file, i);
+					productId, presentationId, file, 6 - i);
 			urls.add(storedFiles.publicUrl(file).orElseThrow());
 		}
 		// La de mayor orden se retira: no cuenta ni sale
 		jdbc.update("update catalog.presentation set is_active = false where presentation_id = ?", presentations.get(0));
 
-		// Orden del detalle (sort_order): REF-5, REF-4 (sin imagen), REF-3, REF-2
+		// Orden del detalle (sort_order): REF-5, REF-4 (sin imagen), REF-3, REF-2. La imagen principal es la de REF-5
+		// (la de menor orden), así que su miniatura no se repite.
 		assertThat(mvc.get().uri(BASE + "/products?q={q}", tag).exchange()).hasStatus(HttpStatus.OK)
 			.bodyJson()
 			.hasPathSatisfying("$.items[0].presentationCount", count -> count.assertThat().isEqualTo(4))
+			.hasPathSatisfying("$.items[0].mainImageUrl", url -> url.assertThat().isEqualTo(urls.get(3)))
+			.hasPathSatisfying("$.items[0].mainPresentationId",
+					id -> id.assertThat().isEqualTo(presentations.get(4).toString()))
 			.hasPathSatisfying("$.items[0].presentationImages[*].presentationId",
 					ids -> ids.assertThat()
 						.asList()
-						.containsExactly(presentations.get(4).toString(), presentations.get(2).toString(),
-								presentations.get(1).toString()))
+						.containsExactly(presentations.get(2).toString(), presentations.get(1).toString()))
 			.hasPathSatisfying("$.items[0].presentationImages[0].url",
-					url -> url.assertThat().isEqualTo(urls.get(3)));
+					url -> url.assertThat().isEqualTo(urls.get(2)));
 	}
 
 	@Test

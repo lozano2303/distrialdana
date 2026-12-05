@@ -144,14 +144,18 @@ public class CatalogService {
 			 order by (i.presentation_id is not null), i.sort_order, i.product_image_id limit 1)
 			""";
 
+	/** La presentación de la imagen principal, si es de una. */
+	private static final String MAIN_PRESENTATION = MAIN_IMAGE.replace("select i.stored_file_id", "select i.presentation_id");
+
 	/** Las presentaciones activas, las mismas que muestra el detalle. */
 	private static final String PRESENTATIONS = """
 			(select count(*) from catalog.presentation pr where pr.product_id = v.product_id and pr.is_active)
 			""";
 
 	/**
-	 * Las miniaturas de la tarjeta: las primeras 3 presentaciones activas con imagen propia, en el orden del detalle,
-	 * cada una con su imagen de menor orden. Solo para productos con más de una presentación.
+	 * Las miniaturas de la tarjeta: las primeras presentaciones activas con imagen propia, en el orden del detalle, cada
+	 * una con su imagen de menor orden. Trae 4 porque luego se quita la de la imagen principal y quedan 3. Solo para
+	 * productos con más de una presentación.
 	 */
 	private static final String THUMBNAILS = """
 			select t.product_id, t.presentation_id, t.stored_file_id
@@ -166,7 +170,7 @@ public class CatalogService {
 			  ) img on true
 			  where pr.product_id in (:ids) and pr.is_active
 			) t
-			where t.position <= 3
+			where t.position <= 4
 			order by t.product_id, t.position
 			""";
 
@@ -359,16 +363,18 @@ public class CatalogService {
 				  order by position limit :limit offset :offset
 				)
 				select v.product_id, v.slug, v.name, v.brand_name, v.partner_name, v.is_active, v.total,
-				       {mainImage} as main_file_id, {presentations} as presentations, {soldOut} as sold_out
+				       {mainImage} as main_file_id, {mainPresentation} as main_presentation_id,
+				       {presentations} as presentations, {soldOut} as sold_out
 				from page v order by v.position
 				""".replace("{order}", order)
 			.replace("{where}", where)
 			.replace("{mainImage}", MAIN_IMAGE)
+			.replace("{mainPresentation}", MAIN_PRESENTATION)
 			.replace("{presentations}", PRESENTATIONS)
 			.replace("{soldOut}", SOLD_OUT), params,
 				(rs, row) -> new SummaryRow(rs.getObject("product_id", UUID.class), rs.getString("slug"),
 						rs.getString("name"), rs.getString("brand_name"), rs.getString("partner_name"),
-						uuid(rs, "main_file_id"), rs.getInt("presentations"), rs.getBoolean("sold_out"),
+						uuid(rs, "main_file_id"), uuid(rs, "main_presentation_id"), rs.getInt("presentations"), rs.getBoolean("sold_out"),
 						rs.getBoolean("is_active"),
 						rs.getLong("total")));
 		List<UUID> several = rows.stream().filter(r -> r.presentations > 1).map(SummaryRow::productId).toList();
@@ -395,9 +401,11 @@ public class CatalogService {
 		}
 		return new ProductPage(rows.stream()
 			.map(r -> new ProductSummary(r.productId, r.slug, r.name, r.brandName, r.partnerName,
-					r.mainFileId == null ? null : images.get(r.mainFileId), r.presentations,
+					r.mainFileId == null ? null : images.get(r.mainFileId), r.mainPresentationId, r.presentations,
 					thumbnails.stream()
-						.filter(t -> t.productId.equals(r.productId) && images.containsKey(t.fileId))
+						.filter(t -> t.productId.equals(r.productId) && !t.presentationId.equals(r.mainPresentationId)
+								&& images.containsKey(t.fileId))
+						.limit(3)
 						.map(t -> new PresentationThumbnail(t.presentationId, images.get(t.fileId)))
 						.toList(),
 					r.soldOut, r.active))
@@ -547,7 +555,7 @@ public class CatalogService {
 	}
 
 	private record SummaryRow(UUID productId, String slug, String name, String brandName, String partnerName,
-			UUID mainFileId, int presentations, boolean soldOut, boolean active, long total) {
+			UUID mainFileId, UUID mainPresentationId, int presentations, boolean soldOut, boolean active, long total) {
 	}
 
 	private record ThumbnailRow(UUID productId, UUID presentationId, UUID fileId) {

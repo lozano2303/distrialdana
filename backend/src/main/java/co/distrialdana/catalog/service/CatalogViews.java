@@ -46,7 +46,7 @@ public final class CatalogViews {
 	}
 
 	public record ProductSummary(UUID productId, String slug, String name, String brandName, String partnerName,
-			String mainImageUrl, int presentationCount, List<PresentationThumbnail> presentationImages, boolean soldOut,
+			String mainImageUrl, UUID mainPresentationId, int presentationCount, List<PresentationThumbnail> presentationImages, boolean soldOut,
 			boolean isActive) {
 
 		public ProductSummary {
