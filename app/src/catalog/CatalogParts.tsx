@@ -6,12 +6,12 @@ import { Animated, FlatList, Image, Pressable, StyleSheet, Text, useWindowDimens
 
 import { messageOf, problemOf } from "../api/api";
 import { columnsFor } from "../ui/layout";
-import { colors, fontFamily, fontSize, radius, space, text, TOUCH } from "../ui/theme";
+import { colors, fontFamily, fontSize, radius, space, text } from "../ui/theme";
 import { Button, Loading, Notice } from "../ui/ui";
 import type { ProductSummary, useProducts } from "./queries";
 
-/** Cómoda con el dedo (TOUCH). */
-const THUMBNAIL = TOUCH;
+/** Tres caben sobre la imagen más angosta (unos 150 px, el celular en 2 columnas). */
+const THUMBNAIL = 44;
 
 export function useColumns(): number {
   return columnsFor(useWindowDimensions());
@@ -21,10 +21,8 @@ export function ProductCard({ product }: { product: ProductSummary }) {
   return (
     <Link asChild href={{ pathname: "/catalog/product/[slug]", params: { slug: product.slug } }}>
       <Pressable accessibilityRole="link" style={styles.card}>
-        <View style={styles.pictures}>
-          <View style={styles.main}>
-            <Picture uri={product.mainImageUrl} />
-          </View>
+        <View>
+          <Picture uri={product.mainImageUrl} />
           <Thumbnails product={product} />
         </View>
         <Text numberOfLines={2} style={text.h3}>
@@ -37,7 +35,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
 }
 
 /**
- * Las miniaturas de las presentaciones, a la derecha de la imagen (navigation-map.md#app-de-campo): hasta 3, o 2 y
+ * Las miniaturas de las presentaciones, sobre el borde derecho de la imagen (navigation-map.md#app-de-campo): hasta 3, o 2 y
  * "+N" con las que faltan. Cada una abre el detalle con esa presentación escogida.
  */
 function Thumbnails({ product }: { product: ProductSummary }) {
@@ -153,19 +151,18 @@ const styles = StyleSheet.create({
   picture: { width: "100%", aspectRatio: 1, borderRadius: radius.md, backgroundColor: colors.surface },
   large: { maxWidth: 420 },
   empty: { alignItems: "center", justifyContent: "center", backgroundColor: colors["accent-pale"] },
-  pictures: { flexDirection: "row", gap: space["2"] },
-  main: { flex: 1 },
-  thumbnails: { width: THUMBNAIL, gap: space["2"] },
+  // Sobre la imagen, para que la tarjeta no pierda tamaño
+  thumbnails: { position: "absolute", top: space["1"], right: space["1"], gap: space["1"] },
   thumbnail: {
     width: THUMBNAIL,
     height: THUMBNAIL,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 2,
+    borderColor: colors.surface,
     borderRadius: radius.md,
     overflow: "hidden",
     backgroundColor: colors.bg,
   },
   thumbnailImage: { width: "100%", height: "100%" },
-  more: { alignItems: "center", justifyContent: "center", backgroundColor: colors["accent-pale"] },
-  moreText: { fontFamily: fontFamily.button, fontSize: fontSize.small, color: colors.text },
+  more: { alignItems: "center", justifyContent: "center", backgroundColor: colors["brand-dark"] },
+  moreText: { fontFamily: fontFamily.button, fontSize: fontSize.small, color: colors["on-brand"] },
 });
