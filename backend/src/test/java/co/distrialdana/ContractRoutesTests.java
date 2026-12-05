@@ -27,16 +27,11 @@ class ContractRoutesTests {
 	 */
 	private static final String NOTICES_PANEL = "v0.2: el panel de avisos del administrador (/panel/avisos, HU-NOT-001)";
 
-	private static final String ERP_CHANGES = "v0.1: cartera y los cambios para el ERP (HU-CUS-002, corte 3)";
-
 	private static final String CUSTOMERS = "v0.1: consultar los clientes (HU-CUS-001)";
 
 	private static final String ABUSE = "v0.2: incidencias y suspensión de reservas (HU-CUS-003)";
 
 	private static final Map<String, String> NOT_BUILT_YET = Map.ofEntries(
-			Map.entry("GET /api/v1/customers/erp-changes", ERP_CHANGES),
-			Map.entry("GET /api/v1/customers/erp-changes/export", ERP_CHANGES),
-			Map.entry("POST /api/v1/customers/erp-changes/mark-exported", ERP_CHANGES),
 			Map.entry("GET /api/v1/customers/customers", CUSTOMERS),
 			Map.entry("GET /api/v1/customers/customers/{}", CUSTOMERS),
 			Map.entry("GET /api/v1/customers/customers/{}/incidents", ABUSE),
