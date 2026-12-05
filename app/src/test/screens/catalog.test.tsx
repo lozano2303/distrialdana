@@ -33,7 +33,13 @@ const lines = {
   ],
 };
 
-const summary = (name: string, slug: string, presentationCount = 1) => ({
+const thumbnails = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    presentationId: `0190a000-0000-7000-8000-00000000020${index}`,
+    url: `https://cdn.example.com/presentation-${index}.webp`,
+  }));
+
+const summary = (name: string, slug: string, presentationCount = 1, presentationImages = thumbnails(0)) => ({
   productId: `0190a000-0000-7000-8000-${slug.length.toString().padStart(12, "0")}`,
   slug,
   name,
@@ -41,6 +47,7 @@ const summary = (name: string, slug: string, presentationCount = 1) => ({
   partnerName: "Aliado A",
   mainImageUrl: null,
   presentationCount,
+  presentationImages,
   soldOut: true,
   isActive: true,
 });
@@ -181,13 +188,43 @@ describe("catálogo", () => {
     expect(screen.queryByRole("radio")).toBeNull();
   });
 
-  it("la tarjeta dice cuántas presentaciones hay cuando son varias", async () => {
-    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 3), summary("Chicles", "chicles")]));
+  it("con más de 3 presentaciones, la tarjeta muestra 2 miniaturas y cuántas faltan", async () => {
+    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 6, thumbnails(3))]));
     await renderApp("/catalog/partner/1");
 
     expect(await screen.findByText("Galletas de avena")).toBeTruthy();
-    expect(screen.getByText("3 presentaciones")).toBeTruthy();
-    expect(screen.queryByText(/1 presentaci/)).toBeNull();
+    expect(screen.getAllByRole("link", { name: /^Ver la presentación/ })).toHaveLength(2);
+    expect(screen.getByText("+4")).toBeTruthy();
+    expect(screen.getByLabelText("4 presentaciones más")).toBeTruthy();
+  });
+
+  it("con 3 presentaciones con imagen salen las 3, sin “+”; con una, ninguna", async () => {
+    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 3, thumbnails(3)), summary("Chicles", "chicles")]));
+    await renderApp("/catalog/partner/1");
+
+    expect(await screen.findByText("Chicles")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /^Ver la presentación/ })).toHaveLength(3);
+    expect(screen.queryByText(/^\+/)).toBeNull();
+  });
+
+  it("una presentación sin imagen cuenta en el “+”", async () => {
+    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 2, thumbnails(1))]));
+    await renderApp("/catalog/partner/1");
+
+    expect(await screen.findByText("Galletas de avena")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /^Ver la presentación/ })).toHaveLength(1);
+    expect(screen.getByText("+1")).toBeTruthy();
+  });
+
+  it("tocar una miniatura abre el detalle con esa presentación escogida", async () => {
+    const images = [{ presentationId: product.presentations[1].presentationId, url: "https://cdn.example.com/24.webp" }];
+    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 2, images)]));
+    await renderApp("/catalog/partner/1");
+
+    await fireEvent.press(await screen.findByRole("link", { name: /^Ver la presentación/ }));
+
+    const chosen = await screen.findByRole("radio", { name: /Galletas avena 24 × 30 g/ });
+    expect(chosen.props.accessibilityState).toMatchObject({ checked: true });
   });
 
   it("el buscador y el título se van con la lista de aliados", async () => {

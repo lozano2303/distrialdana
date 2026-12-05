@@ -133,6 +133,27 @@ export function localCatalog(db: CatalogDb, images: ImageStore) {
         size,
         page * size,
       );
+      // Las miniaturas, como la API: las primeras 3 presentaciones con imagen propia, si hay más de una presentación
+      const thumbnails = new Map<string, ProductSummary["presentationImages"]>();
+      for (const row of rows.filter((item) => item.presentations > 1)) {
+        const pictures = await db.getAllAsync<{ presentation_id: string; file_id: string; downloaded: number | null }>(
+          `select pr.presentation_id, i.file_id, (select 1 from local_image li where li.file_id = i.file_id) as downloaded
+           from presentation pr
+           join product_image i on i.image_id = (select x.image_id from product_image x where x.presentation_id = pr.presentation_id
+                                                  order by x.sort_order, x.image_id limit 1)
+           where pr.product_id = ?
+           order by pr.sort_order, pr.reference
+           limit 3`,
+          row.product_id,
+        );
+        thumbnails.set(
+          row.product_id,
+          pictures.flatMap((picture) => {
+            const url = imageUrl(picture.file_id, picture.downloaded);
+            return url ? [{ presentationId: picture.presentation_id, url }] : [];
+          }),
+        );
+      }
       return {
         items: rows.map(
           (row): ProductSummary => ({
@@ -143,6 +164,7 @@ export function localCatalog(db: CatalogDb, images: ImageStore) {
             partnerName: row.partner_name,
             mainImageUrl: imageUrl(row.file_id, row.downloaded),
             presentationCount: row.presentations,
+            presentationImages: thumbnails.get(row.product_id) ?? [],
             soldOut: false,
             isActive: true,
           }),

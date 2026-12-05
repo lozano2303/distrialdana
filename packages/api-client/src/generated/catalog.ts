@@ -533,8 +533,10 @@ export interface components {
             partnerName: string;
             /** Format: uri */
             mainImageUrl?: string | null;
-            /** @description Las presentaciones activas, las mismas que muestra el detalle. La tarjeta dice "3 presentaciones" cuando hay más de una. */
+            /** @description Las presentaciones activas, las mismas que muestra el detalle. Con más de una, la tarjeta muestra sus miniaturas y "+N" con las que faltan. */
             presentationCount: number;
+            /** @description Las primeras 3 presentaciones activas que tienen imagen propia, en el orden del detalle, con su imagen de menor orden. Vacío con una sola presentación. */
+            presentationImages: components["schemas"]["PresentationThumbnail"][];
             /** @description true si ninguna presentación tiene cajas disponibles. */
             soldOut: boolean;
             /** @description Del producto. Solo puede ser false con includeInactive. */
@@ -601,6 +603,11 @@ export interface components {
             unitsPerBox?: number;
             sortOrder?: number;
             isActive?: boolean;
+        };
+        PresentationThumbnail: {
+            presentationId: components["schemas"]["Uuid"];
+            /** Format: uri */
+            url: string;
         };
         ProductImage: {
             imageId: number;

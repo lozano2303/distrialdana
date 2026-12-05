@@ -11,7 +11,8 @@ import { colors, radius, space, text, TOUCH } from "../../../../ui/theme";
 import { Loading, Notice } from "../../../../ui/ui";
 
 export default function ProductScreen() {
-  const { slug } = useLocalSearchParams<{ slug: string }>();
+  // presentation: la que se tocó en la miniatura de la tarjeta
+  const { slug, presentation } = useLocalSearchParams<{ slug: string; presentation?: string }>();
   const product = useProduct(slug);
 
   if (product.isPending) return <Loading />;
@@ -31,7 +32,17 @@ export default function ProductScreen() {
   }
 
   const { name, brand, description, images, presentations } = product.data;
-  return <ProductDetail key={product.data.productId} brand={brand.name} description={description} images={images} name={name} presentations={presentations} />;
+  return (
+    <ProductDetail
+      key={`${product.data.productId}-${presentation ?? ""}`}
+      brand={brand.name}
+      description={description}
+      images={images}
+      initial={presentation}
+      name={name}
+      presentations={presentations}
+    />
+  );
 }
 
 type Detail = NonNullable<ReturnType<typeof useProduct>["data"]>;
@@ -56,14 +67,16 @@ function ProductDetail({
   description,
   images,
   presentations,
+  initial,
 }: {
+  initial?: string;
   name: string;
   brand: string;
   description?: string | null;
   images: Detail["images"];
   presentations: Detail["presentations"];
 }) {
-  const [selectedId, setSelectedId] = useState(presentations[0]?.presentationId);
+  const [selectedId, setSelectedId] = useState(initial ?? presentations[0]?.presentationId);
   const selected = presentations.find((presentation) => presentation.presentationId === selectedId) ?? presentations[0];
   const picture = imageFor(images, selected?.presentationId);
 

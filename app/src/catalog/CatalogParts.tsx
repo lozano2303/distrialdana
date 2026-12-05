@@ -6,9 +6,12 @@ import { Animated, FlatList, Image, Pressable, StyleSheet, Text, useWindowDimens
 
 import { messageOf, problemOf } from "../api/api";
 import { columnsFor } from "../ui/layout";
-import { colors, fontFamily, fontSize, radius, space, text } from "../ui/theme";
+import { colors, fontFamily, fontSize, radius, space, text, TOUCH } from "../ui/theme";
 import { Button, Loading, Notice } from "../ui/ui";
 import type { ProductSummary, useProducts } from "./queries";
+
+/** Cómoda con el dedo (TOUCH). */
+const THUMBNAIL = TOUCH;
 
 export function useColumns(): number {
   return columnsFor(useWindowDimensions());
@@ -18,11 +21,11 @@ export function ProductCard({ product }: { product: ProductSummary }) {
   return (
     <Link asChild href={{ pathname: "/catalog/product/[slug]", params: { slug: product.slug } }}>
       <Pressable accessibilityRole="link" style={styles.card}>
-        <View>
-          <Picture uri={product.mainImageUrl} />
-          {product.presentationCount > 1 ? (
-            <Text style={styles.badge}>{`${product.presentationCount} presentaciones`}</Text>
-          ) : null}
+        <View style={styles.pictures}>
+          <View style={styles.main}>
+            <Picture uri={product.mainImageUrl} />
+          </View>
+          <Thumbnails product={product} />
         </View>
         <Text numberOfLines={2} style={text.h3}>
           {product.name}
@@ -30,6 +33,37 @@ export function ProductCard({ product }: { product: ProductSummary }) {
         <Text style={text.small}>{product.brandName}</Text>
       </Pressable>
     </Link>
+  );
+}
+
+/**
+ * Las miniaturas de las presentaciones, a la derecha de la imagen (navigation-map.md#app-de-campo): hasta 3, o 2 y
+ * "+N" con las que faltan. Cada una abre el detalle con esa presentación escogida.
+ */
+function Thumbnails({ product }: { product: ProductSummary }) {
+  const { presentationCount: count, presentationImages: images } = product;
+  if (count <= 1) return null;
+  const shown = images.length === count && count <= 3 ? images : images.slice(0, 2);
+  const rest = count - shown.length;
+  return (
+    <View style={styles.thumbnails}>
+      {shown.map((image, index) => (
+        <Link
+          key={image.presentationId}
+          asChild
+          href={{ pathname: "/catalog/product/[slug]", params: { slug: product.slug, presentation: image.presentationId } }}
+        >
+          <Pressable accessibilityLabel={`Ver la presentación ${index + 1} de ${count}`} accessibilityRole="link" style={styles.thumbnail}>
+            <Image accessibilityIgnoresInvertColors resizeMode="contain" source={{ uri: image.url }} style={styles.thumbnailImage} />
+          </Pressable>
+        </Link>
+      ))}
+      {rest > 0 ? (
+        <View accessibilityLabel={`${rest} presentaciones más`} style={[styles.thumbnail, styles.more]}>
+          <Text style={styles.moreText}>{`+${rest}`}</Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -119,18 +153,19 @@ const styles = StyleSheet.create({
   picture: { width: "100%", aspectRatio: 1, borderRadius: radius.md, backgroundColor: colors.surface },
   large: { maxWidth: 420 },
   empty: { alignItems: "center", justifyContent: "center", backgroundColor: colors["accent-pale"] },
-  // Como en el prototipo: sobre la imagen, arriba a la izquierda
-  badge: {
-    position: "absolute",
-    top: space["2"],
-    left: space["2"],
-    paddingHorizontal: space["2"],
-    paddingVertical: space["1"],
-    borderRadius: radius.pill,
+  pictures: { flexDirection: "row", gap: space["2"] },
+  main: { flex: 1 },
+  thumbnails: { width: THUMBNAIL, gap: space["2"] },
+  thumbnail: {
+    width: THUMBNAIL,
+    height: THUMBNAIL,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
     overflow: "hidden",
-    backgroundColor: colors["brand-dark"],
-    color: colors["on-brand"],
-    fontFamily: fontFamily.button,
-    fontSize: fontSize.small,
+    backgroundColor: colors.bg,
   },
+  thumbnailImage: { width: "100%", height: "100%" },
+  more: { alignItems: "center", justifyContent: "center", backgroundColor: colors["accent-pale"] },
+  moreText: { fontFamily: fontFamily.button, fontSize: fontSize.small, color: colors.text },
 });
