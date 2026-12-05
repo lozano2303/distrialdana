@@ -3,7 +3,10 @@ package co.distrialdana.customers.service;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -12,6 +15,8 @@ import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +25,7 @@ import co.distrialdana.customers.QuickReviewRequested;
 import co.distrialdana.customers.persistence.BusinessRegistration;
 import co.distrialdana.customers.persistence.BusinessRegistrationBranch;
 import co.distrialdana.customers.persistence.BusinessRegistrationRepository;
+import co.distrialdana.customers.persistence.RegistrationStatus;
 import co.distrialdana.customers.service.RegistrationViews.MyRegistrationView;
 import co.distrialdana.locations.Municipalities;
 import co.distrialdana.platform.ApiException;
@@ -48,10 +54,13 @@ public class BusinessRegistrationService {
 
 	private final ApplicationEventPublisher events;
 
+	private final NamedParameterJdbcTemplate jdbc;
+
 	private final Clock clock;
 
 	BusinessRegistrationService(BusinessRegistrationRepository registrations, Municipalities municipalities,
-			RateLimiter limiter, ApplicationEventPublisher events, Clock clock) {
+			RateLimiter limiter, ApplicationEventPublisher events, NamedParameterJdbcTemplate jdbc, Clock clock) {
+		this.jdbc = jdbc;
 		this.registrations = registrations;
 		this.municipalities = municipalities;
 		this.limiter = limiter;
@@ -104,12 +113,34 @@ public class BusinessRegistrationService {
 			throw alreadyOpen();
 		}
 		events.publishEvent(new BusinessRegistrationSubmitted(registration.getId(), userId, municipalityIds));
-		return RegistrationViews.mine(registration);
+		return RegistrationViews.mine(registration, Map.of());
 	}
 
 	@Transactional(readOnly = true)
 	public MyRegistrationView mine(UUID userId) {
-		return RegistrationViews.mine(latest(userId));
+		BusinessRegistration registration = latest(userId);
+		return RegistrationViews.mine(registration, registration.getStatus() == RegistrationStatus.approved
+				? states(registration.getBranches().stream().map(BusinessRegistrationBranch::getCustomerId).toList())
+				: Map.of());
+	}
+
+	/** La agencia de cada cliente unido y si puede reservar: activo y sin reservas suspendidas (CA10). */
+	private Map<UUID, RegistrationViews.CustomerState> states(List<UUID> customerIds) {
+		Map<UUID, RegistrationViews.CustomerState> states = new HashMap<>();
+		List<UUID> ids = customerIds.stream().filter(Objects::nonNull).toList();
+		if (ids.isEmpty()) {
+			return states;
+		}
+		jdbc.query("""
+				select c.customer_id, c.agency_id, c.is_active
+				       and not exists (select 1 from customers.customer_reservation_suspension x
+				                       where x.customer_id = c.customer_id and x.lifted_at is null) as can_reserve
+				from customers.customer c where c.customer_id in (:ids)""", new MapSqlParameterSource("ids", ids),
+				row -> {
+					states.put(row.getObject("customer_id", UUID.class),
+							new RegistrationViews.CustomerState(row.getInt("agency_id"), row.getBoolean("can_reserve")));
+				});
+		return states;
 	}
 
 	@Transactional

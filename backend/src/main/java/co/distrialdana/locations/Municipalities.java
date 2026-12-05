@@ -1,7 +1,9 @@
 package co.distrialdana.locations;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -32,6 +34,32 @@ public class Municipalities {
 				new MapSqlParameterSource("ids", unknown), Integer.class);
 		known.forEach(unknown::remove);
 		return unknown;
+	}
+
+	/** La agencia activa que atiende cada municipio; los que no tienen agencia no aparecen. */
+	@Transactional(readOnly = true)
+	public Map<Integer, Integer> agencies(Collection<Integer> municipalityIds) {
+		Map<Integer, Integer> agencies = new HashMap<>();
+		if (municipalityIds.isEmpty()) {
+			return agencies;
+		}
+		jdbc.query("""
+				select c.municipality_id, c.agency_id from locations.agency_coverage c
+				join locations.agency a using (agency_id)
+				where a.is_active and c.municipality_id in (:ids)""",
+				new MapSqlParameterSource("ids", Set.copyOf(municipalityIds)),
+				row -> {
+					agencies.put(row.getInt("municipality_id"), row.getInt("agency_id"));
+				});
+		return agencies;
+	}
+
+	/** Los municipios que atiende una agencia; vacío si no existe o no atiende ninguno. */
+	@Transactional(readOnly = true)
+	public Set<Integer> servedBy(int agencyId) {
+		return new TreeSet<>(jdbc.queryForList(
+				"select municipality_id from locations.agency_coverage where agency_id = :agencyId",
+				new MapSqlParameterSource("agencyId", agencyId), Integer.class));
 	}
 
 }
