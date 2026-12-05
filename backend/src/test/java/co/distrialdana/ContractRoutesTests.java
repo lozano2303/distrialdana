@@ -27,7 +27,28 @@ class ContractRoutesTests {
 	 */
 	private static final String NOTICES_PANEL = "v0.2: el panel de avisos del administrador (/panel/avisos, HU-NOT-001)";
 
+	private static final String REVIEW = "v0.1: la revisión de los registros del negocio (HU-CUS-002, corte 2)";
+
+	private static final String ERP_CHANGES = "v0.1: cartera y los cambios para el ERP (HU-CUS-002, corte 3)";
+
+	private static final String CUSTOMERS = "v0.1: consultar los clientes (HU-CUS-001)";
+
+	private static final String ABUSE = "v0.2: incidencias y suspensión de reservas (HU-CUS-003)";
+
 	private static final Map<String, String> NOT_BUILT_YET = Map.ofEntries(
+			Map.entry("GET /api/v1/customers/business-registrations", REVIEW),
+			Map.entry("GET /api/v1/customers/business-registrations/{}", REVIEW),
+			Map.entry("POST /api/v1/customers/business-registrations/{}/approve", REVIEW),
+			Map.entry("POST /api/v1/customers/business-registrations/{}/send-to-credit", REVIEW),
+			Map.entry("POST /api/v1/customers/business-registrations/{}/reject", REVIEW),
+			Map.entry("GET /api/v1/customers/erp-changes", ERP_CHANGES),
+			Map.entry("GET /api/v1/customers/erp-changes/export", ERP_CHANGES),
+			Map.entry("POST /api/v1/customers/erp-changes/mark-exported", ERP_CHANGES),
+			Map.entry("GET /api/v1/customers/customers", CUSTOMERS),
+			Map.entry("GET /api/v1/customers/customers/{}", CUSTOMERS),
+			Map.entry("GET /api/v1/customers/customers/{}/incidents", ABUSE),
+			Map.entry("GET /api/v1/customers/customers/{}/reservation-suspensions", ABUSE),
+			Map.entry("POST /api/v1/customers/customers/{}/reservation-suspensions/lift", ABUSE),
 			Map.entry("POST /api/v1/security/auth/reauthenticate", "v0.3: firmar órdenes de compra (ADR-015)"),
 			Map.entry("GET /api/v1/notifications/types", NOTICES_PANEL),
 			Map.entry("PATCH /api/v1/notifications/types/{}", NOTICES_PANEL),
