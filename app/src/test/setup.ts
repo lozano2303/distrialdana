@@ -4,6 +4,7 @@ import * as SecureStore from "expo-secure-store";
 
 import { tokens } from "../api/api";
 import { setNetwork } from "./network";
+import { resetSharedDevice } from "./offlineDevice";
 
 // El primer render de expo-router compila muchas rutas; en WSL sobre /mnt/c tarda varios segundos
 configure({ asyncUtilTimeout: 10_000 });
@@ -24,6 +25,10 @@ jest.mock("expo-secure-store", () => {
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock no deja usar los imports de arriba
 jest.mock("@react-native-community/netinfo", () => require("./network").netInfoMock);
 
+// El catálogo descargado: SQLite de Node en una carpeta temporal nueva en cada prueba (src/test/offlineDevice.ts)
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock no deja usar los imports de arriba
+jest.mock("../offline/platform", () => ({ deviceStorage: () => require("./offlineDevice").sharedDevice() }));
+
 // Los íconos son decorativos y lucide-react-native solo publica ESM (.mjs), que Jest no transforma: se dibujan vacíos
 jest.mock("lucide-react-native", () => new Proxy({}, { get: (_target, name) => (name === "__esModule" ? true : () => null) }));
 
@@ -35,6 +40,7 @@ jest.mock("@expo-google-fonts/inter", () => ({}));
 beforeEach(() => {
   (SecureStore as unknown as { __saved: Map<string, string> }).__saved.clear();
   setNetwork(true);
+  resetSharedDevice();
 });
 
 afterEach(() => {

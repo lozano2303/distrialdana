@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -417,6 +418,19 @@ class CatalogControllerTests {
 	}
 
 	@Test
+	void theListSaysHowManyActivePresentationsAProductHas() {
+		UUID productId = product("Chicles " + tag, "chicles");
+		presentation(productId, "REF-A", "CHICLE X12", 3, 1);
+		presentation(productId, "REF-B", "CHICLE X24", 3, 2);
+		UUID retired = presentation(productId, "REF-C", "CHICLE X48", 3, 3);
+		jdbc.update("update catalog.presentation set is_active = false where presentation_id = ?", retired);
+
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[0].presentationCount", count -> count.assertThat().isEqualTo(2));
+	}
+
+	@Test
 	void inactiveOrUnknownProductsAreNotFound() {
 		UUID productId = product("Galletas de avena " + tag, "galletas-de-avena");
 		presentation(productId, "REF-A", "GALL AVENA X6", 7, 1);
@@ -456,6 +470,53 @@ class CatalogControllerTests {
 				.containsExactly(ofPresentation.toString(), general.toString()))
 			.hasPathSatisfying("$.images[0].presentationId",
 					id -> id.assertThat().isEqualTo(presentationId.toString()));
+	}
+
+	@Test
+	void thumbnailsFollowTheDetailOrderWithoutTheMainImagePresentation() {
+		UUID productId = product("Tumix " + tag, "tumix");
+		List<UUID> presentations = new ArrayList<>();
+		List<String> urls = new ArrayList<>();
+		for (int i = 1; i <= 5; i++) {
+			UUID presentationId = presentation(productId, "REF-" + i, "TUMIX " + i, 3, 6 - i);
+			presentations.add(presentationId);
+			if (i == 4) {
+				continue; // sin imagen propia: no sale miniatura
+			}
+			UUID file = upload("tumix-" + i);
+			jdbc.update("insert into catalog.product_image (product_id, presentation_id, stored_file_id, sort_order) values (?, ?, ?, ?)",
+					productId, presentationId, file, 6 - i);
+			urls.add(storedFiles.publicUrl(file).orElseThrow());
+		}
+		// La de mayor orden se retira: no cuenta ni sale
+		jdbc.update("update catalog.presentation set is_active = false where presentation_id = ?", presentations.get(0));
+
+		// Orden del detalle (sort_order): REF-5, REF-4 (sin imagen), REF-3, REF-2. La imagen principal es la de REF-5
+		// (la de menor orden), así que su miniatura no se repite.
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[0].presentationCount", count -> count.assertThat().isEqualTo(4))
+			.hasPathSatisfying("$.items[0].mainImageUrl", url -> url.assertThat().isEqualTo(urls.get(3)))
+			.hasPathSatisfying("$.items[0].mainPresentationId",
+					id -> id.assertThat().isEqualTo(presentations.get(4).toString()))
+			.hasPathSatisfying("$.items[0].presentationImages[*].presentationId",
+					ids -> ids.assertThat()
+						.asList()
+						.containsExactly(presentations.get(2).toString(), presentations.get(1).toString()))
+			.hasPathSatisfying("$.items[0].presentationImages[0].url",
+					url -> url.assertThat().isEqualTo(urls.get(2)));
+	}
+
+	@Test
+	void aProductWithOnePresentationHasNoThumbnails() {
+		UUID productId = product("Solo una " + tag, "solo-una");
+		UUID presentationId = presentation(productId, "REF-A", "SOLA X6", 3, 1);
+		jdbc.update("insert into catalog.product_image (product_id, presentation_id, stored_file_id, sort_order) values (?, ?, ?, 0)",
+				productId, presentationId, upload("sola"));
+
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[0].presentationImages", images -> images.assertThat().asList().isEmpty());
 	}
 
 	private UUID upload(String name) {

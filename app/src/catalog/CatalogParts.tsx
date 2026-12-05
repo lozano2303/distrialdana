@@ -6,19 +6,33 @@ import { Animated, FlatList, Image, Pressable, StyleSheet, Text, useWindowDimens
 
 import { messageOf, problemOf } from "../api/api";
 import { columnsFor } from "../ui/layout";
-import { colors, radius, space, text } from "../ui/theme";
+import { colors, fontFamily, fontSize, radius, space, text } from "../ui/theme";
 import { Button, Loading, Notice } from "../ui/ui";
 import type { ProductSummary, useProducts } from "./queries";
+
+/** Tres caben sobre la imagen más angosta (unos 150 px, el celular en 2 columnas). */
+const THUMBNAIL = 44;
 
 export function useColumns(): number {
   return columnsFor(useWindowDimensions());
 }
 
+/** El detalle, con una presentación escogida si se sabe cuál. */
+function detailOf(slug: string, presentation: string | null) {
+  return {
+    pathname: "/catalog/product/[slug]" as const,
+    params: presentation ? { slug, presentation } : { slug },
+  };
+}
+
 export function ProductCard({ product }: { product: ProductSummary }) {
   return (
-    <Link asChild href={{ pathname: "/catalog/product/[slug]", params: { slug: product.slug } }}>
+    <Link asChild href={detailOf(product.slug, product.mainPresentationId)}>
       <Pressable accessibilityRole="link" style={styles.card}>
-        <Picture uri={product.mainImageUrl} />
+        <View>
+          <Picture uri={product.mainImageUrl} />
+          <Thumbnails product={product} />
+        </View>
         <Text numberOfLines={2} style={text.h3}>
           {product.name}
         </Text>
@@ -28,7 +42,36 @@ export function ProductCard({ product }: { product: ProductSummary }) {
   );
 }
 
-export function Picture({ uri, large = false }: { uri?: string | null; large?: boolean }) {
+/**
+ * Las miniaturas de las presentaciones, sobre el borde derecho de la imagen (navigation-map.md#app-de-campo): hasta 3, o 2 y
+ * "+N" con las que faltan. Cada una abre el detalle con esa presentación escogida.
+ */
+function Thumbnails({ product }: { product: ProductSummary }) {
+  const { presentationCount: count, presentationImages: images } = product;
+  // Las otras presentaciones: la de la imagen principal ya se ve
+  const others = count - (product.mainPresentationId ? 1 : 0);
+  if (count <= 1 || others <= 0) return null;
+  const shown = images.length === others && others <= 3 ? images : images.slice(0, 2);
+  const rest = others - shown.length;
+  return (
+    <View style={styles.thumbnails}>
+      {shown.map((image, index) => (
+        <Link key={image.presentationId} asChild href={detailOf(product.slug, image.presentationId)}>
+          <Pressable accessibilityLabel={`Ver la presentación ${index + 1} de ${count}`} accessibilityRole="link" style={styles.thumbnail}>
+            <Image accessibilityIgnoresInvertColors resizeMode="contain" source={{ uri: image.url }} style={styles.thumbnailImage} />
+          </Pressable>
+        </Link>
+      ))}
+      {rest > 0 ? (
+        <View accessibilityLabel={`${rest} presentaciones más`} style={[styles.thumbnail, styles.more]}>
+          <Text style={styles.moreText}>{`+${rest}`}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+export function Picture({ uri, large = false, label }: { uri?: string | null; large?: boolean; label?: string }) {
   if (!uri) {
     return (
       <View accessibilityLabel="Sin imagen" style={[styles.picture, large && styles.large, styles.empty]}>
@@ -36,7 +79,15 @@ export function Picture({ uri, large = false }: { uri?: string | null; large?: b
       </View>
     );
   }
-  return <Image accessibilityIgnoresInvertColors resizeMode="contain" source={{ uri }} style={[styles.picture, large && styles.large]} />;
+  return (
+    <Image
+      accessibilityIgnoresInvertColors
+      accessibilityLabel={label}
+      resizeMode="contain"
+      source={{ uri }}
+      style={[styles.picture, large && styles.large]}
+    />
+  );
 }
 
 /** La lista de productos de una consulta, con su vacío, su error y "Cargar más". */
@@ -106,4 +157,18 @@ const styles = StyleSheet.create({
   picture: { width: "100%", aspectRatio: 1, borderRadius: radius.md, backgroundColor: colors.surface },
   large: { maxWidth: 420 },
   empty: { alignItems: "center", justifyContent: "center", backgroundColor: colors["accent-pale"] },
+  // Sobre la imagen, para que la tarjeta no pierda tamaño
+  thumbnails: { position: "absolute", top: space["1"], right: space["1"], gap: space["1"] },
+  thumbnail: {
+    width: THUMBNAIL,
+    height: THUMBNAIL,
+    borderWidth: 2,
+    borderColor: colors.surface,
+    borderRadius: radius.md,
+    overflow: "hidden",
+    backgroundColor: colors.bg,
+  },
+  thumbnailImage: { width: "100%", height: "100%" },
+  more: { alignItems: "center", justifyContent: "center", backgroundColor: colors["brand-dark"] },
+  moreText: { fontFamily: fontFamily.button, fontSize: fontSize.small, color: colors["on-brand"] },
 });

@@ -5,11 +5,36 @@ import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { messageOf, problemOf } from "../../../api/api";
 import { usePartners } from "../../../catalog/queries";
+import { shortDate, useOfflineCatalog } from "../../../offline/OfflineCatalog";
+import { useSession } from "../../../session/SessionProvider";
+import { useOnline } from "../../../ui/ConnectionBanner";
 import { colors, radius, space, text, TOUCH } from "../../../ui/theme";
 import { Loading, Notice, Screen } from "../../../ui/ui";
 
 export default function CatalogScreen() {
   const partners = usePartners();
+  const { local, state } = useOfflineCatalog();
+  const { session } = useSession();
+  const online = useOnline();
+  const enteredOffline = session.status === "authenticated" && session.offline === true;
+  const savedOn = state.status === "ready" || state.status === "interrupted" ? state.updatedAt : null;
+
+  // Sin internet y sin nada descargado, el catálogo no se puede ver (12-ux-ui/interaction-patterns.md)
+  if (!local && (enteredOffline || !online)) {
+    return (
+      <Screen>
+        <Notice tone="warning">
+          Todavía no has descargado el catálogo, y sin internet no se puede ver. Descárgalo cuando tengas internet.
+        </Notice>
+        <Link asChild href="/downloads">
+          <Pressable accessibilityRole="link" style={styles.partner}>
+            <Text style={[text.h3, styles.grow]}>Ir a Descargas</Text>
+            <ChevronRight color={colors["text-muted"]} />
+          </Pressable>
+        </Link>
+      </Screen>
+    );
+  }
 
   // El buscador y el título van dentro de la lista y se van con ella al desplazarse (12-ux-ui/design-system.md#otros)
   const header = (
@@ -23,6 +48,7 @@ export default function CatalogScreen() {
       <Text accessibilityRole="header" style={text.h2}>
         Aliados
       </Text>
+      {local && savedOn ? <Text style={text.small}>Catálogo del {shortDate(savedOn)}</Text> : null}
     </View>
   );
 

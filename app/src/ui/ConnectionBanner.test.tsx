@@ -20,3 +20,10 @@ it("sin red aparece y se va cuando vuelve", async () => {
   await act(async () => setNetwork(true));
   expect(screen.queryByText(/Sin conexión/)).toBeNull();
 });
+
+it("con el catálogo descargado dice de cuándo es", async () => {
+  await render(<ConnectionBanner savedOn="2026-11-20T11:10:00Z" />);
+
+  await act(async () => setNetwork(false));
+  expect(screen.getByText(/^Sin conexión · Catálogo guardado el 20 nov, \d+:10 [ap]\. m\.$/)).toBeTruthy();
+});

@@ -96,6 +96,47 @@ describe("quién usa la app", () => {
   });
 });
 
+describe("sin internet", () => {
+  /** Entra una vez con red (así queda guardado el perfil) y luego se queda sin red. */
+  async function signedInBeforeThenOffline() {
+    await serve((request) => (pathOf(request).endsWith("/partners") ? json(200, { items: [] }) : undefined), { me: merchandiser });
+    await renderApp("/account");
+    await screen.findByText("Marta Ruiz");
+    globalThis.fetch = jest.fn(async () => {
+      throw new TypeError("Network request failed");
+    }) as typeof fetch;
+  }
+
+  it("con el perfil guardado entra sin pedir ingresar ni reintentar", async () => {
+    await signedInBeforeThenOffline();
+
+    await renderApp("/account");
+
+    expect(await screen.findByText("Marta Ruiz")).toBeTruthy();
+    expect(screen.getByText("Mercaderista")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+  });
+
+  it("si nunca descargó el catálogo, lo dice y lleva a Descargas", async () => {
+    await signedInBeforeThenOffline();
+
+    await renderApp("/catalog");
+
+    expect(await screen.findByText(/Todavía no has descargado el catálogo/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ir a Descargas" })).toBeTruthy();
+  });
+
+  it("cerrar sesión borra también el perfil guardado", async () => {
+    await signedInBeforeThenOffline();
+    await renderApp("/account");
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Cerrar sesión" }));
+
+    expect(await screen.findByRole("button", { name: "Ingresar" })).toBeTruthy();
+    expect(await SecureStore.getItemAsync("profile")).toBeNull();
+  });
+});
+
 describe("cuenta", () => {
   it("muestra el nombre y el rol, y cerrar sesión borra el token del dispositivo", async () => {
     const calls = await serve(undefined, { me: merchandiser });

@@ -33,13 +33,28 @@ const lines = {
   ],
 };
 
-const summary = (name: string, slug: string) => ({
+const thumbnails = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    presentationId: `0190a000-0000-7000-8000-00000000020${index}`,
+    url: `https://cdn.example.com/presentation-${index}.webp`,
+  }));
+
+const summary = (
+  name: string,
+  slug: string,
+  presentationCount = 1,
+  presentationImages = thumbnails(0),
+  mainPresentationId: string | null = null,
+) => ({
   productId: `0190a000-0000-7000-8000-${slug.length.toString().padStart(12, "0")}`,
   slug,
   name,
   brandName: "Marca B",
   partnerName: "Aliado A",
   mainImageUrl: null,
+  mainPresentationId,
+  presentationCount,
+  presentationImages,
   soldOut: true,
   isActive: true,
 });
@@ -55,7 +70,16 @@ const product = {
   brand: { brandId: 5, name: "Marca B", isActive: true },
   segmentId: 100,
   isActive: true,
-  images: [],
+  images: [
+    { imageId: 1, fileId: "0190a000-0000-7000-8000-0000000000f1", presentationId: null, url: "https://cdn.example.com/general.webp", sortOrder: 1 },
+    {
+      imageId: 2,
+      fileId: "0190a000-0000-7000-8000-0000000000f2",
+      presentationId: "0190a000-0000-7000-8000-000000000201",
+      url: "https://cdn.example.com/24.webp",
+      sortOrder: 2,
+    },
+  ],
   presentations: [
     {
       presentationId: "0190a000-0000-7000-8000-000000000200",
@@ -87,13 +111,13 @@ function scroll(list: ReturnType<typeof screen.getByTestId>, y: number) {
   });
 }
 
-function catalogServer(products = page([summary("Galletas de avena", "galletas-de-avena")])) {
+function catalogServer(products = page([summary("Galletas de avena", "galletas-de-avena")]), detail: unknown = product) {
   return serve((request) => {
     const path = pathOf(request);
     if (path.endsWith("/catalog/partners")) return json(200, partners);
     if (path.endsWith("/catalog/lines")) return json(200, lines);
     if (path.endsWith("/catalog/products")) return json(200, products);
-    if (path.endsWith("/product-pages/galletas-de-avena")) return json(200, product);
+    if (path.endsWith("/product-pages/galletas-de-avena")) return json(200, detail);
     return undefined;
   });
 }
@@ -130,12 +154,104 @@ describe("catálogo", () => {
 
     await renderApp("/catalog/product/galletas-de-avena");
 
-    expect(await screen.findByText("Galletas avena 12 × 30 g")).toBeTruthy();
-    expect(screen.getByText("Caja × 12 · Bolsa de 12 unidades")).toBeTruthy();
-    expect(screen.getByText("Ref. REF-0001")).toBeTruthy();
+    expect(await screen.findByText("Presentaciones disponibles (2)")).toBeTruthy();
+    const info = within(screen.getByLabelText("Información adicional"));
+    expect(info.getByText("Galletas avena 12 × 30 g")).toBeTruthy();
+    expect(info.getByText("REF-0001")).toBeTruthy();
+    expect(info.getByText("Bolsa de 12 unidades")).toBeTruthy();
+    expect(info.getByText("Caja × 12")).toBeTruthy();
     expect(screen.queryByText(/\$/)).toBeNull();
     expect(screen.queryByText(/37/)).toBeNull();
-    expect(screen.queryByText(/agotad|disponible/i)).toBeNull();
+    expect(screen.queryByText(/agotad|cajas disponibles/i)).toBeNull();
+  });
+
+  it("al escoger otra presentación cambian la imagen y la información", async () => {
+    await catalogServer();
+    await renderApp("/catalog/product/galletas-de-avena");
+
+    const first = await screen.findByRole("radio", { name: /Galletas avena 12 × 30 g/ });
+    expect(first.props.accessibilityState).toMatchObject({ checked: true });
+    // Sin imagen propia, la del producto
+    expect(screen.getByLabelText("Imagen de Galletas avena 12 × 30 g").props.source).toEqual({ uri: "https://cdn.example.com/general.webp" });
+
+    await fireEvent.press(screen.getByRole("radio", { name: /Galletas avena 24 × 30 g/ }));
+
+    expect(screen.getByRole("radio", { name: /Galletas avena 24 × 30 g/ }).props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByRole("radio", { name: /Galletas avena 12 × 30 g/ }).props.accessibilityState).toMatchObject({ checked: false });
+    expect(screen.getByLabelText("Imagen de Galletas avena 24 × 30 g").props.source).toEqual({ uri: "https://cdn.example.com/24.webp" });
+    const info = within(screen.getByLabelText("Información adicional"));
+    expect(info.getByText("REF-0002")).toBeTruthy();
+    expect(info.getByText("Caja × 24")).toBeTruthy();
+    // Sin empaque, no sale la fila
+    expect(info.queryByText("Empaque")).toBeNull();
+  });
+
+  it("con una sola presentación no hay selector, solo la información", async () => {
+    await catalogServer(undefined, { ...product, presentations: [product.presentations[0]] });
+    await renderApp("/catalog/product/galletas-de-avena");
+
+    expect(await screen.findByLabelText("Información adicional")).toBeTruthy();
+    expect(screen.queryByText(/Presentaciones disponibles/)).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("con más de 3 presentaciones, la tarjeta muestra 2 miniaturas y cuántas faltan", async () => {
+    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 6, thumbnails(3))]));
+    await renderApp("/catalog/partner/1");
+
+    expect(await screen.findByText("Galletas de avena")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /^Ver la presentación/ })).toHaveLength(2);
+    expect(screen.getByText("+4")).toBeTruthy();
+    expect(screen.getByLabelText("4 presentaciones más")).toBeTruthy();
+  });
+
+  it("con 3 presentaciones con imagen salen las 3, sin “+”; con una, ninguna", async () => {
+    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 3, thumbnails(3)), summary("Chicles", "chicles")]));
+    await renderApp("/catalog/partner/1");
+
+    expect(await screen.findByText("Chicles")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /^Ver la presentación/ })).toHaveLength(3);
+    expect(screen.queryByText(/^\+/)).toBeNull();
+  });
+
+  it("la presentación de la imagen principal no cuenta en las miniaturas", async () => {
+    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 3, thumbnails(2), "0190a000-0000-7000-8000-000000000299")]));
+    await renderApp("/catalog/partner/1");
+
+    expect(await screen.findByText("Galletas de avena")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /^Ver la presentación/ })).toHaveLength(2);
+    expect(screen.queryByText(/^\+/)).toBeNull();
+  });
+
+  it("tocar la tarjeta abre el detalle con la presentación de su imagen", async () => {
+    const main = product.presentations[1].presentationId;
+    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 2, thumbnails(0), main)]));
+    await renderApp("/catalog/partner/1");
+
+    await fireEvent.press(await screen.findByText("Galletas de avena"));
+
+    const chosen = await screen.findByRole("radio", { name: /Galletas avena 24 × 30 g/ });
+    expect(chosen.props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  it("una presentación sin imagen cuenta en el “+”", async () => {
+    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 2, thumbnails(1))]));
+    await renderApp("/catalog/partner/1");
+
+    expect(await screen.findByText("Galletas de avena")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /^Ver la presentación/ })).toHaveLength(1);
+    expect(screen.getByText("+1")).toBeTruthy();
+  });
+
+  it("tocar una miniatura abre el detalle con esa presentación escogida", async () => {
+    const images = [{ presentationId: product.presentations[1].presentationId, url: "https://cdn.example.com/24.webp" }];
+    await catalogServer(page([summary("Galletas de avena", "galletas-de-avena", 2, images)]));
+    await renderApp("/catalog/partner/1");
+
+    await fireEvent.press(await screen.findByRole("link", { name: /^Ver la presentación/ }));
+
+    const chosen = await screen.findByRole("radio", { name: /Galletas avena 24 × 30 g/ });
+    expect(chosen.props.accessibilityState).toMatchObject({ checked: true });
   });
 
   it("el buscador y el título se van con la lista de aliados", async () => {
