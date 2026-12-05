@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -25,6 +26,7 @@ import co.distrialdana.catalog.service.CatalogViews.ImageView;
 import co.distrialdana.catalog.service.CatalogViews.LineView;
 import co.distrialdana.catalog.service.CatalogViews.PageInfo;
 import co.distrialdana.catalog.service.CatalogViews.PartnerView;
+import co.distrialdana.catalog.service.CatalogViews.PresentationThumbnail;
 import co.distrialdana.catalog.service.CatalogViews.PresentationView;
 import co.distrialdana.catalog.service.CatalogViews.ProductPage;
 import co.distrialdana.catalog.service.CatalogViews.ProductSummary;
@@ -140,6 +142,36 @@ public class CatalogService {
 			(select i.stored_file_id from catalog.product_image i
 			 where i.product_id = v.product_id and i.removed_at is null
 			 order by (i.presentation_id is not null), i.sort_order, i.product_image_id limit 1)
+			""";
+
+	/** La presentación de la imagen principal, si es de una. */
+	private static final String MAIN_PRESENTATION = MAIN_IMAGE.replace("select i.stored_file_id", "select i.presentation_id");
+
+	/** Las presentaciones activas, las mismas que muestra el detalle. */
+	private static final String PRESENTATIONS = """
+			(select count(*) from catalog.presentation pr where pr.product_id = v.product_id and pr.is_active)
+			""";
+
+	/**
+	 * Las miniaturas de la tarjeta: las primeras presentaciones activas con imagen propia, en el orden del detalle, cada
+	 * una con su imagen de menor orden. Trae 4 porque luego se quita la de la imagen principal y quedan 3. Solo para
+	 * productos con más de una presentación.
+	 */
+	private static final String THUMBNAILS = """
+			select t.product_id, t.presentation_id, t.stored_file_id
+			from (
+			  select pr.product_id, pr.presentation_id, img.stored_file_id,
+			         row_number() over (partition by pr.product_id order by pr.sort_order, pr.reference) as position
+			  from catalog.presentation pr
+			  join lateral (
+			    select i.stored_file_id from catalog.product_image i
+			    where i.presentation_id = pr.presentation_id and i.removed_at is null
+			    order by i.sort_order, i.product_image_id limit 1
+			  ) img on true
+			  where pr.product_id in (:ids) and pr.is_active
+			) t
+			where t.position <= 4
+			order by t.product_id, t.position
 			""";
 
 	private final NamedParameterJdbcTemplate jdbc;
@@ -331,18 +363,30 @@ public class CatalogService {
 				  order by position limit :limit offset :offset
 				)
 				select v.product_id, v.slug, v.name, v.brand_name, v.partner_name, v.is_active, v.total,
-				       {mainImage} as main_file_id, {soldOut} as sold_out
+				       {mainImage} as main_file_id, {mainPresentation} as main_presentation_id,
+				       {presentations} as presentations, {soldOut} as sold_out
 				from page v order by v.position
 				""".replace("{order}", order)
 			.replace("{where}", where)
 			.replace("{mainImage}", MAIN_IMAGE)
+			.replace("{mainPresentation}", MAIN_PRESENTATION)
+			.replace("{presentations}", PRESENTATIONS)
 			.replace("{soldOut}", SOLD_OUT), params,
 				(rs, row) -> new SummaryRow(rs.getObject("product_id", UUID.class), rs.getString("slug"),
 						rs.getString("name"), rs.getString("brand_name"), rs.getString("partner_name"),
-						uuid(rs, "main_file_id"), rs.getBoolean("sold_out"), rs.getBoolean("is_active"),
+						uuid(rs, "main_file_id"), uuid(rs, "main_presentation_id"), rs.getInt("presentations"), rs.getBoolean("sold_out"),
+						rs.getBoolean("is_active"),
 						rs.getLong("total")));
-		Map<UUID, String> images = files
-			.publicUrls(rows.stream().map(SummaryRow::mainFileId).filter(Objects::nonNull).toList());
+		List<UUID> several = rows.stream().filter(r -> r.presentations > 1).map(SummaryRow::productId).toList();
+		List<ThumbnailRow> thumbnails = several.isEmpty() ? List.of()
+				: jdbc.query(THUMBNAILS, Map.of("ids", several),
+						(rs, row) -> new ThumbnailRow(rs.getObject("product_id", UUID.class),
+								rs.getObject("presentation_id", UUID.class), rs.getObject("stored_file_id", UUID.class)));
+		Map<UUID, String> images = files.publicUrls(Stream
+			.concat(rows.stream().map(SummaryRow::mainFileId).filter(Objects::nonNull),
+					thumbnails.stream().map(ThumbnailRow::fileId))
+			.distinct()
+			.toList());
 		long count;
 		if (!rows.isEmpty()) {
 			count = rows.getFirst().total();
@@ -357,7 +401,14 @@ public class CatalogService {
 		}
 		return new ProductPage(rows.stream()
 			.map(r -> new ProductSummary(r.productId, r.slug, r.name, r.brandName, r.partnerName,
-					r.mainFileId == null ? null : images.get(r.mainFileId), r.soldOut, r.active))
+					r.mainFileId == null ? null : images.get(r.mainFileId), r.mainPresentationId, r.presentations,
+					thumbnails.stream()
+						.filter(t -> t.productId.equals(r.productId) && !t.presentationId.equals(r.mainPresentationId)
+								&& images.containsKey(t.fileId))
+						.limit(3)
+						.map(t -> new PresentationThumbnail(t.presentationId, images.get(t.fileId)))
+						.toList(),
+					r.soldOut, r.active))
 			.toList(), new PageInfo(page, size, count, (count + size - 1) / size));
 	}
 
@@ -504,7 +555,10 @@ public class CatalogService {
 	}
 
 	private record SummaryRow(UUID productId, String slug, String name, String brandName, String partnerName,
-			UUID mainFileId, boolean soldOut, boolean active, long total) {
+			UUID mainFileId, UUID mainPresentationId, int presentations, boolean soldOut, boolean active, long total) {
+	}
+
+	private record ThumbnailRow(UUID productId, UUID presentationId, UUID fileId) {
 	}
 
 	private record DetailRow(UUID productId, String slug, String name, String commercialName, String description,

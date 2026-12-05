@@ -124,6 +124,9 @@ describe("la primera descarga", () => {
       brandName: "Marca Ñandú",
       partnerName: "Aliado Mar",
       mainImageUrl: device.images.uri(IMG_FILE),
+      mainPresentationId: null,
+      presentationCount: 1,
+      presentationImages: [],
       soldOut: false,
       isActive: true,
     });
@@ -140,6 +143,48 @@ describe("la primera descarga", () => {
 
     expect(progress).toContainEqual({ step: "images", done: 2, total: 2 });
     expect(await catalogState(device)).toMatchObject({ status: "ready", updatedAt: expect.any(String), products: 1 });
+  });
+
+  it("con varias presentaciones, la tarjeta trae sus miniaturas en orden", async () => {
+    const { state, server } = fakeServer();
+    const second = "0190a000-0000-7000-8000-0000000000a2";
+    const third = "0190a000-0000-7000-8000-0000000000a3";
+    const secondImage = "0190a000-0000-7000-8000-0000000000f4";
+    state.changes.push(
+      up("presentation", second, { presentationId: second, productId: PRODUCT, reference: "REF-0102", shortName: "ATUN 80G", packaging: null, unitsPerBox: 96, sortOrder: 0 }),
+      // Sin imagen propia: cuenta, pero no sale miniatura
+      up("presentation", third, { presentationId: third, productId: PRODUCT, reference: "REF-0103", shortName: "ATUN 350G", packaging: null, unitsPerBox: 24, sortOrder: 2 }),
+      // De menor orden que la general, pero la principal sigue siendo la general, como en la API
+      up("product_image", 901, { imageId: 901, productId: PRODUCT, presentationId: second, fileId: secondImage, sortOrder: 0 }),
+    );
+    state.files.push(file(secondImage, "h4"));
+    await syncCatalog(device, server);
+
+    const [item] = (await (await open()).products({}, 0, 20)).items;
+    expect(item.mainImageUrl).toBe(device.images.uri(IMG_FILE));
+    expect(item.mainPresentationId).toBeNull();
+    expect(item.presentationCount).toBe(3);
+    expect(item.presentationImages).toEqual([{ presentationId: second, url: device.images.uri(secondImage) }]);
+  });
+
+  it("la miniatura no repite la presentación de la imagen principal", async () => {
+    const { state, server } = fakeServer();
+    const second = "0190a000-0000-7000-8000-0000000000a2";
+    const secondImage = "0190a000-0000-7000-8000-0000000000f4";
+    const presentationImage = "0190a000-0000-7000-8000-0000000000f5";
+    state.changes.push(
+      gone("product_image", 900),
+      up("presentation", second, { presentationId: second, productId: PRODUCT, reference: "REF-0102", shortName: "ATUN 80G", packaging: null, unitsPerBox: 96, sortOrder: 0 }),
+      up("product_image", 902, { imageId: 902, productId: PRODUCT, presentationId: PRES, fileId: presentationImage, sortOrder: 1 }),
+      up("product_image", 901, { imageId: 901, productId: PRODUCT, presentationId: second, fileId: secondImage, sortOrder: 2 }),
+    );
+    state.files.push(file(secondImage, "h4"), file(presentationImage, "h5"));
+    await syncCatalog(device, server);
+
+    const [item] = (await (await open()).products({}, 0, 20)).items;
+    expect(item.mainImageUrl).toBe(device.images.uri(presentationImage));
+    expect(item.mainPresentationId).toBe(PRES);
+    expect(item.presentationImages).toEqual([{ presentationId: second, url: device.images.uri(secondImage) }]);
   });
 
   it("solo baja las imágenes que el catálogo usa", async () => {

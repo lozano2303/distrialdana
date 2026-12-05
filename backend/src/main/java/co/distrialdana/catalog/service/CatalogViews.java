@@ -46,7 +46,17 @@ public final class CatalogViews {
 	}
 
 	public record ProductSummary(UUID productId, String slug, String name, String brandName, String partnerName,
-			String mainImageUrl, boolean soldOut, boolean isActive) {
+			String mainImageUrl, UUID mainPresentationId, int presentationCount, List<PresentationThumbnail> presentationImages, boolean soldOut,
+			boolean isActive) {
+
+		public ProductSummary {
+			presentationImages = List.copyOf(presentationImages);
+		}
+
+	}
+
+	/** La miniatura de una presentación en la tarjeta. */
+	public record PresentationThumbnail(UUID presentationId, String url) {
 	}
 
 	public record PageInfo(int number, int size, long totalElements, long totalPages) {
