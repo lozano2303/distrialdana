@@ -33,6 +33,7 @@ function locations(extra: (request: Request) => Response | undefined = () => und
     const url = new URL(request.url);
     if (url.pathname === `${API}/agencies`) return json(200, { items: [centro] });
     if (url.pathname === `${API}/agencies/1`) return json(200, centro, { ETag: '"a1"' });
+    if (url.pathname === `${API}/agencies/1/staff`) return json(200, { items: [] });
     if (url.pathname === `${API}/municipalities`) {
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       const items = [neiva, pital, garzon].filter((m) => m.name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").includes(q));
@@ -132,5 +133,46 @@ describe("Ubicaciones", () => {
     expect(screen.getByText("Escribe el nombre de la agencia.")).toBeInTheDocument();
     expect(screen.getByText("Elige el municipio donde queda.")).toBeInTheDocument();
     expect(calls.some((request) => request.method === "POST" && pathOf(request) === `${API}/agencies`)).toBe(false);
+  });
+
+  it("el administrador asigna el personal de la agencia con su búsqueda de usuarios", async () => {
+    const ana = { userId: "0190a000-0000-7000-8000-0000000000a1", email: "ana@example.com", firstName: "Ana", lastName: "Asesora", userType: "internal", status: "active", roles: ["sales_advisor"], lastLoginAt: null };
+    const cliente = { ...ana, userId: "0190a000-0000-7000-8000-0000000000c1", email: "cliente@example.com", firstName: "Carla", lastName: "Cliente", userType: "customer", roles: ["customer"] };
+    let staff: unknown[] = [{ userId: "0190a000-0000-7000-8000-0000000000b1", email: "beto@example.com", name: "Beto Cartera", roles: ["billing"] }];
+    const calls = serve(
+      locations((request) => {
+        const url = new URL(request.url);
+        if (url.pathname === `${API}/agencies/1/staff`) {
+          if (request.method === "PUT") {
+            staff = [];
+            return json(204, null);
+          }
+          return json(200, { items: staff });
+        }
+        if (url.pathname === "/api/v1/security/users") {
+          return json(200, { items: [ana, cliente], page: { number: 0, size: 20, totalElements: 2, totalPages: 1 } });
+        }
+        if (url.pathname === "/api/v1/security/roles") {
+          return json(200, { items: [{ code: "sales_advisor", name: "Asesor comercial", userType: "internal" }, { code: "billing", name: "Cartera", userType: "internal" }] });
+        }
+      }),
+      { me: admin },
+    );
+    renderAt("/panel/ubicaciones/1");
+
+    const section = within(await screen.findByRole("region", { name: /Personal de la agencia/ }));
+    expect(await section.findByText("Beto Cartera")).toBeInTheDocument();
+
+    await userEvent.type(section.getByLabelText("Buscar personal por correo o nombre"), "ana");
+    await userEvent.click(section.getByRole("button", { name: "Buscar" }));
+    // Solo cuentas internas: el cliente no sale
+    await userEvent.click(await section.findByRole("button", { name: "Agregar a Ana Asesora" }));
+    expect(section.queryByText("cliente@example.com")).not.toBeInTheDocument();
+    await userEvent.click(section.getByRole("button", { name: "Quitar a Beto Cartera" }));
+    await userEvent.click(section.getByRole("button", { name: "Guardar el personal" }));
+
+    expect(await section.findByText("Guardamos el personal de la agencia.")).toBeInTheDocument();
+    const put = calls.find((request) => request.method === "PUT" && pathOf(request).endsWith("/staff"));
+    expect(await put?.json()).toEqual({ userIds: [ana.userId] });
   });
 });

@@ -351,7 +351,8 @@ public class RegistrationReviewService {
 		audit.record(reviewerId, MODULE, ENTITY + ".send_to_credit", ENTITY, registrationId.toString(),
 				toJson(Map.of("status", RegistrationStatus.pending.name())),
 				toJson(Map.of("status", RegistrationStatus.new_customer.name())), ip);
-		events.publishEvent(NewCustomerSentToCredit.of(registrationId, registration.getUserId(), reviewerId));
+		events.publishEvent(NewCustomerSentToCredit.of(registrationId, registration.getUserId(),
+				registration.getBusinessName(), reviewerId));
 	}
 
 	/** Rechaza con un motivo, o retira uno aprobado (CA9). Uno ya rechazado o retirado se deja como está. */

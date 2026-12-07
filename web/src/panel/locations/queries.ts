@@ -5,10 +5,12 @@ import { api, problemOf } from "../../api/api";
 
 export type Agency = LocationsSchemas["Agency"];
 export type Municipality = LocationsSchemas["Municipality"];
+export type StaffMember = LocationsSchemas["StaffMember"];
 
 export const locationKeys = {
   agencies: ["locations", "agencies"] as const,
   agency: (agencyId: number) => ["locations", "agency", agencyId] as const,
+  staff: (agencyId: number) => ["locations", "agency", agencyId, "staff"] as const,
   municipalities: (q: string) => ["locations", "municipalities", q] as const,
 };
 
@@ -55,3 +57,15 @@ export function useMunicipalities(q: string) {
 }
 
 export const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "es");
+
+/** Q-054: quiénes trabajan en la agencia. Solo el administrador. */
+export function useAgencyStaff(agencyId: number) {
+  return useQuery({
+    queryKey: locationKeys.staff(agencyId),
+    queryFn: async () => {
+      const { data, error } = await api.locations.GET("/agencies/{agencyId}/staff", { params: { path: { agencyId } } });
+      if (!data) throw problemOf(error);
+      return data.items;
+    },
+  });
+}

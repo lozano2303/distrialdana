@@ -112,7 +112,8 @@ public class BusinessRegistrationService {
 			// Otro envío de la misma cuenta ganó la carrera: el índice único parcial lo detuvo
 			throw alreadyOpen();
 		}
-		events.publishEvent(new BusinessRegistrationSubmitted(registration.getId(), userId, municipalityIds));
+		events.publishEvent(BusinessRegistrationSubmitted.of(registration.getId(), userId,
+				registration.getBusinessName(), municipalityIds));
 		return RegistrationViews.mine(registration, Map.of());
 	}
 
@@ -156,8 +157,9 @@ public class BusinessRegistrationService {
 			.stream()
 			.map(branch -> (int) branch.getMunicipalityId())
 			.collect(Collectors.toCollection(TreeSet::new));
+		String businessName = registration.getBusinessName();
 		if (registrations.markQuickReview(registration.getId(), clock.instant()) == 1) {
-			events.publishEvent(new QuickReviewRequested(registration.getId(), userId, municipalityIds));
+			events.publishEvent(QuickReviewRequested.of(registration.getId(), userId, businessName, municipalityIds));
 		}
 	}
 

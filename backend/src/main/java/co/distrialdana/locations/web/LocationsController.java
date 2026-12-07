@@ -27,12 +27,14 @@ import org.springframework.web.bind.annotation.RestController;
 import co.distrialdana.locations.service.AgencyAdminService;
 import co.distrialdana.locations.service.AgencyAdminService.AgencyChanges;
 import co.distrialdana.locations.service.AgencyAdminService.Tagged;
+import co.distrialdana.locations.service.AgencyStaffService;
 import co.distrialdana.locations.service.TerritoryService;
 import co.distrialdana.locations.service.TerritoryViews.AgencyView;
 import co.distrialdana.locations.service.TerritoryViews.DepartmentView;
 import co.distrialdana.locations.service.TerritoryViews.MunicipalityPage;
 import co.distrialdana.locations.service.TerritoryViews.PublicAgencyView;
 import co.distrialdana.platform.ApiException;
+import co.distrialdana.security.Accounts.StaffMember;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
@@ -49,9 +51,12 @@ class LocationsController {
 
 	private final AgencyAdminService admin;
 
-	LocationsController(TerritoryService territory, AgencyAdminService admin) {
+	private final AgencyStaffService staff;
+
+	LocationsController(TerritoryService territory, AgencyAdminService admin, AgencyStaffService staff) {
 		this.territory = territory;
 		this.admin = admin;
+		this.staff = staff;
 	}
 
 	@GetMapping("/departments")
@@ -124,6 +129,20 @@ class LocationsController {
 			@Valid @RequestBody CoverageRequest request, HttpServletRequest http) {
 		String tag = admin.replaceCoverage(userId(jwt), agencyId, request.municipalityIds(), ifMatch, ip(http));
 		return ResponseEntity.noContent().eTag(tag).build();
+	}
+
+	@GetMapping("/agencies/{agencyId}/staff")
+	@PreAuthorize("hasRole('admin')")
+	Items<StaffMember> staff(@PathVariable int agencyId) {
+		return new Items<>(staff.staff(agencyId));
+	}
+
+	@PutMapping("/agencies/{agencyId}/staff")
+	@PreAuthorize("hasRole('admin')")
+	ResponseEntity<Void> replaceStaff(@AuthenticationPrincipal Jwt jwt, @PathVariable int agencyId,
+			@Valid @RequestBody StaffRequest request, HttpServletRequest http) {
+		staff.replace(userId(jwt), agencyId, request.userIds(), ip(http));
+		return ResponseEntity.noContent().build();
 	}
 
 	record Items<T>(List<T> items) {

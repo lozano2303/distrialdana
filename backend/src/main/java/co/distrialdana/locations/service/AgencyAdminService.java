@@ -114,6 +114,12 @@ public class AgencyAdminService {
 			throw new ApiException(HttpStatus.CONFLICT, "agency_has_coverage", "La agencia todavía atiende municipios",
 					"Pasa sus municipios a otra agencia antes de desactivarla.");
 		}
+		if (!active && agency.isActive() && Boolean.TRUE.equals(jdbc.queryForObject(
+				"select exists (select 1 from locations.agency_staff where agency_id = :agencyId)",
+				new MapSqlParameterSource("agencyId", agency.getId()), Boolean.class))) {
+			throw new ApiException(HttpStatus.CONFLICT, "agency_has_staff", "La agencia todavía tiene personal",
+					"Pasa su personal a otra agencia o déjalo sin agencia antes de desactivarla.");
+		}
 
 		agency.update(name, municipalityId, headquarters, active, adminId);
 		agencies.flush();
