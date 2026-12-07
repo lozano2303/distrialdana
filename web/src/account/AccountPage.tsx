@@ -33,6 +33,12 @@ export function AccountPage() {
               {section.label}
             </NavLink>
           ))}
+          {/* El negocio tiene su propia ruta (12-ux-ui/navigation-map.md); aquí queda a mano para el cliente */}
+          {session.status === "authenticated" && session.me.roles.includes("customer") && (
+            <NavLink to="/mi-negocio" className={styles.menuLink}>
+              Mi negocio
+            </NavLink>
+          )}
           <Button variant="ghost" className={styles.signOut} onClick={signOut}>
             Cerrar sesión
           </Button>

@@ -22,6 +22,18 @@ export const PANEL_SECTIONS: PanelSection[] = [
     description: "Productos, aliados y marcas, y la clasificación. Lo que se desactiva sale del catálogo público.",
     roles: ["admin"],
   },
+  {
+    to: "clientes/registros",
+    label: "Registros de clientes",
+    description: "Los negocios que se registraron: cruzarlos con el ERP y aprobarlos con un botón, pasarlos a cartera o rechazarlos.",
+    roles: ["admin", "sales_advisor", "billing"],
+  },
+  {
+    to: "clientes/cambios-erp",
+    label: "Cambios para el ERP",
+    description: "Clientes nuevos y datos que cambiaron: descargarlos para Excel y marcarlos como cargados.",
+    roles: ["admin", "billing"],
+  },
   { to: "usuarios", label: "Usuarios", description: "Buscar cuentas, asignar roles, cambiar el estado y desbloquear.", roles: ["admin"] },
   { to: "auditoria", label: "Auditoría", description: "Quién cambió qué y cuándo, con el antes y el después.", roles: ["admin"] },
 ];
@@ -42,6 +54,21 @@ export function canSeeLocations(me: Me): boolean {
 
 export function canEditLocations(me: Me): boolean {
   return hasAnyRole(me, ["admin"]);
+}
+
+/** Revisar los registros del negocio: asesores, cartera y el administrador (HU-CUS-002). */
+export function canReviewRegistrations(me: Me): boolean {
+  return hasAnyRole(me, ["admin", "sales_advisor", "billing"]);
+}
+
+/** La lista de cambios para el ERP es de cartera y del administrador (HU-CUS-002 CA8). */
+export function canExportErpChanges(me: Me): boolean {
+  return hasAnyRole(me, ["admin", "billing"]);
+}
+
+/** Mi negocio es para las cuentas de cliente. */
+export function isCustomer(me: Me): boolean {
+  return hasAnyRole(me, ["customer"]);
 }
 
 export function sectionsFor(me: Me): PanelSection[] {
