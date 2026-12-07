@@ -20,6 +20,7 @@ const modules = {
   locations: "04-locations.yaml",
   catalog: "05-catalog.yaml",
   files: "02-storage.yaml",
+  customers: "06-customers.yaml",
 };
 
 if (!existsSync(contracts)) {
