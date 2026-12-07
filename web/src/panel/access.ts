@@ -6,6 +6,8 @@ export interface PanelSection {
   label: string;
   description: string;
   roles: string[];
+  /** Marcada solo en su propia ruta, no en las de las secciones que cuelgan de ella. */
+  end?: boolean;
 }
 
 // Solo las secciones que ya tienen pantalla; las demás se suman cuando existan
@@ -21,6 +23,13 @@ export const PANEL_SECTIONS: PanelSection[] = [
     label: "Catálogo",
     description: "Productos, aliados y marcas, y la clasificación. Lo que se desactiva sale del catálogo público.",
     roles: ["admin"],
+  },
+  {
+    to: "clientes",
+    label: "Clientes",
+    description: "Buscar clientes por nombre o código, con su agencia y su estado. Los datos vienen del ERP.",
+    roles: ["admin", "sales_advisor"],
+    end: true,
   },
   {
     to: "clientes/registros",
@@ -54,6 +63,11 @@ export function canSeeLocations(me: Me): boolean {
 
 export function canEditLocations(me: Me): boolean {
   return hasAnyRole(me, ["admin"]);
+}
+
+/** Consultar los clientes: asesores y el administrador; el coordinador de mercadeo cuando exista su rol (HU-CUS-001). */
+export function canSeeCustomers(me: Me): boolean {
+  return hasAnyRole(me, ["admin", "sales_advisor"]);
 }
 
 /** Revisar los registros del negocio: asesores, cartera y el administrador (HU-CUS-002). */

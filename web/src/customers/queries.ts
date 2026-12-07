@@ -16,8 +16,19 @@ export const customerKeys = {
   registrations: (status: string, page: number) => ["customers", "registrations", status, page] as const,
   registration: (id: string) => ["customers", "registration", id] as const,
   erpChanges: (exported: boolean, page: number) => ["customers", "erp-changes", exported, page] as const,
+  customers: (filters: CustomerFilters) => ["customers", "list", filters] as const,
+  customer: (id: string) => ["customers", "customer", id] as const,
   coverage: ["locations", "coverage"] as const,
 };
+
+/** Los filtros de la lista de clientes, como van en la URL. */
+export interface CustomerFilters {
+  q: string;
+  agencyId: string;
+  active: string;
+  sort: string;
+  page: number;
+}
 
 export const STATUS_LABEL: Record<RegistrationStatus, string> = {
   pending: "En revisión",
@@ -102,5 +113,40 @@ export function useCoverageNames() {
       return { agencies, municipalities };
     },
     staleTime: 5 * 60_000,
+  });
+}
+
+/** HU-CUS-001: los clientes con los filtros de la lista. */
+export function useCustomers(filters: CustomerFilters) {
+  return useQuery({
+    queryKey: customerKeys.customers(filters),
+    queryFn: async () => {
+      const { data, error } = await api.customers.GET("/customers", {
+        params: {
+          query: {
+            q: filters.q || undefined,
+            agencyId: filters.agencyId ? Number(filters.agencyId) : undefined,
+            active: filters.active ? filters.active === "true" : undefined,
+            sort: filters.sort || undefined,
+            page: filters.page,
+            size: 20,
+          },
+        },
+      });
+      if (!data) throw problemOf(error);
+      return data;
+    },
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useCustomer(id: string) {
+  return useQuery({
+    queryKey: customerKeys.customer(id),
+    queryFn: async () => {
+      const { data, error } = await api.customers.GET("/customers/{customerId}", { params: { path: { customerId: id } } });
+      if (!data) throw problemOf(error);
+      return data;
+    },
   });
 }

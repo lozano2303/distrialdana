@@ -21,11 +21,14 @@ import {
   canEditLocations,
   canExportErpChanges,
   canReviewRegistrations,
+  canSeeCustomers,
   canSeeLocations,
   canUsePanel,
   hasAnyRole,
   isCustomer,
 } from "./panel/access";
+import { CustomerPage } from "./panel/customers/CustomerPage";
+import { CustomersPage } from "./panel/customers/CustomersPage";
 import { ErpChangesPage } from "./panel/customers/ErpChangesPage";
 import { RegistrationReviewPage } from "./panel/customers/RegistrationReviewPage";
 import { RegistrationsPage } from "./panel/customers/RegistrationsPage";
@@ -103,9 +106,11 @@ export const routes = [
           { path: "ubicaciones", element: <RequireRole allow={canSeeLocations}><LocationsPage /></RequireRole> },
           { path: "ubicaciones/nueva", element: <RequireRole allow={canEditLocations}><NewAgencyPage /></RequireRole> },
           { path: "ubicaciones/:agencyId", element: <RequireRole allow={canSeeLocations}><AgencyPage /></RequireRole> },
+          { path: "clientes", element: <RequireRole allow={canSeeCustomers}><CustomersPage /></RequireRole> },
           { path: "clientes/registros", element: <RequireRole allow={canReviewRegistrations}><RegistrationsPage /></RequireRole> },
           { path: "clientes/registros/:registrationId", element: <RequireRole allow={canReviewRegistrations}><RegistrationReviewPage /></RequireRole> },
           { path: "clientes/cambios-erp", element: <RequireRole allow={canExportErpChanges}><ErpChangesPage /></RequireRole> },
+          { path: "clientes/:customerId", element: <RequireRole allow={canSeeCustomers}><CustomerPage /></RequireRole> },
           { path: "usuarios", element: <RequireRole allow={admin}><UsersPage /></RequireRole> },
           { path: "usuarios/:userId", element: <RequireRole allow={admin}><UserDetailPage /></RequireRole> },
           { path: "catalogo", element: <RequireRole allow={admin}><ProductsPage /></RequireRole> },

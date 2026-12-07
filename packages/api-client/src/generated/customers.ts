@@ -8,7 +8,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Buscar clientes */
+        /**
+         * Buscar clientes
+         * @description Solo lectura: los datos vienen del ERP. El coordinador de mercadeo entra cuando exista su rol (Q-002). Errores. 400 invalid_sort, invalid_query (q de más de 100 caracteres) o invalid_page.
+         */
         get: operations["searchCustomers"];
         put?: never;
         post?: never;
@@ -25,7 +28,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ver un cliente */
+        /**
+         * Ver un cliente
+         * @description Solo lectura. El coordinador de mercadeo entra cuando exista su rol (Q-002). Errores. 404 customer_not_found.
+         */
         get: operations["getCustomer"];
         put?: never;
         post?: never;
@@ -327,6 +333,8 @@ export interface components {
             taxId?: string | null;
             agencyId: number;
             municipalityId?: number | null;
+            /** @description Municipio y departamento, por ejemplo "Neiva, Huila". */
+            municipalityName?: string | null;
             zone?: string | null;
             /** @description Dato personal. */
             address?: string | null;
@@ -334,7 +342,9 @@ export interface components {
             longitude?: number | null;
             salesChannel?: string | null;
             active: boolean;
+            /** @description Pedidos que no recibió en la entrega, desde siempre. */
             deliveryRejections: number;
+            /** @description Cotizaciones que le cancelaron por posible orden falsa, desde siempre (el límite va en Q-018). */
             falseOrders: number;
             reservationsSuspended: boolean;
             syncedAt?: components["schemas"]["Timestamp"] | null;
@@ -499,6 +509,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description La petición está mal formada. */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description El rol no tiene permiso. */
         Forbidden: {
             headers: {
@@ -519,15 +538,6 @@ export interface components {
         };
         /** @description No hay sesión o el token venció. */
         Unauthorized: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["Problem"];
-            };
-        };
-        /** @description La petición está mal formada. */
-        BadRequest: {
             headers: {
                 [name: string]: unknown;
             };
@@ -587,8 +597,6 @@ export interface components {
         RegistrationId: components["schemas"]["Uuid"];
         Page: number;
         Size: number;
-        /** @description Campo y sentido, por ejemplo createdAt,desc. */
-        Sort: string;
         /** @description La versión que se leyó en el ETag. Si cambió, la respuesta es 412. */
         IfMatch: string;
         Limit: number;
@@ -609,14 +617,15 @@ export interface operations {
     searchCustomers: {
         parameters: {
             query?: {
-                /** @description Nombre del negocio o código, con o sin tildes. */
+                /** @description Parte del nombre del negocio, sin importar tildes ni mayúsculas, o el comienzo del código del ERP. */
                 q?: string;
                 agencyId?: number;
+                /** @description Sin este filtro salen activos e inactivos. */
                 active?: boolean;
                 page?: components["parameters"]["Page"];
                 size?: components["parameters"]["Size"];
-                /** @description Campo y sentido, por ejemplo createdAt,desc. */
-                sort?: components["parameters"]["Sort"];
+                /** @description businessName o erpCode, con asc o desc. Por defecto businessName,asc. */
+                sort?: string;
             };
             header?: never;
             path?: never;
@@ -636,6 +645,7 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
         };
     };

@@ -54,6 +54,24 @@ public class Municipalities {
 		return agencies;
 	}
 
+	/** El nombre con su departamento ("Neiva, Huila") de cada municipio; los que no existen no aparecen. */
+	@Transactional(readOnly = true)
+	public Map<Integer, String> names(Collection<Integer> municipalityIds) {
+		Map<Integer, String> names = new HashMap<>();
+		if (municipalityIds.isEmpty()) {
+			return names;
+		}
+		jdbc.query("""
+				select m.municipality_id, m.name || ', ' || d.name as name from locations.municipality m
+				join locations.department d using (department_id)
+				where m.municipality_id in (:ids)""",
+				new MapSqlParameterSource("ids", Set.copyOf(municipalityIds)),
+				row -> {
+					names.put(row.getInt("municipality_id"), row.getString("name"));
+				});
+		return names;
+	}
+
 	/** Los municipios que atiende una agencia; vacío si no existe o no atiende ninguno. */
 	@Transactional(readOnly = true)
 	public Set<Integer> servedBy(int agencyId) {
