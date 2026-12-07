@@ -286,3 +286,65 @@ describe("Cambios para el ERP", () => {
   });
 });
 
+
+describe("Clientes", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const inactive = { ...erpCustomer, customerId: "0190a000-0000-7000-8000-0000000000e2", erpCode: "C-00456", businessName: "Granero Cerrado", active: false, zone: "Norte" };
+
+  it("el asesor busca un cliente y lo ve con su agencia, municipio, zona y estado", async () => {
+    const calls = serve(
+      (request) => {
+        const url = new URL(request.url);
+        if (url.pathname === `${API}/customers`) {
+          const items = url.searchParams.get("q") === "granero" ? [inactive] : [{ ...erpCustomer, municipalityName: "Neiva, Huila", zone: "Centro" }, inactive];
+          return json(200, { items, page: { number: 0, size: 20, totalElements: items.length, totalPages: 1 } });
+        }
+        return shared(request);
+      },
+      { me: advisor },
+    );
+    renderAt("/panel/clientes");
+
+    const row = (await screen.findByRole("link", { name: "Tienda Vieja" })).closest("tr")!;
+    expect(within(row).getByText("C-00123")).toBeInTheDocument();
+    expect(within(row).getByText("Agencia Centro")).toBeInTheDocument();
+    expect(within(row).getByText("Neiva, Huila · Centro")).toBeInTheDocument();
+    // CA2: el inactivo sale marcado
+    const closed = screen.getByRole("link", { name: "Granero Cerrado" }).closest("tr")!;
+    expect(within(closed).getByText("Inactivo")).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText("Buscar por nombre o código"), "granero");
+    await userEvent.click(screen.getByRole("button", { name: "Buscar" }));
+
+    expect(await screen.findByText("1 cliente")).toBeInTheDocument();
+    const search = calls.filter((request) => pathOf(request) === `${API}/customers`).at(-1)!;
+    expect(new URL(search.url).searchParams.get("q")).toBe("granero");
+  });
+
+  it("el detalle es de solo lectura y muestra las incidencias", async () => {
+    serve(
+      (request) => {
+        if (pathOf(request) === `${API}/customers/${erpId}`) {
+          return json(200, { ...erpCustomer, falseOrders: 2, deliveryRejections: 1, reservationsSuspended: true });
+        }
+        return shared(request);
+      },
+      { me: advisor },
+    );
+    renderAt(`/panel/clientes/${erpId}`);
+
+    expect(await screen.findByRole("heading", { name: "Tienda Vieja" })).toBeInTheDocument();
+    expect(screen.getByText(/Los datos vienen del ERP/)).toBeInTheDocument();
+    expect(screen.getByText("Reservas suspendidas")).toBeInTheDocument();
+    expect(screen.getByText("2")).toBeInTheDocument();
+    // CA3: no hay cómo cambiarlo
+    expect(screen.queryByRole("button", { name: /guardar|editar/i })).not.toBeInTheDocument();
+  });
+
+  it("cartera no consulta los clientes", async () => {
+    serve(shared, { me: billing });
+    renderAt("/panel/clientes");
+    expect(await screen.findByRole("heading", { name: "No tienes acceso a esta sección" })).toBeInTheDocument();
+  });
+});

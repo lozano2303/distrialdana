@@ -17,7 +17,7 @@ export function PanelLayout() {
           Inicio
         </NavLink>
         {sections.map((section) => (
-          <NavLink key={section.to} to={`/panel/${section.to}`} className={styles.menuLink}>
+          <NavLink key={section.to} to={`/panel/${section.to}`} end={section.end} className={styles.menuLink}>
             {section.label}
           </NavLink>
         ))}
