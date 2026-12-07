@@ -27,6 +27,7 @@ import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.platform.ApiException;
 import co.distrialdana.security.SecurityTestSupport;
+import co.distrialdana.security.TestSessions;
 import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.LoginCredentials;
@@ -58,6 +59,9 @@ class UserAdminControllerTests {
 
 	@Autowired
 	private AccessTokens accessTokens;
+
+	@Autowired
+	private TestSessions testSessions;
 
 	@Autowired
 	private SessionService sessions;
@@ -110,7 +114,7 @@ class UserAdminControllerTests {
 		clock.set(Instant.now());
 		tag = UUID.randomUUID().toString().substring(0, 8);
 		admin = createUser("jefe-" + tag, "active", "admin");
-		adminToken = accessTokens.issue(admin, UUID.randomUUID(), List.of("admin"), clock.instant());
+		adminToken = testSessions.issue(admin, List.of("admin"), clock.instant());
 		targetEmail = "persona-" + tag + "@example.com";
 		target = createUser("persona-" + tag, "active", "billing");
 	}
@@ -297,7 +301,7 @@ class UserAdminControllerTests {
 
 	@Test
 	void onlyAdminsGetIn() {
-		String billing = accessTokens.issue(target, UUID.randomUUID(), List.of("billing"), clock.instant());
+		String billing = testSessions.issue(target, List.of("billing"), clock.instant());
 
 		assertThat(mvc.get().uri(BASE + "/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + billing).exchange())
 			.hasStatus(HttpStatus.FORBIDDEN);

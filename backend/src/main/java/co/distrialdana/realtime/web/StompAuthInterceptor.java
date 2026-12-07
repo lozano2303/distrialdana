@@ -68,7 +68,7 @@ class StompAuthInterceptor implements ChannelInterceptor {
 			VerifiedToken token = verifier.verify(bearer(accessor.getFirstNativeHeader("Authorization")))
 				.orElseThrow(() -> new MessageDeliveryException("Falta el token de acceso, no es válido o ya venció."));
 			accessor.setUser(new UserPrincipal(token.userId().toString()));
-			sessions.authenticated(accessor.getSessionId(), token.expiresAt());
+			sessions.authenticated(accessor.getSessionId(), token.sessionId(), token.expiresAt());
 			return message;
 		}
 		if (command == StompCommand.SUBSCRIBE && !ALLOWED.contains(accessor.getDestination())) {

@@ -24,6 +24,7 @@ const browserTabLock: TabLock = <T>(task: () => Promise<T>) =>
 export class TokenStore {
   private token: string | null = null;
   private expiresAt = 0;
+  private ended = false;
   private refreshing: Promise<boolean> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly listeners = new Set<Listener>();
@@ -38,13 +39,25 @@ export class TokenStore {
     return this.token;
   }
 
+  /** La sesión se cerró en el servidor (otro dispositivo, cambio de contraseña, administrador): hay que avisar. */
+  get sessionEnded(): boolean {
+    return this.ended;
+  }
+
   set(token: string, expiresInSeconds: number): void {
     this.token = token;
+    this.ended = false;
     this.expiresAt = this.now() + expiresInSeconds * 1000;
     clearTimeout(this.timer);
     const wait = Math.max(this.expiresAt - this.now() - MARGIN_MS, 0);
     this.timer = setTimeout(() => void this.refresh(), wait);
     this.emit();
+  }
+
+  /** El servidor dijo que la sesión se cerró (el tiempo real con el código 4003). */
+  endSession(): void {
+    this.ended = true;
+    this.clear();
   }
 
   clear(): void {
@@ -87,6 +100,8 @@ export class TokenStore {
         headers: { "X-Requested-With": "XMLHttpRequest" },
       });
       if (!response.ok) {
+        // Si había sesión y ya no se puede renovar, se cerró en el servidor (ADR-006)
+        if (this.token) this.ended = true;
         this.clear();
         return false;
       }

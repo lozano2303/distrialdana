@@ -12,7 +12,7 @@ import org.testcontainers.utility.DockerImageName;
 
 // Pública para que la usen las pruebas de cada módulo. Trae la validación contra los contratos (TD-002)
 @TestConfiguration(proxyBeanMethods = false)
-@Import(ContractValidationConfiguration.class)
+@Import({ ContractValidationConfiguration.class, co.distrialdana.security.TestSessions.class })
 public class TestcontainersConfiguration {
 
 	// Llaves inventadas, solo para el RustFS de las pruebas

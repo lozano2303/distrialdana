@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
@@ -16,8 +17,9 @@ import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 import org.springframework.web.socket.handler.WebSocketHandlerDecoratorFactory;
 
 /**
- * Las conexiones abiertas y hasta cuándo sirve el token de cada una. Cada {@link #SWEEP_EVERY} cierra las que tienen el
- * token vencido; la web lo renueva y se vuelve a conectar (07-api/realtime.md).
+ * Las conexiones abiertas, de qué sesión es cada una y hasta cuándo sirve su token. Cada {@link #SWEEP_EVERY} cierra las
+ * que tienen el token vencido; la web lo renueva y se vuelve a conectar. Las de una sesión cerrada se cierran al
+ * momento con {@link #SESSION_CLOSED}, y la web lleva a iniciar sesión (07-api/realtime.md).
  */
 class RealtimeSessions implements WebSocketHandlerDecoratorFactory {
 
@@ -25,11 +27,15 @@ class RealtimeSessions implements WebSocketHandlerDecoratorFactory {
 
 	static final CloseStatus TOKEN_EXPIRED = new CloseStatus(4001, "El token de acceso venció");
 
+	static final CloseStatus SESSION_CLOSED = new CloseStatus(4003, "La sesión se cerró");
+
 	private static final Logger log = LoggerFactory.getLogger(RealtimeSessions.class);
 
 	private final Map<String, WebSocketSession> open = new ConcurrentHashMap<>();
 
 	private final Map<String, Instant> expiresAt = new ConcurrentHashMap<>();
+
+	private final Map<String, UUID> authSessions = new ConcurrentHashMap<>();
 
 	private final Clock clock;
 
@@ -51,6 +57,7 @@ class RealtimeSessions implements WebSocketHandlerDecoratorFactory {
 			public void afterConnectionClosed(WebSocketSession session, CloseStatus closeStatus) throws Exception {
 				open.remove(session.getId());
 				expiresAt.remove(session.getId());
+				authSessions.remove(session.getId());
 				super.afterConnectionClosed(session, closeStatus);
 			}
 
@@ -58,8 +65,24 @@ class RealtimeSessions implements WebSocketHandlerDecoratorFactory {
 	}
 
 	/** Lo anota el {@code CONNECT} cuando el token es válido. */
-	void authenticated(String sessionId, Instant tokenExpiresAt) {
+	void authenticated(String sessionId, UUID authSessionId, Instant tokenExpiresAt) {
 		expiresAt.put(sessionId, tokenExpiresAt);
+		authSessions.put(sessionId, authSessionId);
+	}
+
+	/** Cierra las conexiones de una sesión que se cerró. Devuelve cuántas cerró. */
+	int closeSession(UUID authSessionId) {
+		int closed = 0;
+		for (Map.Entry<String, UUID> entry : authSessions.entrySet()) {
+			if (entry.getValue().equals(authSessionId)) {
+				expiresAt.remove(entry.getKey());
+				authSessions.remove(entry.getKey());
+				if (close(open.get(entry.getKey()), SESSION_CLOSED)) {
+					closed++;
+				}
+			}
+		}
+		return closed;
 	}
 
 	/** Cierra las conexiones con el token vencido. Devuelve cuántas cerró. */
@@ -68,20 +91,28 @@ class RealtimeSessions implements WebSocketHandlerDecoratorFactory {
 		int closed = 0;
 		for (Map.Entry<String, Instant> entry : expiresAt.entrySet()) {
 			if (!entry.getValue().isAfter(now)) {
-				WebSocketSession session = open.get(entry.getKey());
 				expiresAt.remove(entry.getKey());
-				if (session != null && session.isOpen()) {
-					try {
-						session.close(TOKEN_EXPIRED);
-						closed++;
-					}
-					catch (IOException ex) {
-						log.debug("No se pudo cerrar una conexión vencida: {}", ex.getMessage());
-					}
+				authSessions.remove(entry.getKey());
+				if (close(open.get(entry.getKey()), TOKEN_EXPIRED)) {
+					closed++;
 				}
 			}
 		}
 		return closed;
+	}
+
+	private static boolean close(WebSocketSession session, CloseStatus status) {
+		if (session == null || !session.isOpen()) {
+			return false;
+		}
+		try {
+			session.close(status);
+			return true;
+		}
+		catch (IOException ex) {
+			log.debug("No se pudo cerrar una conexión ({}): {}", status.getCode(), ex.getMessage());
+			return false;
+		}
 	}
 
 	int openCount() {

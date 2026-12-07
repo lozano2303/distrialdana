@@ -29,7 +29,7 @@ import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.notifications.Notifications;
 import co.distrialdana.notifications.Notifications.Notice;
 import co.distrialdana.security.SecurityTestSupport;
-import co.distrialdana.security.service.AccessTokens;
+import co.distrialdana.security.TestSessions;
 
 /** HU-NOT-001 CA1, CA3 y CA4: la campana, leer y borrar, y que cada quien vea solo lo suyo. */
 @Import({ TestcontainersConfiguration.class, SecurityTestSupport.ClockConfig.class })
@@ -43,7 +43,7 @@ class MyNotificationsControllerTests {
 	private MockMvcTester mvc;
 
 	@Autowired
-	private AccessTokens accessTokens;
+	private TestSessions testSessions;
 
 	@Autowired
 	private Notifications notifications;
@@ -66,7 +66,7 @@ class MyNotificationsControllerTests {
 	}
 
 	private String token(UUID userId) {
-		return "Bearer " + accessTokens.issue(userId, UUID.randomUUID(), List.of("customer"), clock.instant());
+		return "Bearer " + testSessions.issue(userId, List.of("customer"), clock.instant());
 	}
 
 	private boolean send(UUID recipient, UUID eventId, String when) {

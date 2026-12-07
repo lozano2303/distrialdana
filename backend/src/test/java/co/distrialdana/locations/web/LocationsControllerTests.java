@@ -26,11 +26,11 @@ import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.locations.AgencyCoverageChanged;
 import co.distrialdana.security.SecurityTestSupport;
+import co.distrialdana.security.TestSessions;
 import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.UserStatusRepository;
 import co.distrialdana.security.persistence.UserType;
-import co.distrialdana.security.service.AccessTokens;
 
 /** HU-LOC-001: buscar municipios, ver las agencias y que solo el administrador cambie la cobertura. */
 @Import({ TestcontainersConfiguration.class, SecurityTestSupport.ClockConfig.class })
@@ -45,7 +45,7 @@ class LocationsControllerTests {
 	private MockMvcTester mvc;
 
 	@Autowired
-	private AccessTokens accessTokens;
+	private TestSessions testSessions;
 
 	@Autowired
 	private AppUserRepository users;
@@ -75,7 +75,7 @@ class LocationsControllerTests {
 	}
 
 	private String token(String... roles) {
-		return "Bearer " + accessTokens.issue(adminId, UUID.randomUUID(), List.of(roles), clock.instant());
+		return "Bearer " + testSessions.issue(adminId, List.of(roles), clock.instant());
 	}
 
 	private int municipality(String daneCode) {

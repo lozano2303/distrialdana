@@ -38,7 +38,6 @@ class ContractRoutesTests {
 			Map.entry("GET /api/v1/customers/customers/{}/incidents", ABUSE),
 			Map.entry("GET /api/v1/customers/customers/{}/reservation-suspensions", ABUSE),
 			Map.entry("POST /api/v1/customers/customers/{}/reservation-suspensions/lift", ABUSE),
-			Map.entry("POST /api/v1/security/auth/reauthenticate", "v0.3: firmar órdenes de compra (ADR-015)"),
 			Map.entry("GET /api/v1/notifications/types", NOTICES_PANEL),
 			Map.entry("PATCH /api/v1/notifications/types/{}", NOTICES_PANEL),
 			Map.entry("GET /api/v1/notifications/types/{}/templates/{}", NOTICES_PANEL),

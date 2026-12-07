@@ -35,7 +35,7 @@ import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.platform.ApiException;
 import co.distrialdana.security.SecurityTestSupport;
-import co.distrialdana.security.service.AccessTokens;
+import co.distrialdana.security.TestSessions;
 import co.distrialdana.storage.FileVersionCreated;
 import co.distrialdana.storage.StoredFiles;
 
@@ -64,7 +64,7 @@ class FilesControllerTests {
 	private MockMvcTester mvc;
 
 	@Autowired
-	private AccessTokens accessTokens;
+	private TestSessions testSessions;
 
 	@Autowired
 	private MutableClock clock;
@@ -81,7 +81,7 @@ class FilesControllerTests {
 	}
 
 	private String token(UUID userId, String... roles) {
-		return "Bearer " + accessTokens.issue(userId, UUID.randomUUID(), List.of(roles), clock.instant());
+		return "Bearer " + testSessions.issue(userId, List.of(roles), clock.instant());
 	}
 
 	private String admin() {

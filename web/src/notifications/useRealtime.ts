@@ -7,6 +7,9 @@ import { keys, receive, type Notice } from "./queries";
 
 export type RealtimeStatus = "off" | "connecting" | "online";
 
+/** El código con el que el servidor cierra la conexión de una sesión cerrada (07-api/realtime.md). */
+export const SESSION_CLOSED = 4003;
+
 interface NotificationCreated {
   type: "notification_created";
   occurredAt: string;
@@ -16,7 +19,8 @@ interface NotificationCreated {
 /**
  * La conexión de tiempo real (07-api/realtime.md): STOMP en /ws con el token en el CONNECT, latidos de 10 s y
  * reconexión con espera creciente hasta 30 s. Antes de cada intento pide un token vigente, porque el servidor cierra
- * la conexión cuando el token vence. Al reconectarse, vuelve a pedir por REST lo que pudo perderse.
+ * la conexión cuando el token vence. Al reconectarse, vuelve a pedir por REST lo que pudo perderse. Si el servidor cierra
+ * con {@link SESSION_CLOSED}, la sesión se cerró en otro lado: no reconecta y queda sin sesión, con el aviso.
  */
 export function useRealtime(enabled: boolean): RealtimeStatus {
   const queryClient = useQueryClient();
@@ -49,7 +53,15 @@ export function useRealtime(enabled: boolean): RealtimeStatus {
         });
         void queryClient.invalidateQueries({ queryKey: keys.all });
       },
-      onWebSocketClose: () => setStatus("connecting"),
+      onWebSocketClose: (event: CloseEvent | undefined) => {
+        if (event?.code === SESSION_CLOSED) {
+          void client.deactivate();
+          queryClient.clear();
+          tokens.endSession();
+          return;
+        }
+        setStatus("connecting");
+      },
     });
     client.activate();
     return () => {

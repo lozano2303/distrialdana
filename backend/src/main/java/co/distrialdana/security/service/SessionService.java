@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import co.distrialdana.platform.ApiException;
 import co.distrialdana.platform.ClientNetwork;
 import co.distrialdana.security.AccountLocked;
+import co.distrialdana.security.SessionRevoked;
 import co.distrialdana.security.persistence.AccountLockout;
 import co.distrialdana.security.persistence.AccountLockoutRepository;
 import co.distrialdana.security.persistence.AppUser;
@@ -84,6 +85,8 @@ public class SessionService {
 
 	private final ApplicationEventPublisher events;
 
+	private final OpenSessions openSessions;
+
 	private final Clock clock;
 
 	/** Para que un correo inexistente tarde lo mismo que una contraseña mala. */
@@ -92,7 +95,7 @@ public class SessionService {
 	SessionService(AppUserRepository users, LoginCredentialsRepository credentials, AccountLockoutRepository lockouts,
 			LoginAttemptRepository attempts, AuthSessionRepository sessions, RefreshTokenRepository refreshTokens,
 			UserRoleRepository userRoles, PasswordEncoder passwordEncoder, AccessTokens accessTokens,
-			ApplicationEventPublisher events, Clock clock) {
+			ApplicationEventPublisher events, OpenSessions openSessions, Clock clock) {
 		this.users = users;
 		this.credentials = credentials;
 		this.lockouts = lockouts;
@@ -103,6 +106,7 @@ public class SessionService {
 		this.passwordEncoder = passwordEncoder;
 		this.accessTokens = accessTokens;
 		this.events = events;
+		this.openSessions = openSessions;
 		this.clock = clock;
 		this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
 	}
@@ -293,10 +297,19 @@ public class SessionService {
 		return new SessionTokens(access, AccessTokens.VALIDITY.toSeconds(), raw, refreshExpires);
 	}
 
+	/**
+	 * Cierra la sesión y sus tokens de renovación. Su token de acceso deja de servir al confirmar la transacción, y el
+	 * tiempo real cierra su conexión con el evento (ADR-006).
+	 */
 	private void revoke(AuthSession session, SessionRevokeReason reason, Instant now) {
+		boolean wasOpen = session.getRevokedAt() == null;
 		session.revoke(reason, now);
 		for (RefreshToken open : refreshTokens.findBySessionAndRevokedAtIsNull(session)) {
 			open.revoke(now);
+		}
+		openSessions.closed(session);
+		if (wasOpen) {
+			events.publishEvent(new SessionRevoked(session.getAppUser().getId(), session.getJti()));
 		}
 	}
 
