@@ -43,6 +43,12 @@ export const PANEL_SECTIONS: PanelSection[] = [
     description: "Clientes nuevos y datos que cambiaron: descargarlos para Excel y marcarlos como cargados.",
     roles: ["admin", "billing"],
   },
+  {
+    to: "erp/importaciones",
+    label: "Importaciones del ERP",
+    description: "Subir los reportes del ERP en Excel y revisar lo que se cargó, fila por fila.",
+    roles: ["admin"],
+  },
   { to: "usuarios", label: "Usuarios", description: "Buscar cuentas, asignar roles, cambiar el estado y desbloquear.", roles: ["admin"] },
   { to: "auditoria", label: "Auditoría", description: "Quién cambió qué y cuándo, con el antes y el después.", roles: ["admin"] },
 ];
@@ -78,6 +84,11 @@ export function canReviewRegistrations(me: Me): boolean {
 /** La lista de cambios para el ERP es de cartera y del administrador (HU-CUS-002 CA8). */
 export function canExportErpChanges(me: Me): boolean {
   return hasAnyRole(me, ["admin", "billing"]);
+}
+
+/** Importar los reportes del ERP es del administrador (HU-ERP-001). */
+export function canImportErpReports(me: Me): boolean {
+  return hasAnyRole(me, ["admin"]);
 }
 
 /** Mi negocio es para las cuentas de cliente. */

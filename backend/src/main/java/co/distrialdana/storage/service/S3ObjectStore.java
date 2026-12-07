@@ -81,6 +81,11 @@ class S3ObjectStore implements ObjectStore, DisposableBean {
 	}
 
 	@Override
+	public byte[] get(String bucket, String key) {
+		return s3.getObjectAsBytes(request -> request.bucket(bucket).key(key)).asByteArray();
+	}
+
+	@Override
 	public void delete(String bucket, String key) {
 		s3.deleteObject(request -> request.bucket(bucket).key(key));
 	}

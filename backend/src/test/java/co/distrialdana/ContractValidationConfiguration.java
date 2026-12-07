@@ -43,6 +43,7 @@ public class ContractValidationConfiguration {
 		contracts.put("/api/v1/locations", "04-locations.yaml");
 		contracts.put("/api/v1/catalog", "05-catalog.yaml");
 		contracts.put("/api/v1/customers", "06-customers.yaml");
+		contracts.put("/api/v1/erp", "11-erp-integration.yaml");
 		return contracts;
 	}
 

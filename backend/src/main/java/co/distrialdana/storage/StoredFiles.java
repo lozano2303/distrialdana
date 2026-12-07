@@ -31,6 +31,21 @@ public class StoredFiles {
 		files.attach(fileId, category);
 	}
 
+	/** Lo que el módulo dueño sabe de un archivo suyo: su nombre, su huella (SHA-256) y si ya lo confirmó. */
+	public record OwnedFile(UUID fileId, String originalName, String contentHash, boolean attached) {
+	}
+
+	/** El archivo de esa categoría, si existe, no se retiró y todavía tiene contenido. */
+	public Optional<OwnedFile> owned(UUID fileId, String category) {
+		return files.owned(fileId, category)
+			.map(file -> new OwnedFile(file.fileId(), file.originalName(), file.contentHash(), file.attached()));
+	}
+
+	/** El contenido del archivo, para que lo lea su módulo dueño. 422 file_not_usable si ya no está. */
+	public byte[] content(UUID fileId) {
+		return files.content(fileId);
+	}
+
 	/** El archivo deja de usarse. Sus registros se conservan. */
 	public void remove(UUID fileId, UUID removedBy, InetAddress ipAddress) {
 		files.remove(fileId, removedBy, ipAddress);

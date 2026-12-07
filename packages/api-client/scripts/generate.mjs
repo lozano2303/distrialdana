@@ -21,6 +21,7 @@ const modules = {
   catalog: "05-catalog.yaml",
   files: "02-storage.yaml",
   customers: "06-customers.yaml",
+  erp: "11-erp-integration.yaml",
 };
 
 if (!existsSync(contracts)) {
