@@ -112,7 +112,8 @@ export interface paths {
          * @description Cambia solo los campos que vienen. Una agencia no se borra, se desactiva. Errores (409):
          *     agency_name_taken; headquarters_exists (para marcar otra sede principal, primero se desmarca la actual);
          *     headquarters_inactive (la sede principal no se desactiva); agency_has_coverage (para desactivarla,
-         *     primero se pasan sus municipios a otra agencia). 422 unknown_municipality.
+         *     primero se pasan sus municipios a otra agencia); agency_has_staff (para desactivarla, primero se pasa su
+         *     personal a otra agencia o se deja sin agencia). 422 unknown_municipality.
          */
         patch: operations["updateAgency"];
         trace?: never;
@@ -140,10 +141,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agencies/{agencyId}/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Personal de una agencia
+         * @description Quiénes trabajan en la agencia (Q-054), con su correo, su nombre y sus roles. A ellos les llegan los avisos
+         *     de los clientes de la agencia, según su rol; quien no está en ninguna agencia los recibe de todas.
+         *     Las cuentas inactivas no salen.
+         */
+        get: operations["listAgencyStaff"];
+        /**
+         * Cambiar el personal de una agencia
+         * @description Reemplaza el personal. Una persona que estaba en otra agencia pasa a esta; las que no vienen quedan sin
+         *     agencia. El cambio queda en la auditoría. 409 agency_inactive. 422 unknown_user: la cuenta no existe, no
+         *     es interna o está inactiva.
+         */
+        put: operations["setAgencyStaff"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        StaffMember: {
+            userId: components["schemas"]["Uuid"];
+            /**
+             * Format: email
+             * @example asesor@example.com
+             */
+            email: string;
+            /** @description Nombre del perfil; null si todavía no lo llena. */
+            name?: string | null;
+            roles: string[];
+        };
         Department: {
             departmentId: number;
             /** @example 41 */
@@ -255,6 +295,12 @@ export interface components {
             totalElements: number;
             totalPages: number;
         };
+        /**
+         * Format: uuid
+         * @description UUID v7. Nunca una llave interna.
+         * @example 0193a2f4-7c1e-7b3a-9f10-2b4c6d8e0a12
+         */
+        Uuid: string;
     };
     responses: {
         /** @description Se superó un límite. */
@@ -580,6 +626,65 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listAgencyStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agencyId: components["parameters"]["AgencyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El personal, por correo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["StaffMember"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setAgencyStaff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agencyId: components["parameters"]["AgencyId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    userIds: components["schemas"]["Uuid"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Personal actualizado. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
         };
     };

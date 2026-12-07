@@ -22,9 +22,10 @@ export const adminKeys = {
 
 export const PAGE_SIZE = 20;
 
-export function useUsers(filters: UserFilters) {
+export function useUsers(filters: UserFilters, enabled = true) {
   return useQuery({
     queryKey: adminKeys.users(filters),
+    enabled,
     queryFn: async () => {
       const { data, error } = await api.security.GET("/users", {
         params: {

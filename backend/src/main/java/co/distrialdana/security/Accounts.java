@@ -1,8 +1,16 @@
 package co.distrialdana.security;
 
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,9 +26,64 @@ public class Accounts {
 
 	private final UserProfileRepository profiles;
 
-	Accounts(AppUserRepository users, UserProfileRepository profiles) {
+	private final NamedParameterJdbcTemplate jdbc;
+
+	Accounts(AppUserRepository users, UserProfileRepository profiles, NamedParameterJdbcTemplate jdbc) {
 		this.users = users;
 		this.profiles = profiles;
+		this.jdbc = jdbc;
+	}
+
+	/** Una persona del personal: cuenta interna y activa, con sus roles. {@code name} es null si no tiene perfil. */
+	public record StaffMember(UUID userId, String email, String name, List<String> roles) {
+
+		public StaffMember {
+			roles = List.copyOf(roles);
+		}
+
+	}
+
+	private static final String ACTIVE_STAFF = """
+			from security.app_user u
+			join security.user_status st using (user_status_id)
+			where u.user_type = 'internal' and st.code = 'active'""";
+
+	/** De esas cuentas, las internas y activas, por correo; las demás no salen. */
+	@Transactional(readOnly = true)
+	public List<StaffMember> staff(Collection<UUID> userIds) {
+		if (userIds.isEmpty()) {
+			return List.of();
+		}
+		Map<UUID, StaffMember> found = new LinkedHashMap<>();
+		jdbc.query("""
+				select u.app_user_id, u.email::text as email,
+				       nullif(trim(coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')), '') as name,
+				       coalesce(array_agg(r.code order by r.code) filter (where r.code is not null), '{}') as roles
+				from security.app_user u
+				join security.user_status st using (user_status_id)
+				left join security.user_profile p using (app_user_id)
+				left join security.user_role ur using (app_user_id)
+				left join security.role r using (role_id)
+				where u.user_type = 'internal' and st.code = 'active' and u.app_user_id in (:ids)
+				group by u.app_user_id, u.email, p.first_name, p.last_name
+				order by u.email""", new MapSqlParameterSource("ids", Set.copyOf(userIds)), row -> {
+			UUID id = row.getObject("app_user_id", UUID.class);
+			found.put(id, new StaffMember(id, row.getString("email"), row.getString("name"),
+					List.of((String[]) row.getArray("roles").getArray())));
+		});
+		return List.copyOf(found.values());
+	}
+
+	/** Las cuentas internas y activas que tienen alguno de esos roles. */
+	@Transactional(readOnly = true)
+	public Set<UUID> staffWithAnyRole(Collection<String> roles) {
+		if (roles.isEmpty()) {
+			return Set.of();
+		}
+		return new TreeSet<>(jdbc.queryForList("select distinct u.app_user_id " + ACTIVE_STAFF + """
+				 and exists (select 1 from security.user_role ur join security.role r using (role_id)
+				             where ur.app_user_id = u.app_user_id and r.code in (:roles))""",
+				new MapSqlParameterSource("roles", Set.copyOf(roles)), UUID.class));
 	}
 
 	/** A dónde escribirle a una persona. {@code firstName} es vacío si todavía no tiene perfil. */

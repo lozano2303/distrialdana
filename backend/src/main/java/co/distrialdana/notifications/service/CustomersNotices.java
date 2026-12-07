@@ -1,18 +1,28 @@
 package co.distrialdana.notifications.service;
 
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 import co.distrialdana.customers.BusinessRegistrationApproved;
 import co.distrialdana.customers.BusinessRegistrationRejected;
+import co.distrialdana.customers.BusinessRegistrationSubmitted;
+import co.distrialdana.customers.NewCustomerSentToCredit;
+import co.distrialdana.customers.QuickReviewRequested;
+import co.distrialdana.locations.AgencyStaff;
+import co.distrialdana.locations.Municipalities;
 import co.distrialdana.notifications.Notifications;
 import co.distrialdana.notifications.Notifications.Notice;
+import co.distrialdana.security.Accounts;
 
 /**
- * Convierte los eventos de Clientes en avisos para el cliente (HU-CUS-002 CA9 y CA10). Los avisos para los revisores de
- * cada agencia esperan a que exista la relación entre el personal y su agencia (Q-054).
+ * Convierte los eventos de Clientes en avisos (HU-CUS-002). Al cliente, cuando aprueban o rechazan su registro (CA9 y
+ * CA10). Al personal (Q-054): el registro nuevo y la verificación rápida, a los asesores y administradores de la agencia
+ * de cada sucursal y a los que no tienen agencia; el cliente nuevo, a todos los de cartera.
  */
 @Component
 class CustomersNotices {
@@ -21,10 +31,26 @@ class CustomersNotices {
 
 	private static final String BUSINESS_LINK = "/mi-negocio";
 
+	private static final String REVIEW_LINK = "/panel/clientes/registros/";
+
+	private static final Set<String> REVIEWERS = Set.of("sales_advisor", "admin");
+
+	private static final Set<String> CREDIT = Set.of("billing");
+
 	private final Notifications notifications;
 
-	CustomersNotices(Notifications notifications) {
+	private final Accounts accounts;
+
+	private final AgencyStaff agencyStaff;
+
+	private final Municipalities municipalities;
+
+	CustomersNotices(Notifications notifications, Accounts accounts, AgencyStaff agencyStaff,
+			Municipalities municipalities) {
 		this.notifications = notifications;
+		this.accounts = accounts;
+		this.agencyStaff = agencyStaff;
+		this.municipalities = municipalities;
 	}
 
 	@ApplicationModuleListener
@@ -41,6 +67,41 @@ class CustomersNotices {
 		notifications.send(new Notice("business_registration_rejected", event.userId(),
 				Map.of("summary", summary, "note", event.note().replaceAll("[.\\s]+$", "")), BUSINESS_LINK, MODULE,
 				event.registrationId().toString(), event.eventId()));
+	}
+
+	@ApplicationModuleListener
+	void on(BusinessRegistrationSubmitted event) {
+		toStaff("business_registration_submitted", reviewers(event.municipalityIds()), event.businessName(),
+				event.registrationId(), event.eventId());
+	}
+
+	@ApplicationModuleListener
+	void on(QuickReviewRequested event) {
+		toStaff("quick_review_requested", reviewers(event.municipalityIds()), event.businessName(),
+				event.registrationId(), event.eventId());
+	}
+
+	@ApplicationModuleListener
+	void on(NewCustomerSentToCredit event) {
+		toStaff("new_customer_sent_to_credit", accounts.staffWithAnyRole(CREDIT), event.businessName(),
+				event.registrationId(), event.eventId());
+	}
+
+	/** Los asesores y administradores de las agencias de esos municipios, y los que no tienen agencia. */
+	private Set<UUID> reviewers(Set<Integer> municipalityIds) {
+		Set<Integer> agencies = Set.copyOf(municipalities.agencies(municipalityIds).values());
+		Set<UUID> candidates = accounts.staffWithAnyRole(REVIEWERS);
+		Map<UUID, Integer> assigned = agencyStaff.agencyOf(candidates);
+		return candidates.stream()
+			.filter(userId -> !assigned.containsKey(userId) || agencies.contains(assigned.get(userId)))
+			.collect(Collectors.toSet());
+	}
+
+	private void toStaff(String type, Set<UUID> recipients, String businessName, UUID registrationId, UUID eventId) {
+		for (UUID recipient : recipients) {
+			notifications.send(new Notice(type, recipient, Map.of("businessName", businessName),
+					REVIEW_LINK + registrationId, MODULE, registrationId.toString(), eventId));
+		}
 	}
 
 }

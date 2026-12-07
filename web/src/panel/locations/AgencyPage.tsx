@@ -11,6 +11,7 @@ import { panelStyles as styles } from "../PanelLayout";
 import { AgencyForm } from "./AgencyForm";
 import { municipalityLabel, MunicipalitySearch } from "./MunicipalitySearch";
 import { byName, locationKeys, useAgency, type Agency, type Municipality } from "./queries";
+import { StaffEditor } from "./StaffEditor";
 
 /** Una agencia: sus datos y los municipios que atiende. Quien solo consulta la ve; el administrador la cambia. */
 export function AgencyPage() {
@@ -51,6 +52,7 @@ export function AgencyPage() {
                 onStale={() => onStale("coverage")}
                 notice={staleNotice("coverage")}
               />
+              <StaffEditor agencyId={id} />
             </>
           ) : (
             <AgencyFacts agency={agency.data.agency} />
