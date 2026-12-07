@@ -1,3 +1,4 @@
+import { focusManager } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -173,6 +174,40 @@ describe("Panel del catálogo: productos", () => {
     expect(patch.headers.get("If-Match")).toBe('"3"');
     expect(await patch.json()).toEqual({ commercialName: "Galletas de coco y mora" });
     expect(await screen.findByRole("textbox", { name: "Nombre comercial" })).toHaveValue("Galletas de coco v4");
+  });
+
+  it("si otra pestaña guardó antes, al volver a esta y guardar avisa en vez de pisar el cambio", async () => {
+    let version = 3;
+    const calls = serve(
+      catalog((request) => {
+        if (pathOf(request) === `${API}/products/${PRODUCT_ID}` && request.method === "PATCH") {
+          return request.headers.get("If-Match") === `"${version}"`
+            ? json(200, product(), { ETag: `"${version + 1}"` })
+            : json(412, { code: "precondition_failed", status: 412, title: "Alguien cambió el producto" });
+        }
+        if (pathOf(request) === `${API}/products/${PRODUCT_ID}` && request.method === "GET") {
+          return json(200, product({ description: version > 3 ? "Cambio de la otra pestaña" : null }), { ETag: `"${version}"` });
+        }
+        return undefined;
+      }),
+      { me: admin },
+    );
+    renderAt(`/panel/catalogo/productos/${PRODUCT_ID}`);
+
+    const name = await screen.findByRole("textbox", { name: "Nombre comercial" });
+    await userEvent.clear(name);
+    await userEvent.type(name, "Galletas de coco y mora");
+    // La otra pestaña guarda; esta vuelve a tener el foco
+    version = 4;
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    focusManager.setFocused(undefined);
+    await userEvent.click(screen.getByRole("button", { name: "Guardar los cambios" }));
+
+    expect(await screen.findByText(/Alguien cambió este producto mientras lo editabas/)).toBeInTheDocument();
+    const patch = calls.find((c) => c.method === "PATCH")!;
+    expect(patch.headers.get("If-Match")).toBe('"3"');
   });
 
   it("agrega una presentación y desactiva otra, cada una con la versión que dejó la anterior", async () => {

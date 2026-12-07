@@ -2,6 +2,7 @@ import type { CatalogSchemas } from "@distrialdana/api-client";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, problemOf } from "../../api/api";
+import { editedWithVersion } from "../../api/versioned";
 
 export type Product = CatalogSchemas["Product"];
 export type Presentation = CatalogSchemas["Presentation"];
@@ -49,6 +50,7 @@ export function useAdminProduct(productId: string) {
       if (!data) throw problemOf(error);
       return { product: data, etag: response.headers.get("ETag") ?? "" };
     },
+    ...editedWithVersion,
   });
 }
 

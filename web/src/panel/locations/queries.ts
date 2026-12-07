@@ -2,6 +2,7 @@ import type { LocationsSchemas } from "@distrialdana/api-client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { api, problemOf } from "../../api/api";
+import { editedWithVersion } from "../../api/versioned";
 
 export type Agency = LocationsSchemas["Agency"];
 export type Municipality = LocationsSchemas["Municipality"];
@@ -35,6 +36,7 @@ export function useAgency(agencyId: number) {
       return { agency: data, etag: response.headers.get("ETag") ?? "" };
     },
     enabled: Number.isInteger(agencyId),
+    ...editedWithVersion,
   });
 }
 

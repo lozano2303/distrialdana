@@ -127,6 +127,18 @@ describe("Mi negocio", () => {
     expect(await screen.findByText(/Pediste la verificación rápida/)).toBeInTheDocument();
   });
 
+  it("después de ver Contacto, Mi negocio sigue mostrando el municipio de cada sucursal", async () => {
+    const calls = serve((request) => shared(request) ?? (pathOf(request) === `${API}/me/business-registration` ? json(200, mine) : undefined));
+    const router = renderAt("/contacto");
+    // Contacto y Mi negocio leen la misma cobertura: la segunda pantalla no puede romperse con lo que dejó la primera
+    await vi.waitFor(() => expect(calls.some((request) => pathOf(request) === "/api/v1/locations/coverage")).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    await router.navigate("/mi-negocio");
+
+    expect(await screen.findByText((_, element) => element?.tagName === "LI" && /Calle 1 # 2-3, Centro — Neiva, Huila/.test(element.textContent ?? ""))).toBeInTheDocument();
+  });
+
   it("un rechazo muestra el motivo y deja registrarse otra vez", async () => {
     serve((request) => {
       const own = shared(request);

@@ -2,6 +2,7 @@ import type { SecuritySchemas } from "@distrialdana/api-client";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 
 import { api, problemOf } from "../../api/api";
+import { editedWithVersion } from "../../api/versioned";
 
 export type UserSummary = SecuritySchemas["UserSummary"];
 export type Role = SecuritySchemas["Role"];
@@ -56,6 +57,7 @@ export function useUser(userId: string) {
       if (!data) throw problemOf(error);
       return { user: data, etag: response.headers.get("ETag") ?? "" };
     },
+    ...editedWithVersion,
   });
 }
 

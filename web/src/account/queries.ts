@@ -2,6 +2,7 @@ import type { SecuritySchemas } from "@distrialdana/api-client";
 import { useQuery } from "@tanstack/react-query";
 
 import { api, problemOf } from "../api/api";
+import { editedWithVersion } from "../api/versioned";
 
 export type Session = SecuritySchemas["Session"];
 
@@ -19,6 +20,7 @@ export function useMyAccount() {
       if (!data) throw problemOf(error);
       return { me: data, etag: response.headers.get("ETag") ?? "" };
     },
+    ...editedWithVersion,
   });
 }
 

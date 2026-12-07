@@ -2,6 +2,7 @@ import type { CustomersSchemas } from "@distrialdana/api-client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { api, problemOf } from "../api/api";
+import { coverageQuery, type CoverageAgency } from "../api/coverage";
 
 export type MyRegistration = CustomersSchemas["MyBusinessRegistration"];
 export type RegistrationInput = CustomersSchemas["BusinessRegistrationInput"];
@@ -18,7 +19,6 @@ export const customerKeys = {
   erpChanges: (exported: boolean, page: number) => ["customers", "erp-changes", exported, page] as const,
   customers: (filters: CustomerFilters) => ["customers", "list", filters] as const,
   customer: (id: string) => ["customers", "customer", id] as const,
-  coverage: ["locations", "coverage"] as const,
 };
 
 /** Los filtros de la lista de clientes, como van en la URL. */
@@ -97,23 +97,19 @@ export function useErpChanges(exported: boolean, page: number) {
  * Un municipio sin agencia no sale ahí: se muestra con su número.
  */
 export function useCoverageNames() {
-  return useQuery({
-    queryKey: customerKeys.coverage,
-    queryFn: async () => {
-      const { data, error } = await api.locations.GET("/coverage");
-      if (!data) throw problemOf(error);
-      const agencies = new Map<number, string>();
-      const municipalities = new Map<number, string>();
-      for (const agency of data.items) {
-        agencies.set(agency.agencyId, agency.name);
-        for (const municipality of agency.municipalities) {
-          municipalities.set(municipality.municipalityId, `${municipality.name}, ${municipality.departmentName}`);
-        }
-      }
-      return { agencies, municipalities };
-    },
-    staleTime: 5 * 60_000,
-  });
+  return useQuery({ ...coverageQuery, select: coverageNames });
+}
+
+function coverageNames(items: CoverageAgency[]) {
+  const agencies = new Map<number, string>();
+  const municipalities = new Map<number, string>();
+  for (const agency of items) {
+    agencies.set(agency.agencyId, agency.name);
+    for (const municipality of agency.municipalities) {
+      municipalities.set(municipality.municipalityId, `${municipality.name}, ${municipality.departmentName}`);
+    }
+  }
+  return { agencies, municipalities };
 }
 
 /** HU-CUS-001: los clientes con los filtros de la lista. */

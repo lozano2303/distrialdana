@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router";
 
-import { api, problemOf } from "../api/api";
+import { coverageQuery } from "../api/coverage";
 import { usePageMeta } from "../layout/usePageMeta";
 import { agencies, company } from "./content";
 import styles from "./Site.module.css";
@@ -17,15 +17,7 @@ const sameName = (a: string, b: string) => a.localeCompare(b, "es", { sensitivit
  * La agencia de la página se reconoce por el municipio donde queda. Si no hay datos, no se muestra nada.
  */
 function CoverageList({ agencyName }: { agencyName: string }) {
-  const coverage = useQuery({
-    queryKey: ["locations", "coverage"],
-    queryFn: async () => {
-      const { data, error } = await api.locations.GET("/coverage");
-      if (!data) throw problemOf(error);
-      return data.items;
-    },
-    staleTime: 5 * 60_000,
-  });
+  const coverage = useQuery(coverageQuery);
   const municipalities = coverage.data?.find((a) => sameName(a.municipalityName, agencyName))?.municipalities ?? [];
   if (municipalities.length === 0) return null;
 
