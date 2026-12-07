@@ -9,6 +9,9 @@ public interface ObjectStore {
 	/** Guarda el contenido. Si {@code publicContent}, la CDN lo puede guardar sin vencimiento: su llave lleva la huella. */
 	void put(String bucket, String key, byte[] content, String mediaType, boolean publicContent);
 
+	/** El contenido guardado, para que el módulo dueño lo lea (por ejemplo, un reporte del ERP). */
+	byte[] get(String bucket, String key);
+
 	/** Borra el contenido. Si ya no existe, no pasa nada: la limpieza nocturna puede repetirse. */
 	void delete(String bucket, String key);
 

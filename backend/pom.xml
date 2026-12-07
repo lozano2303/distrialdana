@@ -23,6 +23,8 @@
 		<bucket4j.version>8.23.0</bucket4j.version>
 		<awssdk.version>2.59.13</awssdk.version>
 		<json-schema-validator.version>3.0.9</json-schema-validator.version>
+		<fastexcel.version>0.20.3</fastexcel.version>
+		<jmolecules-bom.version>2026.0.0</jmolecules-bom.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -117,6 +119,17 @@
 			<groupId>org.springframework.modulith</groupId>
 			<artifactId>spring-modulith-starter-jdbc</artifactId>
 		</dependency>
+		<!-- Lee los reportes del ERP en Excel, fila por fila y con poca memoria (ADR-020) -->
+		<dependency>
+			<groupId>org.dhatim</groupId>
+			<artifactId>fastexcel-reader</artifactId>
+			<version>${fastexcel.version}</version>
+		</dependency>
+		<!-- Marca las piezas de los módulos hexagonales (ADR-018) -->
+		<dependency>
+			<groupId>org.jmolecules</groupId>
+			<artifactId>jmolecules-hexagonal-architecture</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>
@@ -125,6 +138,19 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<!-- Arma los Excel ficticios de las pruebas del ERP (ADR-020) -->
+		<dependency>
+			<groupId>org.dhatim</groupId>
+			<artifactId>fastexcel</artifactId>
+			<version>${fastexcel.version}</version>
+			<scope>test</scope>
+		</dependency>
+		<!-- Revisa que los módulos hexagonales respeten sus dependencias (ADR-018) -->
+		<dependency>
+			<groupId>org.jmolecules.integrations</groupId>
+			<artifactId>jmolecules-archunit</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>
@@ -201,6 +227,13 @@
 				<groupId>software.amazon.awssdk</groupId>
 				<artifactId>bom</artifactId>
 				<version>${awssdk.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
+				<groupId>org.jmolecules</groupId>
+				<artifactId>jmolecules-bom</artifactId>
+				<version>${jmolecules-bom.version}</version>
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>

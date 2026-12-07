@@ -16,6 +16,21 @@ class MediaTypesTests {
 
 	static final byte[] JPEG = { (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16 };
 
+	static byte[] zip(String... names) {
+		try (var out = new java.io.ByteArrayOutputStream(); var zip = new java.util.zip.ZipOutputStream(out)) {
+			for (String name : names) {
+				zip.putNextEntry(new java.util.zip.ZipEntry(name));
+				zip.write(bytes("<x/>"));
+				zip.closeEntry();
+			}
+			zip.finish();
+			return out.toByteArray();
+		}
+		catch (java.io.IOException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
 	static byte[] bytes(String value) {
 		return value.getBytes(StandardCharsets.ISO_8859_1);
 	}
@@ -26,7 +41,11 @@ class MediaTypesTests {
 		assertThat(MediaTypes.detect(PDF)).hasValue("application/pdf");
 		assertThat(MediaTypes.detect(PNG)).hasValue("image/png");
 		assertThat(MediaTypes.detect(JPEG)).hasValue("image/jpeg");
-		// Un ZIP (y un .xlsx, que por dentro es un ZIP) o un texto no se reconocen
+		// Un .xlsx es un ZIP con un libro de Excel; un ZIP cualquiera o un texto no se reconocen
+		assertThat(MediaTypes.detect(zip("[Content_Types].xml", "xl/workbook.xml")))
+			.hasValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+		assertThat(MediaTypes.detect(zip("[Content_Types].xml", "word/document.xml"))).isEmpty();
+		assertThat(MediaTypes.detect(zip("xl/workbook.xml"))).isEmpty();
 		assertThat(MediaTypes.detect(bytes("PK\u0003\u0004 zip"))).isEmpty();
 		assertThat(MediaTypes.detect(bytes("<html>"))).isEmpty();
 		assertThat(MediaTypes.detect(bytes("RIFF1234WAVE"))).isEmpty();
@@ -41,6 +60,7 @@ class MediaTypesTests {
 		assertThat(FileService.cleanName(null)).isEqualTo("archivo");
 		assertThat(FileService.cleanName("a".repeat(300))).hasSize(255);
 		assertThat(S3ObjectStore.asciiName("Cotización \"final\".pdf")).isEqualTo("Cotizacion _final_.pdf");
+		assertThat(MediaTypes.extension(MediaTypes.XLSX)).isEqualTo(".xlsx");
 	}
 
 }

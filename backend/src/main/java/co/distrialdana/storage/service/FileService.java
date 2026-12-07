@@ -258,6 +258,27 @@ public class FileService {
 		}
 	}
 
+	/** Lo que el módulo dueño necesita saber de un archivo suyo que todavía tiene contenido. */
+	public record OwnedFile(UUID fileId, String originalName, String contentHash, boolean attached) {
+	}
+
+	/** El archivo de esa categoría, si existe, no se retiró y su contenido no se ha borrado. */
+	@Transactional(readOnly = true)
+	public Optional<OwnedFile> owned(UUID fileId, String categoryCode) {
+		return find(fileId)
+			.filter(file -> file.category().equals(categoryCode) && file.removedAt() == null
+					&& file.objectKey() != null && file.contentPurgedAt() == null)
+			.map(file -> new OwnedFile(file.fileId(), file.originalName(), file.contentHash(),
+					file.attachedAt() != null));
+	}
+
+	/** El contenido de la versión actual. 422 file_not_usable si ya no está. */
+	public byte[] content(UUID fileId) {
+		FileRow file = find(fileId).filter(row -> row.objectKey() != null && row.contentPurgedAt() == null)
+			.orElseThrow(FileService::unusable);
+		return objects.get(file.bucket(), file.objectKey());
+	}
+
 	/** El archivo deja de usarse. Se conservan sus registros; la limpieza nocturna borra el contenido. */
 	@Transactional
 	public void remove(UUID fileId, UUID removedBy, InetAddress ip) {

@@ -18,6 +18,15 @@ final class MediaTypes {
 
 	static final String PNG = "image/png";
 
+	static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+	private static final byte[] ZIP_MAGIC = { 'P', 'K', 3, 4 };
+
+	/** Nombres que un .xlsx siempre trae. En un ZIP los nombres van sin comprimir: se buscan sin descomprimir nada. */
+	private static final byte[] XLSX_TYPES = "[Content_Types].xml".getBytes(StandardCharsets.US_ASCII);
+
+	private static final byte[] XLSX_WORKBOOK = "xl/workbook.xml".getBytes(StandardCharsets.US_ASCII);
+
 	private static final byte[] PDF_MAGIC = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
 	private static final byte[] PNG_MAGIC = { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
@@ -44,6 +53,10 @@ final class MediaTypes {
 		if (startsWith(content, 0, RIFF) && startsWith(content, 8, WEBP_MAGIC)) {
 			return Optional.of(WEBP);
 		}
+		// Un ZIP cualquiera no se acepta: solo el que trae lo que trae un libro de Excel
+		if (startsWith(content, 0, ZIP_MAGIC) && contains(content, XLSX_TYPES) && contains(content, XLSX_WORKBOOK)) {
+			return Optional.of(XLSX);
+		}
 		return Optional.empty();
 	}
 
@@ -54,8 +67,18 @@ final class MediaTypes {
 			case PDF -> ".pdf";
 			case JPEG -> ".jpg";
 			case PNG -> ".png";
+			case XLSX -> ".xlsx";
 			default -> "";
 		};
+	}
+
+	private static boolean contains(byte[] content, byte[] part) {
+		for (int i = 0; i + part.length <= content.length; i++) {
+			if (startsWith(content, i, part)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static boolean startsWith(byte[] content, int offset, byte[] magic) {

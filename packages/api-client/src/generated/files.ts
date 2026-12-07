@@ -119,7 +119,7 @@ export interface components {
         /**
          * @description Tipos y tamaño máximo (TD-013): catalog_image, WebP de 2 MB; resume, PDF de 5 MB;
          *     pqrsf_attachment, PDF, JPG o PNG de 5 MB; purchase_order_document, PDF de 5 MB;
-         *     erp_report, 20 MB, todavía sin tipos (Q-035).
+         *     erp_report, Excel (.xlsx) de 20 MB (Q-035, ADR-020).
          * @enum {string}
          */
         FileCategory: "catalog_image" | "purchase_order_document" | "resume" | "pqrsf_attachment" | "erp_report";

@@ -29,7 +29,12 @@ class ContractRoutesTests {
 
 	private static final String ABUSE = "v0.2: incidencias y suspensión de reservas (HU-CUS-003)";
 
+	private static final String ERP_LATER = "Otras tajadas de HU-ERP-001: ventas y aviso de datos viejos en v0.4; webhooks solo si el ERP los tiene (Q-030)";
+
 	private static final Map<String, String> NOT_BUILT_YET = Map.ofEntries(
+			Map.entry("GET /api/v1/erp/imports/latest", ERP_LATER),
+			Map.entry("GET /api/v1/erp/sales", ERP_LATER),
+			Map.entry("POST /api/v1/erp/webhooks", ERP_LATER),
 			Map.entry("GET /api/v1/customers/customers/{}/incidents", ABUSE),
 			Map.entry("GET /api/v1/customers/customers/{}/reservation-suspensions", ABUSE),
 			Map.entry("POST /api/v1/customers/customers/{}/reservation-suspensions/lift", ABUSE),

@@ -72,6 +72,39 @@ public class Municipalities {
 		return names;
 	}
 
+	/** Un municipio por su nombre y el de su departamento, como los escribe el ERP. */
+	public record PlaceName(String municipality, String department) {
+	}
+
+	/**
+	 * El municipio de cada nombre, comparando sin tildes, sin mayúsculas y sin espacios de más; los que no se
+	 * encuentran no aparecen. Sirve para traducir la ciudad y el departamento que trae el ERP.
+	 */
+	@Transactional(readOnly = true)
+	public Map<PlaceName, Integer> idsByName(Collection<PlaceName> places) {
+		Map<PlaceName, Integer> ids = new HashMap<>();
+		if (places.isEmpty()) {
+			return ids;
+		}
+		List<PlaceName> list = List.copyOf(places);
+		jdbc.query("""
+				select n.municipality, n.department, min(m.municipality_id) as municipality_id
+				from unnest(cast(:municipalities as text[]), cast(:departments as text[])) as n(municipality, department)
+				join locations.municipality m
+				  on locations.search_key(m.name) = locations.search_key(regexp_replace(btrim(n.municipality), '[[:space:]]+', ' ', 'g'))
+				join locations.department d
+				  on d.department_id = m.department_id
+				 and locations.search_key(d.name) = locations.search_key(regexp_replace(btrim(n.department), '[[:space:]]+', ' ', 'g'))
+				group by n.municipality, n.department""",
+				new MapSqlParameterSource("municipalities", list.stream().map(PlaceName::municipality).toArray(String[]::new))
+					.addValue("departments", list.stream().map(PlaceName::department).toArray(String[]::new)),
+				row -> {
+					ids.put(new PlaceName(row.getString("municipality"), row.getString("department")),
+							row.getInt("municipality_id"));
+				});
+		return ids;
+	}
+
 	/** Los municipios que atiende una agencia; vacío si no existe o no atiende ninguno. */
 	@Transactional(readOnly = true)
 	public Set<Integer> servedBy(int agencyId) {
