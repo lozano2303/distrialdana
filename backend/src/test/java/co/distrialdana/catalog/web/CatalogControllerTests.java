@@ -155,6 +155,15 @@ class CatalogControllerTests {
 					found -> found.assertThat().asList().isEmpty());
 	}
 
+	/** Un logo o un aliado que cambia se ve al instante en el navegador; solo el CDN guarda la lista unos minutos. */
+	@Test
+	void theBrowserAlwaysAsksAgainForPartnersAndLines() {
+		assertThat(mvc.get().uri(BASE + "/partners").exchange()).hasStatus(HttpStatus.OK)
+			.hasHeader(HttpHeaders.CACHE_CONTROL, "max-age=0, public, s-maxage=300");
+		assertThat(mvc.get().uri(BASE + "/lines").exchange()).hasStatus(HttpStatus.OK)
+			.hasHeader(HttpHeaders.CACHE_CONTROL, "max-age=0, public, s-maxage=300");
+	}
+
 	@Test
 	void browsingByPartnerAndCategoryHidesInactiveProducts() {
 		presentation(product("Galletas de avena " + tag, "galletas-de-avena"), "REF-A", "GALL AVENA X6", 10, 1);
@@ -194,6 +203,23 @@ class CatalogControllerTests {
 				.hasPathSatisfying("$.items[*].name",
 						names -> names.assertThat().asList().containsExactly("Galletas de avena " + tag));
 		}
+	}
+
+	@Test
+	void searchForgivesATypoInWordsOfFourLettersOrMore() {
+		presentation(product("Galletas de avena " + tag, "galletas-de-avena"), "REF-A", "GALL AVENA X6", 10, 1);
+
+		for (String q : List.of("gallletas " + tag, "avenna " + tag)) {
+			assertThat(mvc.get().uri(BASE + "/products?q={q}", q).exchange()).as(q)
+				.hasStatus(HttpStatus.OK)
+				.bodyJson()
+				.hasPathSatisfying("$.items[*].name",
+						names -> names.assertThat().asList().containsExactly("Galletas de avena " + tag));
+		}
+		// Con menos de 4 letras no adivina: "dex" no es "de"
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", "dex " + tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items", items -> items.assertThat().asList().isEmpty());
 	}
 
 	@Test

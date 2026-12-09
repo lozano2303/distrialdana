@@ -4,13 +4,17 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { tokens } from "../api/api";
-import { SESSION_CLOSED, useRealtime } from "./useRealtime";
+import { ACCOUNT_DISABLED, SESSION_CLOSED, useRealtime } from "./useRealtime";
 
 // Un cliente STOMP falso: guarda la configuración para simular lo que hace el servidor
 const stomp = vi.hoisted(() => ({
-  config: null as null | { onWebSocketClose: (event?: { code: number }) => void },
+  config: null as null | { onWebSocketClose: (event?: { code: number }) => void; onConnect: () => void },
   deactivate: vi.fn(async () => undefined),
+  onMessage: null as null | ((frame: { body: string }) => void),
 }));
+
+const session = vi.hoisted(() => ({ refreshMe: vi.fn(async () => undefined) }));
+vi.mock("../session/SessionProvider", () => ({ useSession: () => session }));
 
 vi.mock("@stomp/stompjs", () => ({
   ReconnectionTimeMode: { EXPONENTIAL: 1 },
@@ -20,8 +24,25 @@ vi.mock("@stomp/stompjs", () => ({
     }
     activate() {}
     deactivate = stomp.deactivate;
+    subscribe(_destination: string, handler: (frame: { body: string }) => void) {
+      stomp.onMessage = handler;
+    }
   },
 }));
+
+/** Lo que manda el servidor cuando se crea un aviso de ese tipo. */
+function notice(type: string) {
+  return {
+    body: JSON.stringify({
+      type: "notification_created",
+      occurredAt: "2026-12-09T10:00:00Z",
+      data: {
+        notification: { notificationId: "n1", type, title: "Aviso", body: "Texto", read: false, createdAt: "2026-12-09T10:00:00Z" },
+        unreadCount: 1,
+      },
+    }),
+  };
+}
 
 function wrapper(queryClient: QueryClient) {
   return ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
@@ -34,14 +55,28 @@ describe("useRealtime", () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(["algo"], "de la sesión");
     tokens.set("actual", 900);
-    renderHook(() => useRealtime(true), { wrapper: wrapper(queryClient) });
+    const onSessionEnded = vi.fn();
+    renderHook(() => useRealtime(true, onSessionEnded), { wrapper: wrapper(queryClient) });
 
     stomp.config!.onWebSocketClose({ code: SESSION_CLOSED });
+
+    // Quien la usa lleva a ingresar con el aviso, aunque esté en una página pública
+    expect(onSessionEnded).toHaveBeenCalled();
 
     expect(stomp.deactivate).toHaveBeenCalled();
     expect(tokens.current).toBeNull();
     expect(tokens.sessionEnded).toBe(true);
     expect(queryClient.getQueryData(["algo"])).toBeUndefined();
+  });
+
+  it("si cierra con 4004, la cuenta se suspendió: queda sin sesión con ese motivo", () => {
+    tokens.set("actual", 900);
+    renderHook(() => useRealtime(true), { wrapper: wrapper(new QueryClient()) });
+
+    stomp.config!.onWebSocketClose({ code: ACCOUNT_DISABLED });
+
+    expect(tokens.current).toBeNull();
+    expect(tokens.endReason).toBe("account_disabled");
   });
 
   it("con el token vencido (4001) sigue reconectando", () => {
@@ -53,5 +88,30 @@ describe("useRealtime", () => {
 
     expect(stomp.deactivate).not.toHaveBeenCalled();
     expect(tokens.current).toBe("actual");
+  });
+
+  it("un aviso de negocio aprobado vuelve a pedir Mi negocio", () => {
+    const queryClient = new QueryClient();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    renderHook(() => useRealtime(true), { wrapper: wrapper(queryClient) });
+    stomp.config!.onConnect();
+    invalidate.mockClear();
+
+    stomp.onMessage!(notice("business_registration_approved"));
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["customers", "my-registration"] });
+  });
+
+  it("si cambian los roles, renueva el token y vuelve a leer la cuenta", async () => {
+    const refresh = vi.spyOn(tokens, "refresh").mockResolvedValue(true);
+    session.refreshMe.mockClear();
+    renderHook(() => useRealtime(true), { wrapper: wrapper(new QueryClient()) });
+    stomp.config!.onConnect();
+
+    stomp.onMessage!(notice("roles_changed"));
+
+    expect(refresh).toHaveBeenCalled();
+    await vi.waitFor(() => expect(session.refreshMe).toHaveBeenCalled());
+    refresh.mockRestore();
   });
 });

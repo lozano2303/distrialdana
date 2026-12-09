@@ -309,7 +309,9 @@ public class SessionService {
 		}
 		openSessions.closed(session);
 		if (wasOpen) {
-			events.publishEvent(new SessionRevoked(session.getAppUser().getId(), session.getJti()));
+			boolean accountDisabled = reason == SessionRevokeReason.ADMIN_ACTION
+					|| reason == SessionRevokeReason.ACCOUNT_DEACTIVATED;
+			events.publishEvent(new SessionRevoked(session.getAppUser().getId(), session.getJti(), accountDisabled));
 		}
 	}
 

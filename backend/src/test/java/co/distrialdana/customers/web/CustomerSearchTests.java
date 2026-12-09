@@ -139,6 +139,23 @@ class CustomerSearchTests {
 	}
 
 	@Test
+	void theAdvisorFindsACustomerByItsDocumentWithOrWithoutDotsAndDash() {
+		String document = String.valueOf(800_000_000L + (long) (Math.random() * 99_999_999L));
+		UUID id = customer(code(), "Droguería " + tag, 1, true);
+		jdbc.update("update customers.customer set tax_id = ?, phone = '3000000000', email = 'drogueria@example.com' "
+				+ "where customer_id = ?", document.substring(0, 3) + "." + document.substring(3, 6) + "."
+						+ document.substring(6) + "-1", id);
+
+		assertThat(names(read(get(advisor, CUSTOMERS + "?q=" + document)))).containsExactly("Droguería " + tag);
+		assertThat(names(read(get(advisor, CUSTOMERS + "?q=" + document.substring(0, 3) + "." + document.substring(3, 6)))))
+			.contains("Droguería " + tag);
+		// El teléfono y el correo del ERP vienen en la ficha
+		JsonNode found = read(get(advisor, CUSTOMERS + "/" + id));
+		assertThat(found.get("phone").asString()).isEqualTo("3000000000");
+		assertThat(found.get("email").asString()).isEqualTo("drogueria@example.com");
+	}
+
+	@Test
 	void theListFiltersByAgencyAndStatusAndMarksTheInactive() {
 		customer(code(), "Abarrotes " + tag, 1, true);
 		customer(code(), "Bodega " + tag, 2, true);

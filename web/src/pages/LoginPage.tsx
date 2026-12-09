@@ -2,7 +2,7 @@ import type { Problem } from "@distrialdana/api-client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import { z } from "zod";
 
 import { problemOf } from "../api/api";
@@ -18,13 +18,12 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
-/** HU-SEC-002: ingresar con correo y contraseña. Después vuelve a donde estaba. */
+/** HU-SEC-002: ingresar con correo y contraseña, o con Google. Con la sesión abierta vuelve a donde estaba. */
 export function LoginPage() {
   usePageMeta({ title: "Ingresar", noindex: true });
-  const { login } = useSession();
-  const navigate = useNavigate();
+  const { session, login } = useSession();
   const location = useLocation();
-  const state = location.state as { from?: string; notice?: string } | null;
+  const state = location.state as { from?: string; notice?: string; tone?: "info" | "error"; signingOut?: boolean } | null;
   const [problem, setProblem] = useState<Problem | null>(null);
   const {
     register,
@@ -38,11 +37,13 @@ export function LoginPage() {
     setProblem(null);
     try {
       await login(email, password);
-      navigate(state?.from ?? "/", { replace: true });
     } catch (error) {
       setProblem(applyProblem(problemOf(error), setError, ["email", "password"]));
     }
   });
+
+  // Con contraseña, con Google o si ya había entrado: la sesión abierta lleva a donde iba (salvo mientras se sale)
+  if (session.status === "authenticated" && !state?.signingOut) return <Navigate to={state?.from ?? "/"} replace />;
 
   const needsActivation = problem?.code === "email_not_verified";
 
@@ -56,7 +57,7 @@ export function LoginPage() {
         </>
       }
     >
-      {state?.notice && <Alert tone="success">{state.notice}</Alert>}
+      {state?.notice && <Alert tone={state.tone ?? "success"}>{state.notice}</Alert>}
       <ProblemAlert problem={problem} />
       {needsActivation && (
         <p>

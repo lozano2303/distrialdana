@@ -29,6 +29,8 @@ class RealtimeSessions implements WebSocketHandlerDecoratorFactory {
 
 	static final CloseStatus SESSION_CLOSED = new CloseStatus(4003, "La sesión se cerró");
 
+	static final CloseStatus ACCOUNT_DISABLED = new CloseStatus(4004, "La cuenta se suspendió o se desactivó");
+
 	private static final Logger log = LoggerFactory.getLogger(RealtimeSessions.class);
 
 	private final Map<String, WebSocketSession> open = new ConcurrentHashMap<>();
@@ -70,14 +72,17 @@ class RealtimeSessions implements WebSocketHandlerDecoratorFactory {
 		authSessions.put(sessionId, authSessionId);
 	}
 
-	/** Cierra las conexiones de una sesión que se cerró. Devuelve cuántas cerró. */
-	int closeSession(UUID authSessionId) {
+	/**
+	 * Cierra las conexiones de una sesión que se cerró, con {@link #ACCOUNT_DISABLED} si fue porque la cuenta se
+	 * suspendió o se desactivó. Devuelve cuántas cerró.
+	 */
+	int closeSession(UUID authSessionId, boolean accountDisabled) {
 		int closed = 0;
 		for (Map.Entry<String, UUID> entry : authSessions.entrySet()) {
 			if (entry.getValue().equals(authSessionId)) {
 				expiresAt.remove(entry.getKey());
 				authSessions.remove(entry.getKey());
-				if (close(open.get(entry.getKey()), SESSION_CLOSED)) {
+				if (close(open.get(entry.getKey()), accountDisabled ? ACCOUNT_DISABLED : SESSION_CLOSED)) {
 					closed++;
 				}
 			}

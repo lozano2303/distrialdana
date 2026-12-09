@@ -49,6 +49,7 @@ import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.UserStatusRepository;
 import co.distrialdana.security.persistence.UserType;
 import co.distrialdana.security.service.AccessTokens;
+import co.distrialdana.security.persistence.SessionRevokeReason;
 import co.distrialdana.security.service.SessionService;
 
 /** El aviso al instante (07-api/realtime.md): un cliente STOMP real contra el proceso de tiempo real. */
@@ -235,6 +236,33 @@ class RealtimeNotificationsTests {
 		UUID ana = user();
 		String token = testSessions.issue(ana, List.of("billing"), Instant.now());
 		UUID jti = jdbc.queryForObject("select jti from security.auth_session where app_user_id = ?", UUID.class, ana);
+		BlockingQueue<CloseStatus> closed = connectRaw(token);
+
+		tx.executeWithoutResult(t -> sessionService.revokeMine(ana, jti));
+
+		CloseStatus status = closed.poll(WAIT.toSeconds(), TimeUnit.SECONDS);
+		assertThat(status).isNotNull();
+		assertThat(status.getCode()).isEqualTo(4003);
+		// Con el token de esa sesión ya no se vuelve a conectar
+		assertThatThrownBy(() -> connect(token)).isInstanceOf(Exception.class);
+	}
+
+	@Test
+	void whenTheAccountIsSuspendedItsConnectionClosesWith4004() throws Exception {
+		UUID ana = user();
+		String token = testSessions.issue(ana, List.of("customer"), Instant.now());
+		BlockingQueue<CloseStatus> closed = connectRaw(token);
+
+		tx.executeWithoutResult(
+				t -> sessionService.revokeAll(users.findById(ana).orElseThrow(), SessionRevokeReason.ADMIN_ACTION));
+
+		CloseStatus status = closed.poll(WAIT.toSeconds(), TimeUnit.SECONDS);
+		assertThat(status).isNotNull();
+		assertThat(status.getCode()).isEqualTo(4004);
+	}
+
+	/** Se conecta sin cliente STOMP, para ver el código con el que el servidor cierra la conexión. */
+	private BlockingQueue<CloseStatus> connectRaw(String token) throws Exception {
 		BlockingQueue<String> frames = new LinkedBlockingQueue<>();
 		BlockingQueue<CloseStatus> closed = new LinkedBlockingQueue<>();
 		WebSocketSession raw = new StandardWebSocketClient().execute(new TextWebSocketHandler() {
@@ -253,14 +281,7 @@ class RealtimeNotificationsTests {
 		raw.sendMessage(new TextMessage("CONNECT\naccept-version:1.2\nhost:localhost\nAuthorization:Bearer " + token
 				+ "\n\n\u0000"));
 		assertThat(frames.poll(WAIT.toSeconds(), TimeUnit.SECONDS)).startsWith("CONNECTED");
-
-		tx.executeWithoutResult(t -> sessionService.revokeMine(ana, jti));
-
-		CloseStatus status = closed.poll(WAIT.toSeconds(), TimeUnit.SECONDS);
-		assertThat(status).isNotNull();
-		assertThat(status.getCode()).isEqualTo(4003);
-		// Con el token de esa sesión ya no se vuelve a conectar
-		assertThatThrownBy(() -> connect(token)).isInstanceOf(Exception.class);
+		return closed;
 	}
 
 }

@@ -66,7 +66,7 @@ export function CustomersPage() {
       <div className={styles.panel}>
         <form className={styles.filters} onSubmit={onSearch} role="search">
           {/* La key lo reinicia si la URL cambia (atrás, adelante) */}
-          <TextField key={filters.q} label="Buscar por nombre o código" type="search" name="q" maxLength={100} defaultValue={filters.q} />
+          <TextField key={filters.q} label="Buscar por nombre, código o documento" type="search" name="q" maxLength={100} defaultValue={filters.q} />
           <SelectField label="Agencia" value={filters.agencyId} onChange={(event) => update({ agencia: event.target.value })}>
             <option value="">Todas</option>
             {[...(names.data?.agencies ?? new Map<number, string>())].map(([id, name]) => (
@@ -110,6 +110,9 @@ export function CustomersPage() {
                     <th scope="col">Agencia</th>
                     <th scope="col">Municipio y zona</th>
                     <th scope="col">Estado</th>
+                    <th scope="col">
+                      <span className="visually-hidden">Ficha</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -122,6 +125,11 @@ export function CustomersPage() {
                       <td>{names.data?.agencies.get(customer.agencyId) ?? `Agencia ${customer.agencyId}`}</td>
                       <td>{placeOf(customer)}</td>
                       <td>{activeBadge(customer)}</td>
+                      <td className={styles.nowrap}>
+                        <Link to={`/panel/clientes/${customer.customerId}`} aria-label={`Ver la ficha de ${customer.businessName}`}>
+                          Ver ficha
+                        </Link>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

@@ -2,13 +2,14 @@ import type { Problem } from "@distrialdana/api-client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
 import { z } from "zod";
 
 import { api, problemOf } from "../api/api";
 import { applyProblem, PASSWORD_HINT } from "../components/forms";
 import { AuthCard, Button, checkClass, ProblemAlert, TextField } from "../components/ui";
 import { GoogleSignIn } from "../session/GoogleSignIn";
+import { useSession } from "../session/SessionProvider";
 import { usePageMeta } from "../layout/usePageMeta";
 import { AcceptanceText, useLegalDocuments } from "./legal";
 
@@ -24,6 +25,7 @@ type Values = z.input<typeof schema>;
 /** HU-SEC-001: crear la cuenta. Llega un código al correo para activarla. */
 export function RegisterPage() {
   usePageMeta({ title: "Crear cuenta", noindex: true });
+  const { session } = useSession();
   const navigate = useNavigate();
   const [problem, setProblem] = useState<Problem | null>(null);
   const documents = useLegalDocuments();
@@ -51,6 +53,9 @@ export function RegisterPage() {
     }
     navigate(`/activar?email=${encodeURIComponent(email)}`, { state: { sent: true } });
   });
+
+  // Con Google la cuenta queda abierta de una vez; quien ya entró no tiene nada que hacer aquí
+  if (session.status === "authenticated") return <Navigate to="/" replace />;
 
   return (
     <AuthCard

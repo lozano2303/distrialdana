@@ -228,7 +228,6 @@ function PartnerForm({ partner, lines, onDone, onCancel }: { partner?: Partner; 
 
   return (
     <form onSubmit={submit} noValidate aria-label={partner ? `Editar ${partner.name}` : "Nuevo aliado"}>
-      <ProblemAlert problem={problem} />
       <div className={styles.filters}>
         <TextField label="Nombre" maxLength={120} value={name} onChange={(event) => setName(event.target.value)} error={errors.name} />
         <SelectField label="Línea" value={lineId} onChange={(event) => setLineId(event.target.value)} error={errors.lineId}>
@@ -261,6 +260,8 @@ function PartnerForm({ partner, lines, onDone, onCancel }: { partner?: Partner; 
         </label>
       )}
       {partner && partner.isActive && !isActive && <Alert tone="info">Al desactivarlo, sus productos salen del catálogo público.</Alert>}
+      {/* Junto al botón, que es donde mira quien acaba de guardar (un logo que no sirve, por ejemplo) */}
+      <ProblemAlert problem={problem} />
       <div className={styles.actions}>
         <Button type="submit" disabled={busy}>
           {busy ? "Guardando…" : partner ? "Guardar los cambios" : "Crear el aliado"}

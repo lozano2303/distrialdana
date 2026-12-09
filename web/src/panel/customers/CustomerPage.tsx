@@ -41,12 +41,18 @@ export function CustomerPage() {
               <dd>{names.data?.agencies.get(data.agencyId) ?? `Agencia ${data.agencyId}`}</dd>
               <dt>Municipio y zona</dt>
               <dd>{placeOf(data)}</dd>
+              <dt>Teléfono</dt>
+              <dd>{data.phone ? <a href={`tel:${data.phone}`}>{data.phone}</a> : "—"}</dd>
+              <dt>Correo</dt>
+              <dd>{data.email ? <a href={`mailto:${data.email}`}>{data.email}</a> : "—"}</dd>
               <dt>Dirección</dt>
               <dd>{data.address ?? "—"}</dd>
               <dt>Ubicación</dt>
               <dd>{data.latitude != null ? `${data.latitude}, ${data.longitude}` : "Sin GPS"}</dd>
-              <dt>Tipo de negocio</dt>
+              <dt>Canal</dt>
               <dd>{data.salesChannel ?? "—"}</dd>
+              <dt>Estado</dt>
+              <dd>{data.active ? "Activo" : "Inactivo"}</dd>
               <dt>Última actualización del ERP</dt>
               <dd>{data.syncedAt ? formatDate(data.syncedAt) : "—"}</dd>
             </dl>

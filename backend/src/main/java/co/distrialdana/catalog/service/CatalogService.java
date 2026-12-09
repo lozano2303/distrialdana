@@ -121,12 +121,18 @@ public class CatalogService {
 	/**
 	 * Cada palabra de lo que se buscó tiene que estar en el texto de búsqueda del producto (CA1 y CA2). Las palabras
 	 * ({@code :w0}, {@code :w1}…) llegan con los comodines de LIKE escapados: lo que escribe la persona se busca tal cual.
-	 * El SQL solo cambia con el número de palabras, que no pasa de 40 por el largo máximo de la búsqueda.
+	 * Una palabra de 4 o más letras y números también vale si se parece (trigramas, {@code <%}), para perdonar un error
+	 * de escritura: "suavitell" encuentra Suavitel. Con otros signos (un % o un _) solo vale tal cual. El SQL solo cambia con el número de palabras, que no pasa de 40 por el largo
+	 * máximo de la búsqueda.
 	 */
 	private static String wordFilter(int words) {
 		StringBuilder sql = new StringBuilder();
 		for (int i = 0; i < words; i++) {
-			sql.append("  and v.search_text like '%' || catalog.search_key(:w").append(i).append(") || '%'\n");
+			String word = "catalog.search_key(:w" + i + ")";
+			sql.append("  and (v.search_text like '%' || ").append(word).append(" || '%'")
+				.append(" or (length(:w").append(i).append(") >= 4 and :w").append(i).append(" ~ '^[[:alnum:]]+$' and ")
+				.append(word)
+				.append(" OPERATOR(public.<%) v.search_text))\n");
 		}
 		return sql.toString();
 	}

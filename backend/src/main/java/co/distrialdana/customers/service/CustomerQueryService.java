@@ -39,8 +39,9 @@ public class CustomerQueryService {
 	}
 
 	/** Un cliente (contracts/06-customers.yaml, Customer). */
-	public record CustomerView(UUID customerId, String erpCode, String businessName, String taxId, int agencyId,
-			Integer municipalityId, String municipalityName, String zone, String address, BigDecimal latitude,
+	public record CustomerView(UUID customerId, String erpCode, String businessName, String taxId, String phone,
+			String email, int agencyId, Integer municipalityId, String municipalityName, String zone, String address,
+			BigDecimal latitude,
 			BigDecimal longitude, String salesChannel, boolean active, int deliveryRejections, int falseOrders,
 			boolean reservationsSuspended, Instant syncedAt) {
 	}
@@ -87,7 +88,7 @@ public class CustomerQueryService {
 	}
 
 	private static final String SELECT = """
-			select c.customer_id, c.erp_code, c.business_name, c.tax_id, c.agency_id, c.municipality_id, c.zone,
+			select c.customer_id, c.erp_code, c.business_name, c.tax_id, c.phone, c.email, c.agency_id, c.municipality_id, c.zone,
 			       c.address, c.latitude, c.longitude, sc.name as sales_channel, c.is_active, c.synced_at,
 			       (select count(*) from customers.customer_incident i
 			        where i.customer_id = c.customer_id and i.incident_type = 'delivery_rejection') as delivery_rejections,
@@ -100,8 +101,8 @@ public class CustomerQueryService {
 			""";
 
 	/**
-	 * CA1 y CA2: por parte del nombre (sin tildes ni mayúsculas) o por el comienzo del código, activos e inactivos salvo
-	 * que se filtre.
+	 * CA1 y CA2: por parte del nombre (sin tildes ni mayúsculas), por el comienzo del código o por el comienzo del
+	 * documento sin puntos, guiones ni espacios, activos e inactivos salvo que se filtre.
 	 */
 	@Transactional(readOnly = true)
 	public CustomerPage search(Filter filter, Sort sort, int page, int size) {
@@ -109,10 +110,14 @@ public class CustomerQueryService {
 		MapSqlParameterSource params = new MapSqlParameterSource("limit", size).addValue("offset", (long) page * size);
 		String q = filter.q() == null ? "" : filter.q().strip();
 		if (!q.isEmpty()) {
+			// El documento, desde 3 caracteres y solo con sus letras y números: "900.000.001-0" lo encuentra "900000001"
+			String document = q.replaceAll("[^0-9A-Za-z]", "");
+			String byDocument = document.length() < 3 ? ""
+					: " or customers.document_key(c.tax_id) like lower(:document) || '%'";
 			conditions.add("""
 					(customers.search_key(c.business_name) like '%' || customers.search_key(:q) || '%' escape '\\'
-					 or lower(c.erp_code) like lower(:q) || '%' escape '\\')""");
-			params.addValue("q", likeLiteral(q));
+					 or lower(c.erp_code) like lower(:q) || '%' escape '\\'""" + byDocument + ")");
+			params.addValue("q", likeLiteral(q)).addValue("document", document);
 		}
 		if (filter.agencyId() != null) {
 			conditions.add("c.agency_id = :agencyId");
@@ -141,7 +146,8 @@ public class CustomerQueryService {
 		Map<Integer, String> names = municipalities.names(
 				views.stream().map(CustomerView::municipalityId).filter(Objects::nonNull).collect(Collectors.toSet()));
 		return views.stream()
-			.map(c -> new CustomerView(c.customerId(), c.erpCode(), c.businessName(), c.taxId(), c.agencyId(),
+			.map(c -> new CustomerView(c.customerId(), c.erpCode(), c.businessName(), c.taxId(), c.phone(), c.email(),
+					c.agencyId(),
 					c.municipalityId(), c.municipalityId() == null ? null : names.get(c.municipalityId()), c.zone(),
 					c.address(), c.latitude(), c.longitude(), c.salesChannel(), c.active(), c.deliveryRejections(),
 					c.falseOrders(), c.reservationsSuspended(), c.syncedAt()))
@@ -156,7 +162,8 @@ public class CustomerQueryService {
 	private static CustomerView view(java.sql.ResultSet rs) throws java.sql.SQLException {
 		var syncedAt = rs.getTimestamp("synced_at");
 		return new CustomerView(rs.getObject("customer_id", UUID.class), rs.getString("erp_code"),
-				rs.getString("business_name"), rs.getString("tax_id"), rs.getInt("agency_id"),
+				rs.getString("business_name"), rs.getString("tax_id"), rs.getString("phone"), rs.getString("email"),
+				rs.getInt("agency_id"),
 				rs.getObject("municipality_id", Integer.class), null, rs.getString("zone"), rs.getString("address"),
 				rs.getBigDecimal("latitude"), rs.getBigDecimal("longitude"), rs.getString("sales_channel"),
 				rs.getBoolean("is_active"), rs.getInt("delivery_rejections"), rs.getInt("false_orders"),
