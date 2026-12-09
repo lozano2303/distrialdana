@@ -16,6 +16,20 @@ updates:
       # Quitar cuando typescript-eslint lo soporte
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+      # eslint-config-expo (su plugin de React) todavía no corre con ESLint 10 y el lint de la app se cae (#93).
+      # La web ya está en 10. Quitar cuando eslint-config-expo lo soporte
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      # Las versiones de Expo, React y React Native las fija el SDK de Expo: si Dependabot las sube solas,
+      # expo-doctor falla (#92). Se suben juntas con "npx expo install --fix" en app/; la web sube React junto con la app
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "@expo/*"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "jest-expo"
     commit-message:
       prefix: chore
       include: scope
