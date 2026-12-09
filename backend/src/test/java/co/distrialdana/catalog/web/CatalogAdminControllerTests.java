@@ -31,11 +31,11 @@ import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.catalog.ProductDeactivated;
 import co.distrialdana.security.SecurityTestSupport;
+import co.distrialdana.security.TestSessions;
 import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.UserStatusRepository;
 import co.distrialdana.security.persistence.UserType;
-import co.distrialdana.security.service.AccessTokens;
 import co.distrialdana.storage.service.FileService;
 import co.distrialdana.storage.service.FileViews.Viewer;
 
@@ -56,7 +56,7 @@ class CatalogAdminControllerTests {
 	private MockMvcTester mvc;
 
 	@Autowired
-	private AccessTokens accessTokens;
+	private TestSessions testSessions;
 
 	@Autowired
 	private AppUserRepository users;
@@ -93,7 +93,7 @@ class CatalogAdminControllerTests {
 	}
 
 	private String token(String... roles) {
-		return "Bearer " + accessTokens.issue(adminId, UUID.randomUUID(), List.of(roles), clock.instant());
+		return "Bearer " + testSessions.issue(adminId, List.of(roles), clock.instant());
 	}
 
 	private MvcTestResult send(String method, String path, String json, String ifMatch, String... roles) {

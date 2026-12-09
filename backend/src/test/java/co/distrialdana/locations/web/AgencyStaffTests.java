@@ -23,11 +23,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.security.SecurityTestSupport;
+import co.distrialdana.security.TestSessions;
 import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.UserStatusRepository;
 import co.distrialdana.security.persistence.UserType;
-import co.distrialdana.security.service.AccessTokens;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -43,7 +43,7 @@ class AgencyStaffTests {
 	private MockMvcTester mvc;
 
 	@Autowired
-	private AccessTokens accessTokens;
+	private TestSessions testSessions;
 
 	@Autowired
 	private AppUserRepository users;
@@ -71,7 +71,7 @@ class AgencyStaffTests {
 	void setUp() {
 		clock.set(Instant.now());
 		adminUser = user(UserType.INTERNAL, "active");
-		admin = "Bearer " + accessTokens.issue(adminUser, UUID.randomUUID(), List.of("admin"), clock.instant());
+		admin = "Bearer " + testSessions.issue(adminUser, List.of("admin"), clock.instant());
 	}
 
 	/** Una cuenta con sus roles en la base, que es de donde salen en el personal. */
@@ -191,8 +191,7 @@ class AgencyStaffTests {
 				where action = 'agency_staff.update' and entity_id = ?""", Integer.class, Integer.toString(agency)))
 			.isEqualTo(1);
 
-		String advisor = "Bearer " + accessTokens.issue(user(UserType.INTERNAL, "active"), UUID.randomUUID(),
-				List.of("sales_advisor"), clock.instant());
+		String advisor = "Bearer " + testSessions.issue(user(UserType.INTERNAL, "active"), List.of("sales_advisor"), clock.instant());
 		assertThat(put(advisor, agency, ids())).hasStatus(HttpStatus.FORBIDDEN);
 		assertThat(mvc.get().uri(AGENCIES + "/" + agency + "/staff").header(HttpHeaders.AUTHORIZATION, advisor)
 			.exchange()).hasStatus(HttpStatus.FORBIDDEN);

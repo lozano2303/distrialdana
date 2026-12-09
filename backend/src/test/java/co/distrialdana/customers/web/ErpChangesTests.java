@@ -25,11 +25,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.security.SecurityTestSupport;
+import co.distrialdana.security.TestSessions;
 import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.UserStatusRepository;
 import co.distrialdana.security.persistence.UserType;
-import co.distrialdana.security.service.AccessTokens;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -48,7 +48,7 @@ class ErpChangesTests {
 	private MockMvcTester mvc;
 
 	@Autowired
-	private AccessTokens accessTokens;
+	private TestSessions testSessions;
 
 	@Autowired
 	private AppUserRepository users;
@@ -87,7 +87,7 @@ class ErpChangesTests {
 	}
 
 	private String token(UUID userId, String... roles) {
-		return "Bearer " + accessTokens.issue(userId, UUID.randomUUID(), List.of(roles), clock.instant());
+		return "Bearer " + testSessions.issue(userId, List.of(roles), clock.instant());
 	}
 
 	/** Un cliente del ERP con un cambio pendiente; devuelve el id del cambio. */

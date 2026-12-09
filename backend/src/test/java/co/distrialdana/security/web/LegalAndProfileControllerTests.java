@@ -26,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.security.SecurityTestSupport;
+import co.distrialdana.security.TestSessions;
 import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.LegalDocument;
@@ -38,7 +39,6 @@ import co.distrialdana.security.persistence.UserRole;
 import co.distrialdana.security.persistence.UserRoleRepository;
 import co.distrialdana.security.persistence.UserStatusRepository;
 import co.distrialdana.security.persistence.UserType;
-import co.distrialdana.security.service.AccessTokens;
 import co.distrialdana.security.service.AccountEmailSender;
 
 /** Documentos legales vigentes, aceptar versiones y editar el perfil con If-Match. */
@@ -53,7 +53,7 @@ class LegalAndProfileControllerTests {
 	private MockMvcTester mvc;
 
 	@Autowired
-	private AccessTokens accessTokens;
+	private TestSessions testSessions;
 
 	@Autowired
 	private LegalDocumentRepository documents;
@@ -96,7 +96,7 @@ class LegalAndProfileControllerTests {
 		clock.set(Instant.now());
 		currentIds = SecurityTestSupport.currentDocuments(documents);
 		userId = createUser();
-		token = accessTokens.issue(userId, UUID.randomUUID(), List.of("customer"), clock.instant());
+		token = testSessions.issue(userId, List.of("customer"), clock.instant());
 	}
 
 	private UUID createUser() {
@@ -219,7 +219,7 @@ class LegalAndProfileControllerTests {
 		assertThat(patch("{\"documentType\": \"NIT\", \"documentNumber\": \"%s\"}".formatted(nit), tag))
 			.hasStatus(HttpStatus.OK);
 		userId = createUser();
-		token = accessTokens.issue(userId, UUID.randomUUID(), List.of("customer"), clock.instant());
+		token = testSessions.issue(userId, List.of("customer"), clock.instant());
 		assertThat(patch("{\"documentType\": \"NIT\", \"documentNumber\": \"%s\"}".formatted(nit), etag()))
 			.hasStatus(HttpStatus.CONFLICT)
 			.bodyJson()

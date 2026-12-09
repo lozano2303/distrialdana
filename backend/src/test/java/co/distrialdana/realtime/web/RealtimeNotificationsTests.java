@@ -30,8 +30,12 @@ import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHttpHeaders;
+import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
 import co.distrialdana.MutableClock;
@@ -39,11 +43,13 @@ import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.realtime.RealtimeSignals;
 import co.distrialdana.security.AccountLocked;
 import co.distrialdana.security.SecurityTestSupport;
+import co.distrialdana.security.TestSessions;
 import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.UserStatusRepository;
 import co.distrialdana.security.persistence.UserType;
 import co.distrialdana.security.service.AccessTokens;
+import co.distrialdana.security.service.SessionService;
 
 /** El aviso al instante (07-api/realtime.md): un cliente STOMP real contra el proceso de tiempo real. */
 @Import({ TestcontainersConfiguration.class, SecurityTestSupport.ClockConfig.class })
@@ -57,7 +63,10 @@ class RealtimeNotificationsTests {
 	private int port;
 
 	@Autowired
-	private AccessTokens tokens;
+	private TestSessions testSessions;
+
+	@Autowired
+	private SessionService sessionService;
 
 	@Autowired
 	private AppUserRepository users;
@@ -120,7 +129,7 @@ class RealtimeNotificationsTests {
 	}
 
 	private StompSession connectAs(UUID userId) throws Exception {
-		return connect(tokens.issue(userId, UUID.randomUUID(), List.of("billing"), Instant.now()));
+		return connect(testSessions.issue(userId, List.of("billing"), Instant.now()));
 	}
 
 	@SuppressWarnings("unchecked")
@@ -219,6 +228,39 @@ class RealtimeNotificationsTests {
 		assertThat(sessions.closeExpired()).isPositive();
 
 		await().atMost(WAIT).untilAsserted(() -> assertThat(session.isConnected()).isFalse());
+	}
+
+	@Test
+	void whenTheSessionClosesItsConnectionClosesWith4003() throws Exception {
+		UUID ana = user();
+		String token = testSessions.issue(ana, List.of("billing"), Instant.now());
+		UUID jti = jdbc.queryForObject("select jti from security.auth_session where app_user_id = ?", UUID.class, ana);
+		BlockingQueue<String> frames = new LinkedBlockingQueue<>();
+		BlockingQueue<CloseStatus> closed = new LinkedBlockingQueue<>();
+		WebSocketSession raw = new StandardWebSocketClient().execute(new TextWebSocketHandler() {
+
+			@Override
+			protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+				frames.add(message.getPayload());
+			}
+
+			@Override
+			public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+				closed.add(status);
+			}
+
+		}, "ws://localhost:" + port + "/ws").get(5, TimeUnit.SECONDS);
+		raw.sendMessage(new TextMessage("CONNECT\naccept-version:1.2\nhost:localhost\nAuthorization:Bearer " + token
+				+ "\n\n\u0000"));
+		assertThat(frames.poll(WAIT.toSeconds(), TimeUnit.SECONDS)).startsWith("CONNECTED");
+
+		tx.executeWithoutResult(t -> sessionService.revokeMine(ana, jti));
+
+		CloseStatus status = closed.poll(WAIT.toSeconds(), TimeUnit.SECONDS);
+		assertThat(status).isNotNull();
+		assertThat(status.getCode()).isEqualTo(4003);
+		// Con el token de esa sesión ya no se vuelve a conectar
+		assertThatThrownBy(() -> connect(token)).isInstanceOf(Exception.class);
 	}
 
 }

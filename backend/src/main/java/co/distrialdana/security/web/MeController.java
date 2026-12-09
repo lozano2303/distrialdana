@@ -26,6 +26,7 @@ import co.distrialdana.security.service.LegalDocumentService;
 import co.distrialdana.security.service.MeService;
 import co.distrialdana.security.service.MeView;
 import co.distrialdana.security.service.ProfileChanges;
+import co.distrialdana.security.service.Reauthentication;
 import co.distrialdana.security.service.RequestOrigin;
 import co.distrialdana.security.service.SessionService;
 import co.distrialdana.security.service.SessionView;
@@ -45,12 +46,18 @@ class MeController {
 
 	private final LegalDocumentService legalDocuments;
 
+	private final Reauthentication reauthentication;
+
+	/** El token de reautenticación (07-api/authentication.md#reautenticación). */
+	static final String REAUTH_HEADER = "X-Reauth-Token";
+
 	MeController(MeService me, AccountChangeService account, SessionService sessions,
-			LegalDocumentService legalDocuments) {
+			LegalDocumentService legalDocuments, Reauthentication reauthentication) {
 		this.me = me;
 		this.account = account;
 		this.sessions = sessions;
 		this.legalDocuments = legalDocuments;
+		this.reauthentication = reauthentication;
 	}
 
 	@GetMapping
@@ -104,13 +111,19 @@ class MeController {
 
 	@DeleteMapping("/sessions/{sessionId}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void revokeSession(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID sessionId) {
+	void revokeSession(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID sessionId,
+			@RequestHeader(name = REAUTH_HEADER, required = false) String reauthToken) {
+		reauthentication.require(TokenClaims.userId(jwt), TokenClaims.sessionId(jwt), reauthToken,
+				Reauthentication.SESSIONS);
 		sessions.revokeMine(TokenClaims.userId(jwt), sessionId);
 	}
 
 	@PostMapping("/sessions/revoke-all")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void revokeOtherSessions(@AuthenticationPrincipal Jwt jwt) {
+	void revokeOtherSessions(@AuthenticationPrincipal Jwt jwt,
+			@RequestHeader(name = REAUTH_HEADER, required = false) String reauthToken) {
+		reauthentication.require(TokenClaims.userId(jwt), TokenClaims.sessionId(jwt), reauthToken,
+				Reauthentication.SESSIONS);
 		sessions.revokeOthers(TokenClaims.userId(jwt), TokenClaims.sessionId(jwt), SessionRevokeReason.LOGOUT);
 	}
 

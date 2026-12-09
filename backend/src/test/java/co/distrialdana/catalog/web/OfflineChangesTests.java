@@ -29,7 +29,7 @@ import com.jayway.jsonpath.JsonPath;
 import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.security.SecurityTestSupport;
-import co.distrialdana.security.service.AccessTokens;
+import co.distrialdana.security.TestSessions;
 
 /**
  * HU-CAT-005: la app de campo baja el catálogo para verlo sin internet y luego solo lo que cambió (ADR-009). Cada
@@ -49,7 +49,7 @@ class OfflineChangesTests {
 	private JdbcTemplate jdbc;
 
 	@Autowired
-	private AccessTokens accessTokens;
+	private TestSessions testSessions;
 
 	@Autowired
 	private MutableClock clock;
@@ -114,7 +114,7 @@ class OfflineChangesTests {
 	}
 
 	private String token(String... roles) {
-		return "Bearer " + accessTokens.issue(UUID.randomUUID(), UUID.randomUUID(), List.of(roles), clock.instant());
+		return "Bearer " + testSessions.issue(UUID.randomUUID(), List.of(roles), clock.instant());
 	}
 
 	private MvcTestResult page(String token, Instant since, Integer limit, String after) {

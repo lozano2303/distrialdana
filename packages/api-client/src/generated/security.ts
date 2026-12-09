@@ -187,9 +187,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Confirmar la contraseña para firmar
-         * @description Devuelve un token de 2 minutos, ligado a la sesión actual, que solo sirve para firmar
-         *     órdenes de compra (ADR-015). Una contraseña mal escrita cuenta como intento fallido.
+         * Confirmar la contraseña otra vez
+         * @description Devuelve un token de 2 minutos, ligado a la sesión actual y al propósito: `sessions` para
+         *     cerrar otras sesiones (ADR-006) y `signing` para firmar órdenes de compra (ADR-015). Una
+         *     contraseña mal escrita (invalid_current_password) cuenta como intento fallido. Una cuenta sin
+         *     contraseña responde password_not_set. `signing` exige además el permiso de aprobar (por confirmar).
          */
         post: operations["reauthenticate"];
         delete?: never;
@@ -262,7 +264,11 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Cerrar una sesión en otro dispositivo */
+        /**
+         * Cerrar una sesión en otro dispositivo
+         * @description Exige X-Reauth-Token con el propósito `sessions`; sin él, vencido o de otra sesión, 403 con
+         *     reauthentication_required. Las cuentas sin contraseña no lo necesitan (por confirmar).
+         */
         delete: operations["revokeMySession"];
         options?: never;
         head?: never;
@@ -278,7 +284,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cerrar todas mis sesiones menos la actual */
+        /**
+         * Cerrar todas mis sesiones menos la actual
+         * @description Exige X-Reauth-Token con el propósito `sessions`, igual que cerrar una.
+         */
         post: operations["revokeAllMySessions"];
         delete?: never;
         options?: never;
@@ -1104,7 +1113,7 @@ export interface operations {
                     /** Format: password */
                     password: string;
                     /** @enum {string} */
-                    purpose: "signing";
+                    purpose: "sessions" | "signing";
                 };
             };
         };
@@ -1122,8 +1131,10 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
             423: components["responses"]["Locked"];
         };
     };
@@ -1226,6 +1237,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -1246,6 +1258,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     changeMyPassword: {

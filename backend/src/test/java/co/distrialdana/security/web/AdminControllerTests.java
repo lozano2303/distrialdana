@@ -22,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.security.SecurityTestSupport;
+import co.distrialdana.security.TestSessions;
 import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.RoleRepository;
@@ -29,7 +30,6 @@ import co.distrialdana.security.persistence.UserRole;
 import co.distrialdana.security.persistence.UserRoleRepository;
 import co.distrialdana.security.persistence.UserStatusRepository;
 import co.distrialdana.security.persistence.UserType;
-import co.distrialdana.security.service.AccessTokens;
 
 /** Las rutas del administrador: solo entra quien tiene el rol admin en el token (HU-SEC-005 CA3). */
 @Import({ TestcontainersConfiguration.class, SecurityTestSupport.ClockConfig.class })
@@ -43,7 +43,7 @@ class AdminControllerTests {
 	private MockMvcTester mvc;
 
 	@Autowired
-	private AccessTokens accessTokens;
+	private TestSessions testSessions;
 
 	@Autowired
 	private AppUserRepository users;
@@ -77,7 +77,7 @@ class AdminControllerTests {
 	}
 
 	private String token(UUID userId, String... roleCodes) {
-		return accessTokens.issue(userId, UUID.randomUUID(), List.of(roleCodes), clock.instant());
+		return testSessions.issue(userId, List.of(roleCodes), clock.instant());
 	}
 
 	private MvcTestResult putRoles(String token, String json, String ifMatch) {

@@ -2,6 +2,7 @@ package co.distrialdana.security.web;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,6 +12,8 @@ import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
@@ -19,6 +22,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 
 import co.distrialdana.security.service.AccessTokens;
+import co.distrialdana.security.service.OpenSessions;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
@@ -34,8 +38,16 @@ class SecurityConfiguration {
 			"/api/v1/security/auth/password-reset", "/api/v1/security/auth/password-reset/confirm" };
 
 	@Bean
-	JwtDecoder jwtDecoder(AccessTokens accessTokens) {
-		return accessTokens::decode;
+	JwtDecoder jwtDecoder(AccessTokens accessTokens, OpenSessions openSessions) {
+		// Además de la firma y el vencimiento, la sesión debe seguir abierta (ADR-006)
+		return token -> {
+			Jwt jwt = accessTokens.decode(token);
+			String sessionId = jwt.getId();
+			if (sessionId == null || !openSessions.isOpen(UUID.fromString(sessionId))) {
+				throw new BadJwtException("La sesión se cerró");
+			}
+			return jwt;
+		};
 	}
 
 	@Bean

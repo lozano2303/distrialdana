@@ -29,6 +29,36 @@ describe("TokenStore", () => {
     expect(seen.at(-1)).toBeNull();
   });
 
+  it("recuerda que la sesión se cerró en otro lado para avisar, y lo olvida al volver a ingresar", async () => {
+    const store = new TokenStore(async () => json(401, { code: "invalid_refresh_token", status: 401, title: "x" }));
+    store.set("viejo", 900);
+
+    await store.refresh();
+    expect(store.sessionEnded).toBe(true);
+
+    store.set("nuevo", 900);
+    expect(store.sessionEnded).toBe(false);
+    store.clear();
+  });
+
+  it("al abrir la página sin sesión no hay nada que avisar", async () => {
+    const store = new TokenStore(async () => json(401, { code: "invalid_refresh_token", status: 401, title: "x" }));
+
+    await store.refresh();
+
+    expect(store.sessionEnded).toBe(false);
+  });
+
+  it("endSession la cierra y la marca, como cuando el tiempo real dice que se cerró", () => {
+    const store = new TokenStore();
+    store.set("actual", 900);
+
+    store.endSession();
+
+    expect(store.current).toBeNull();
+    expect(store.sessionEnded).toBe(true);
+  });
+
   it("fresh renueva cuando falta menos de un minuto", async () => {
     let now = 0;
     const doFetch = vi.fn(async () => json(200, { accessToken: "renovado", expiresIn: 900 }));

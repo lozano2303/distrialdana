@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.security.SecurityTestSupport;
-import co.distrialdana.security.service.AccessTokens;
+import co.distrialdana.security.TestSessions;
 import co.distrialdana.storage.StoredFiles;
 import co.distrialdana.storage.service.FileService;
 import co.distrialdana.storage.service.FileViews.Viewer;
@@ -48,7 +48,7 @@ class CatalogControllerTests {
 	private JdbcTemplate jdbc;
 
 	@Autowired
-	private AccessTokens accessTokens;
+	private TestSessions testSessions;
 
 	@Autowired
 	private MutableClock clock;
@@ -112,7 +112,7 @@ class CatalogControllerTests {
 	}
 
 	private String token() {
-		return "Bearer " + accessTokens.issue(UUID.randomUUID(), UUID.randomUUID(), List.of("customer"),
+		return "Bearer " + testSessions.issue(UUID.randomUUID(), List.of("customer"),
 				clock.instant());
 	}
 

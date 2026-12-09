@@ -53,7 +53,10 @@ function UserDetail({ user, etag }: { user: UserSummary; etag: string }) {
     return !error;
   };
 
+  const { session } = useSession();
+  const [changingStatus, setChangingStatus] = useState(false);
   const locked = user.status === "locked" || Boolean(user.lockedUntil);
+  const isMe = session.status === "authenticated" && session.me.userId === user.userId;
 
   return (
     <>
@@ -70,6 +73,14 @@ function UserDetail({ user, etag }: { user: UserSummary; etag: string }) {
           <dd>
             <StatusBadge status={user.status} />
             {user.lockedUntil && <> hasta el {formatDate(user.lockedUntil)}</>}
+            {!isMe && !changingStatus && (
+              <>
+                {" "}
+                <Button variant="secondary" onClick={() => setChangingStatus(true)}>
+                  Cambiar estado
+                </Button>
+              </>
+            )}
           </dd>
           <dt>Último ingreso</dt>
           <dd>{user.lastLoginAt ? formatDate(user.lastLoginAt) : "Nunca"}</dd>
@@ -77,6 +88,21 @@ function UserDetail({ user, etag }: { user: UserSummary; etag: string }) {
         <p>
           <Link to={`/panel/auditoria?entidad=app_user&id=${user.userId}`}>Ver los cambios a esta cuenta en la auditoría</Link>
         </p>
+        {isMe && <p className={styles.muted}>No puedes cambiar el estado de tu propia cuenta. Pídeselo a otro administrador.</p>}
+        {changingStatus && (
+          <StatusForm
+            key={user.status}
+            user={user}
+            etag={etag}
+            onCancel={() => setChangingStatus(false)}
+            onDone={async (error, success) => {
+              const ok = await after("status")(error, success);
+              if (ok) setChangingStatus(false);
+              return ok;
+            }}
+          />
+        )}
+        <FeedbackAlert feedback={feedback} where="status" />
         <FeedbackAlert feedback={feedback} where="account" />
         {locked && (
           <UnlockButton userId={user.userId} onDone={(error) => after("account")(error, "Desbloqueamos la cuenta. Ya puede volver a ingresar.")} />
@@ -87,9 +113,6 @@ function UserDetail({ user, etag }: { user: UserSummary; etag: string }) {
       <RolesForm key={user.roles.join()} user={user} etag={etag} onDone={(error) => after("roles")(error, "Guardamos los roles.")}>
         <FeedbackAlert feedback={feedback} where="roles" />
       </RolesForm>
-      <StatusForm key={user.status} user={user} etag={etag} onDone={after("status")}>
-        <FeedbackAlert feedback={feedback} where="status" />
-      </StatusForm>
     </>
   );
 }
@@ -187,24 +210,23 @@ function targetsFor(status: UserSummary["status"]): Target[] {
   return (["active", "suspended", "inactive"] as Target[]).filter((target) => target !== status);
 }
 
+/** Cambiar el estado, dentro de la tarjeta de la cuenta: se abre con "Cambiar estado". */
 function StatusForm({
   user,
   etag,
   onDone,
-  children,
+  onCancel,
 }: {
   user: UserSummary;
   etag: string;
   onDone: (error: unknown, success: string) => Promise<boolean>;
-  children: ReactNode;
+  onCancel: () => void;
 }) {
-  const { session } = useSession();
   const targets = targetsFor(user.status);
   const [status, setStatus] = useState<Target>(targets[0]);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const isMe = session.status === "authenticated" && session.me.userId === user.userId;
   const closesSessions = status === "suspended" || status === "inactive";
 
   const save = async (event: FormEvent) => {
@@ -224,34 +246,29 @@ function StatusForm({
   };
 
   return (
-    <section className={styles.panel} aria-labelledby="user-status">
-      <h2 id="user-status">Estado</h2>
-      {children}
-      {isMe ? (
-        <p className={styles.muted}>No puedes cambiar el estado de tu propia cuenta. Pídeselo a otro administrador.</p>
-      ) : (
-        <form onSubmit={save} noValidate>
-          <SelectField label="Pasar a" value={status} onChange={(event) => setStatus(event.target.value as Target)}>
-            {targets.map((target) => (
-              <option key={target} value={target}>
-                {STATUS_LABEL[target]}
-              </option>
-            ))}
-          </SelectField>
-          <TextField
-            label="Motivo"
-            maxLength={150}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            hint="Hasta 150 caracteres. Queda en el historial y en la auditoría."
-            error={reasonError}
-          />
-          {closesSessions && <Alert tone="info">Al {status === "suspended" ? "suspenderla" : "desactivarla"} se cierran todas sus sesiones.</Alert>}
-          <Button type="submit" disabled={busy}>
-            {busy ? "Cambiando…" : "Cambiar el estado"}
-          </Button>
-        </form>
-      )}
-    </section>
+    <form onSubmit={save} noValidate aria-label="Cambiar el estado">
+      <SelectField label="Pasar a" value={status} onChange={(event) => setStatus(event.target.value as Target)}>
+        {targets.map((target) => (
+          <option key={target} value={target}>
+            {STATUS_LABEL[target]}
+          </option>
+        ))}
+      </SelectField>
+      <TextField
+        label="Motivo"
+        maxLength={150}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+        hint="Hasta 150 caracteres. Queda en el historial y en la auditoría."
+        error={reasonError}
+      />
+      {closesSessions && <Alert tone="info">Al {status === "suspended" ? "suspenderla" : "desactivarla"} se cierran todas sus sesiones.</Alert>}
+      <Button type="submit" disabled={busy}>
+        {busy ? "Cambiando…" : "Cambiar el estado"}
+      </Button>{" "}
+      <Button type="button" variant="ghost" onClick={onCancel}>
+        Cancelar
+      </Button>
+    </form>
   );
 }

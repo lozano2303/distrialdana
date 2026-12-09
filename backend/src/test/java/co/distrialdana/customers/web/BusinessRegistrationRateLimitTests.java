@@ -22,11 +22,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.security.SecurityTestSupport;
+import co.distrialdana.security.TestSessions;
 import co.distrialdana.security.persistence.AppUser;
 import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.UserStatusRepository;
 import co.distrialdana.security.persistence.UserType;
-import co.distrialdana.security.service.AccessTokens;
 
 /**
  * Límite de envíos del registro del negocio por cuenta (07-api/guidelines.md, Límites). Va aparte porque las demás
@@ -44,7 +44,7 @@ class BusinessRegistrationRateLimitTests {
 	private MockMvcTester mvc;
 
 	@Autowired
-	private AccessTokens accessTokens;
+	private TestSessions testSessions;
 
 	@Autowired
 	private AppUserRepository users;
@@ -66,7 +66,7 @@ class BusinessRegistrationRateLimitTests {
 		clock.set(Instant.now());
 		UUID userId = tx.execute(t -> users.save(new AppUser(statuses.findByCode("active").orElseThrow(),
 				UserType.CUSTOMER, "limite-" + UUID.randomUUID() + "@example.com")).getId());
-		String token = "Bearer " + accessTokens.issue(userId, UUID.randomUUID(), List.of("customer"), clock.instant());
+		String token = "Bearer " + testSessions.issue(userId, List.of("customer"), clock.instant());
 		int neiva = jdbc.queryForObject("select municipality_id from locations.municipality where dane_code = '41001'",
 				Integer.class);
 		assertThat(mvc.post()

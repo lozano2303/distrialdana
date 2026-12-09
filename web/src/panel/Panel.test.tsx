@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -113,7 +113,11 @@ describe("Panel", () => {
     );
     renderAt(`/panel/usuarios/${laura.userId}`);
 
-    await userEvent.selectOptions(await screen.findByLabelText("Pasar a"), "suspended");
+    // El estado se cambia desde la tarjeta de la cuenta, junto al estado actual
+    const card = (await screen.findByRole("heading", { name: "Cuenta" })).closest("section")!;
+    expect(screen.queryByLabelText("Pasar a")).not.toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "Cambiar estado" }));
+    await userEvent.selectOptions(within(card).getByLabelText("Pasar a"), "suspended");
     expect(screen.getByText("Al suspenderla se cierran todas sus sesiones.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cambiar el estado" }));
     expect(await screen.findByText("Escribe el motivo: queda en el historial.")).toBeInTheDocument();
@@ -138,6 +142,7 @@ describe("Panel", () => {
     renderAt(`/panel/usuarios/${admin.userId}`);
 
     expect(await screen.findByText(/No puedes cambiar el estado de tu propia cuenta/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cambiar estado" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Pasar a")).not.toBeInTheDocument();
   });
 

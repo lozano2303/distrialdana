@@ -116,6 +116,19 @@ class MeControllerTests {
 		return accessTokens.decode(token).getId();
 	}
 
+	/** Cerrar otras sesiones pide la contraseña otra vez (ADR-006). */
+	private String reauth(String token) {
+		byte[] body = mvc.post()
+			.uri("/api/v1/security/auth/reauthenticate")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"password\":\"" + PASSWORD + "\",\"purpose\":\"sessions\"}")
+			.exchange()
+			.getResponse()
+			.getContentAsByteArray();
+		return com.jayway.jsonpath.JsonPath.read(new String(body, java.nio.charset.StandardCharsets.UTF_8), "$.reauthToken");
+	}
+
 	@Test
 	void iSeeMySessionsAndCloseThem() {
 		String phone = login("okhttp/4.12.0 (Linux; Android 14)");
@@ -134,10 +147,12 @@ class MeControllerTests {
 		assertThat(mvc.delete()
 			.uri(ME + "/sessions/{id}", jti(phone))
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + current)
+			.header("X-Reauth-Token", reauth(current))
 			.exchange()).hasStatus(HttpStatus.NO_CONTENT);
 		assertThat(mvc.post()
 			.uri(ME + "/sessions/revoke-all")
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + current)
+			.header("X-Reauth-Token", reauth(current))
 			.exchange()).hasStatus(HttpStatus.NO_CONTENT);
 
 		assertThat(mvc.get().uri(ME + "/sessions").header(HttpHeaders.AUTHORIZATION, "Bearer " + current).exchange())
@@ -152,16 +167,19 @@ class MeControllerTests {
 		email = "me-otra-" + UUID.randomUUID() + "@example.com";
 		setUpOther();
 		String theirs = login(CHROME);
+		String reauth = reauth(mine);
 
 		assertThat(mvc.delete()
 			.uri(ME + "/sessions/{id}", jti(theirs))
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + mine)
+			.header("X-Reauth-Token", reauth)
 			.exchange()).hasStatus(HttpStatus.NOT_FOUND)
 			.bodyJson()
 			.hasPathSatisfying("$.code", value -> value.assertThat().isEqualTo("not_found"));
 		assertThat(mvc.delete()
 			.uri(ME + "/sessions/{id}", UUID.randomUUID())
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + mine)
+			.header("X-Reauth-Token", reauth)
 			.exchange()).hasStatus(HttpStatus.NOT_FOUND);
 	}
 
