@@ -20,6 +20,8 @@ export function ImagesSection({ product }: { product: Product }) {
   const [presentationId, setPresentationId] = useState("");
   const [removing, setRemoving] = useState<number | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  // El error de subir va junto al botón de subir, que está al final de la sección
+  const [uploadError, setUploadError] = useState<Problem | null>(null);
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
 
   const images = [...product.images].sort((a, b) => a.sortOrder - b.sortOrder || a.imageId - b.imageId);
@@ -27,9 +29,9 @@ export function ImagesSection({ product }: { product: Product }) {
 
   const upload = async (event: FormEvent) => {
     event.preventDefault();
-    setProblem(null);
+    setUploadError(null);
     if (!file) {
-      setProblem({ status: 400, code: "missing_file", title: "Elige una imagen", detail: "Puede ser PNG, JPG o WebP." });
+      setUploadError({ status: 400, code: "missing_file", title: "Elige una imagen", detail: "Puede ser PNG, JPG o WebP." });
       return;
     }
     setBusy("upload");
@@ -46,7 +48,7 @@ export function ImagesSection({ product }: { product: Product }) {
       setFile(null);
       setInputKey((k) => k + 1);
     } catch (error) {
-      setProblem(uploadProblem(error));
+      setUploadError(uploadProblem(error));
     } finally {
       setBusy(null);
     }
@@ -137,6 +139,7 @@ export function ImagesSection({ product }: { product: Product }) {
           </Button>
         </div>
       </form>
+      <ProblemAlert problem={uploadError} />
     </section>
   );
 }

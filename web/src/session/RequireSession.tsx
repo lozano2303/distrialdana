@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
 
-import { tokens } from "../api/api";
+import { endedNotice } from "./endedNotice";
 import { useSession } from "./SessionProvider";
 
 /**
@@ -13,8 +13,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
   const { session } = useSession();
   const location = useLocation();
   if (session.status !== "authenticated") {
-    const notice = tokens.sessionEnded ? "Tu sesión se cerró. Vuelve a ingresar." : undefined;
-    return <Navigate to="/ingresar" replace state={{ from: location.pathname, notice }} />;
+    return <Navigate to="/ingresar" replace state={{ from: location.pathname, ...endedNotice() }} />;
   }
   return children;
 }

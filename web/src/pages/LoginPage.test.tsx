@@ -57,6 +57,22 @@ describe("Ingresar", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Correo o contraseña incorrectos");
   });
 
+  it("con la sesión ya abierta (por ejemplo, con Google) lleva a donde iba", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.endsWith("/auth/refresh")) return json(200, { accessToken: "t", expiresIn: 900 });
+        if (url.endsWith("/me")) {
+          return json(200, { userId: "u1", email: "laura@example.com", emailVerified: true, userType: "customer", roles: ["customer"] });
+        }
+        return json(404, {});
+      }),
+    );
+    const router = renderAt("/ingresar");
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  });
+
   it("una ruta que no existe muestra la página 404", async () => {
     renderAt("/no-existe");
     expect(await screen.findByRole("heading", { name: "No encontramos esta página" })).toBeInTheDocument();

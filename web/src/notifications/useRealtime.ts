@@ -1,14 +1,19 @@
 import { Client, ReconnectionTimeMode } from "@stomp/stompjs";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { tokens } from "../api/api";
+import { useSession } from "../session/SessionProvider";
+import { refreshFor, rolesChanged } from "./liveRefresh";
 import { keys, receive, type Notice } from "./queries";
 
 export type RealtimeStatus = "off" | "connecting" | "online";
 
 /** El código con el que el servidor cierra la conexión de una sesión cerrada (07-api/realtime.md). */
 export const SESSION_CLOSED = 4003;
+
+/** El código cuando la sesión se cerró porque la cuenta se suspendió o se desactivó. */
+export const ACCOUNT_DISABLED = 4004;
 
 interface NotificationCreated {
   type: "notification_created";
@@ -20,11 +25,18 @@ interface NotificationCreated {
  * La conexión de tiempo real (07-api/realtime.md): STOMP en /ws con el token en el CONNECT, latidos de 10 s y
  * reconexión con espera creciente hasta 30 s. Antes de cada intento pide un token vigente, porque el servidor cierra
  * la conexión cuando el token vence. Al reconectarse, vuelve a pedir por REST lo que pudo perderse. Si el servidor cierra
- * con {@link SESSION_CLOSED}, la sesión se cerró en otro lado: no reconecta y queda sin sesión, con el aviso.
+ * con {@link SESSION_CLOSED}, la sesión se cerró en otro lado: no reconecta y queda sin sesión, con el aviso. Cada aviso
+ * vuelve a pedir los datos que cambió (liveRefresh); si cambiaron los roles, renueva el token, que es donde van.
  */
-export function useRealtime(enabled: boolean): RealtimeStatus {
+export function useRealtime(enabled: boolean, onSessionEnded?: () => void): RealtimeStatus {
   const queryClient = useQueryClient();
+  const { refreshMe } = useSession();
   const [status, setStatus] = useState<RealtimeStatus>("off");
+  // En una referencia, para no reconectar si cambia quien avisa
+  const ended = useRef(onSessionEnded);
+  useEffect(() => {
+    ended.current = onSessionEnded;
+  }, [onSessionEnded]);
 
   useEffect(() => {
     if (!enabled) {
@@ -48,16 +60,20 @@ export function useRealtime(enabled: boolean): RealtimeStatus {
         client.subscribe("/user/queue/notifications", (frame) => {
           const message = JSON.parse(frame.body) as NotificationCreated;
           if (message.type === "notification_created") {
+            const { type } = message.data.notification;
             receive(queryClient, message.data.notification, message.data.unreadCount);
+            refreshFor(queryClient, type);
+            if (rolesChanged(type)) void tokens.refresh().then((ok) => (ok ? refreshMe() : undefined));
           }
         });
         void queryClient.invalidateQueries({ queryKey: keys.all });
       },
       onWebSocketClose: (event: CloseEvent | undefined) => {
-        if (event?.code === SESSION_CLOSED) {
+        if (event?.code === SESSION_CLOSED || event?.code === ACCOUNT_DISABLED) {
           void client.deactivate();
           queryClient.clear();
-          tokens.endSession();
+          tokens.endSession(event.code === ACCOUNT_DISABLED ? "account_disabled" : "closed");
+          ended.current?.();
           return;
         }
         setStatus("connecting");
@@ -68,7 +84,7 @@ export function useRealtime(enabled: boolean): RealtimeStatus {
       void client.deactivate();
       setStatus("off");
     };
-  }, [enabled, queryClient]);
+  }, [enabled, queryClient, refreshMe]);
 
   return enabled ? status : "off";
 }

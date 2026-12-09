@@ -1,5 +1,5 @@
-import { useRef, useState, type KeyboardEvent } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { useCallback, useRef, useState, type KeyboardEvent } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
 import logoDark from "../assets/logo-oscuro.webp";
 import logo from "../assets/logo.webp";
@@ -7,6 +7,7 @@ import { Button } from "../components/ui";
 import { NotificationBell } from "../notifications/NotificationBell";
 import { useRealtime } from "../notifications/useRealtime";
 import { canUsePanel } from "../panel/access";
+import { endedNotice } from "../session/endedNotice";
 import { useSession } from "../session/SessionProvider";
 import { useSignOut } from "../session/useSignOut";
 import styles from "./Layout.module.css";
@@ -26,7 +27,14 @@ export function Layout() {
   const { session } = useSession();
   const [theme, setTheme] = useState<ThemeChoice>(readTheme);
   const authenticated = session.status === "authenticated";
-  const realtime = useRealtime(authenticated);
+  // Si el servidor cierra la sesión en vivo (4003 o 4004), se avisa aunque esté en una página pública como el
+  // catálogo; las que piden sesión ya lo hacen con RequireSession
+  const navigate = useNavigate();
+  const onSessionEnded = useCallback(() => {
+    if (window.location.pathname === "/ingresar") return;
+    navigate("/ingresar", { replace: true, state: { from: window.location.pathname, ...endedNotice() } });
+  }, [navigate]);
+  const realtime = useRealtime(authenticated, onSessionEnded);
 
   const cycleTheme = () => {
     const next = NEXT[theme];

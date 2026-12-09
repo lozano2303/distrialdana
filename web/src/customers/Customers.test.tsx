@@ -326,7 +326,7 @@ describe("Clientes", () => {
     const closed = screen.getByRole("link", { name: "Granero Cerrado" }).closest("tr")!;
     expect(within(closed).getByText("Inactivo")).toBeInTheDocument();
 
-    await userEvent.type(screen.getByLabelText("Buscar por nombre o código"), "granero");
+    await userEvent.type(screen.getByLabelText("Buscar por nombre, código o documento"), "granero");
     await userEvent.click(screen.getByRole("button", { name: "Buscar" }));
 
     expect(await screen.findByText("1 cliente")).toBeInTheDocument();

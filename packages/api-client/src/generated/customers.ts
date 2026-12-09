@@ -331,6 +331,10 @@ export interface components {
             businessName: string;
             /** @description Dato personal si es persona natural. */
             taxId?: string | null;
+            /** @description Del ERP. Dato personal. */
+            phone?: string | null;
+            /** @description Del ERP. Dato personal. */
+            email?: string | null;
             agencyId: number;
             municipalityId?: number | null;
             /** @description Municipio y departamento, por ejemplo "Neiva, Huila". */
@@ -617,7 +621,7 @@ export interface operations {
     searchCustomers: {
         parameters: {
             query?: {
-                /** @description Parte del nombre del negocio, sin importar tildes ni mayúsculas, o el comienzo del código del ERP. */
+                /** @description Parte del nombre del negocio, sin importar tildes ni mayúsculas; el comienzo del código del ERP; o, desde 3 caracteres, el comienzo del documento (NIT o cédula) sin puntos, guiones ni espacios. */
                 q?: string;
                 agencyId?: number;
                 /** @description Sin este filtro salen activos e inactivos. */

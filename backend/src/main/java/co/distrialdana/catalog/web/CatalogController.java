@@ -46,7 +46,10 @@ class CatalogController {
 	private static final int MAX_PAGE_SIZE = 100;
 
 	/** La clasificación y los aliados cambian poco: se guardan en caché 5 minutos, solo lo público. */
-	private static final CacheControl SHORT_PUBLIC_CACHE = CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic();
+	// El navegador vuelve a pedirlo siempre (así un logo o un aliado nuevo se ve al instante); el CDN lo guarda 5 minutos
+	private static final CacheControl SHORT_PUBLIC_CACHE = CacheControl.maxAge(Duration.ZERO)
+		.sMaxAge(Duration.ofMinutes(5))
+		.cachePublic();
 
 	private final CatalogService catalog;
 

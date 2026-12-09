@@ -10,7 +10,10 @@ import co.distrialdana.realtime.RealtimeMessenger;
 import co.distrialdana.realtime.RealtimeRoute;
 import co.distrialdana.security.AccessTokenVerifier;
 
-/** Una sesión se cerró: este proceso la olvida y cierra su conexión con el código 4003 (07-api/realtime.md). */
+/**
+ * Una sesión se cerró: este proceso la olvida y cierra su conexión con el código 4003, o 4004 si la cuenta se suspendió
+ * o se desactivó (07-api/realtime.md).
+ */
 @Component
 @Profile("realtime")
 class SessionClosedRoute implements RealtimeRoute {
@@ -33,7 +36,7 @@ class SessionClosedRoute implements RealtimeRoute {
 	public void deliver(Map<String, String> ids, RealtimeMessenger messenger) {
 		UUID sessionId = UUID.fromString(ids.get("sessionId"));
 		verifier.sessionClosed(sessionId);
-		sessions.closeSession(sessionId);
+		sessions.closeSession(sessionId, Boolean.parseBoolean(ids.get("accountDisabled")));
 	}
 
 }
