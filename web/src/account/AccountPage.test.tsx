@@ -63,6 +63,23 @@ describe("Mi cuenta", () => {
     expect(router.state.location.pathname).toBe("/ingresar");
   });
 
+  it("después de salir, volver a ingresar con contraseña saca del formulario", async () => {
+    serve((request) => {
+      if (request.url.endsWith("/auth/logout")) return json(204, null);
+      if (request.url.endsWith("/auth/login")) return json(200, { accessToken: "token", expiresIn: 900 });
+    });
+    const router = renderAt("/cuenta/datos");
+    await userEvent.click(await screen.findByRole("button", { name: "Cerrar sesión" }));
+    await screen.findByText("Cerraste la sesión.");
+
+    await userEvent.type(screen.getByLabelText("Correo"), "laura@example.com");
+    await userEvent.type(screen.getByLabelText("Contraseña"), "la de hoy");
+    await userEvent.click(screen.getByRole("button", { name: "Ingresar" }));
+
+    // Antes se quedaba en el formulario: la marca de "saliendo" seguía en la página (pruebas E2E, repaso)
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  });
+
   it("guarda mis datos con la versión que leyó", async () => {
     const calls = serve((request) => {
       if (request.method === "PATCH") return json(200, { ...me, phone: "3001234567" }, { ETag: '"v2"' });

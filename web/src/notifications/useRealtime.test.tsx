@@ -51,22 +51,43 @@ function wrapper(queryClient: QueryClient) {
 describe("useRealtime", () => {
   afterEach(() => tokens.clear());
 
-  it("si el servidor cierra con 4003, no reconecta y queda sin sesión para avisar", () => {
+  it("si el servidor cierra con 4003 y la sesión ya no se renueva, no reconecta y queda sin sesión para avisar", async () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(["algo"], "de la sesión");
     tokens.set("actual", 900);
+    const refresh = vi.spyOn(tokens, "refresh").mockResolvedValue(false);
     const onSessionEnded = vi.fn();
     renderHook(() => useRealtime(true, onSessionEnded), { wrapper: wrapper(queryClient) });
 
     stomp.config!.onWebSocketClose({ code: SESSION_CLOSED });
 
     // Quien la usa lleva a ingresar con el aviso, aunque esté en una página pública
-    expect(onSessionEnded).toHaveBeenCalled();
+    await vi.waitFor(() => expect(onSessionEnded).toHaveBeenCalled());
+    refresh.mockRestore();
 
     expect(stomp.deactivate).toHaveBeenCalled();
     expect(tokens.current).toBeNull();
     expect(tokens.sessionEnded).toBe(true);
     expect(queryClient.getQueryData(["algo"])).toBeUndefined();
+  });
+
+  it("si cierra con 4003 una sesión vieja de la pestaña, pero la actual sigue abierta, no la saca", async () => {
+    // Pasa si la conexión se abrió con una sesión y la pestaña ingresó de nuevo: "cerrar todas las demás" cierra la
+    // vieja y el servidor corta esa conexión (pruebas E2E, repaso)
+    stomp.deactivate.mockClear();
+    tokens.set("de la sesión nueva", 900);
+    const refresh = vi.spyOn(tokens, "refresh").mockResolvedValue(true);
+    const onSessionEnded = vi.fn();
+    renderHook(() => useRealtime(true, onSessionEnded), { wrapper: wrapper(new QueryClient()) });
+
+    stomp.config!.onWebSocketClose({ code: SESSION_CLOSED });
+
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(onSessionEnded).not.toHaveBeenCalled();
+    expect(stomp.deactivate).not.toHaveBeenCalled();
+    expect(tokens.sessionEnded).toBe(false);
+    refresh.mockRestore();
   });
 
   it("si cierra con 4004, la cuenta se suspendió: queda sin sesión con ese motivo", () => {
