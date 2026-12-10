@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../router";
 import { SessionProvider } from "../session/SessionProvider";
 import { agencies } from "./content";
-import { policies } from "./policies";
+import { publicPolicies } from "./policies";
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -87,7 +87,9 @@ describe("Páginas de la empresa", () => {
     const footer = within(await screen.findByRole("contentinfo"));
     expect(await footer.findByRole("link", { name: "Aliado de Prueba" })).toHaveAttribute("href", "/aliados/7");
     expect(footer.getByRole("link", { name: "Aseo" })).toHaveAttribute("href", "/catalogo/aseo");
-    expect(footer.getByRole("link", { name: "Tratamiento de datos personales" })).toHaveAttribute("href", "/politicas/datos-personales");
+    // Solo las públicas, con su nombre corto (D3)
+    expect(footer.getByRole("link", { name: "Datos personales" })).toHaveAttribute("href", "/politicas/datos-personales");
+    expect(footer.queryByRole("link", { name: /protección personal/ })).not.toBeInTheDocument();
     expect(footer.getByRole("link", { name: "Ibagué, Tolima" })).toHaveAttribute("href", "/contacto");
   });
 
@@ -95,9 +97,16 @@ describe("Páginas de la empresa", () => {
     renderAt("/nosotros");
 
     expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
-    for (const name of ["Quiénes somos", "Nuestro modelo", "Cobertura regional", "Nuestra línea de tiempo", "Lo que nos define"]) {
+    for (const name of ["Quiénes somos", "Nuestro modelo", "Cobertura regional", "Nuestra línea de tiempo", "Políticas y cultura"]) {
       expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
     }
+    // Las etiquetas de la franja y la cultura junto a las políticas públicas, cada una con su imagen (D2 y D3)
+    for (const chip of ["Fundada en 1972", "Neiva, Huila", "4 departamentos", "4 sedes"]) expect(screen.getByText(chip)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Lo que nos define" })).toBeInTheDocument();
+    const policies = within(screen.getByRole("heading", { level: 3, name: "Políticas corporativas" }).parentElement!);
+    const toPolicies = policies.getAllByRole("link").filter((link) => link.getAttribute("href")?.startsWith("/politicas/"));
+    expect(toPolicies).toHaveLength(publicPolicies.length);
+    expect(policies.getByRole("link", { name: /acoso laboral/i }).querySelector("img")).not.toBeNull();
   });
 
   it("las políticas se listan y cada una abre su texto completo", async () => {
@@ -105,7 +114,8 @@ describe("Páginas de la empresa", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Políticas y normativas" })).toBeInTheDocument();
     const main = within(screen.getByRole("main"));
-    expect(main.getAllByRole("link", { name: /Vigencia/ })).toHaveLength(policies.length);
+    expect(within(screen.getByRole("region", { name: "Políticas corporativas" })).getAllByRole("link")).toHaveLength(publicPolicies.length);
+    expect(screen.queryByRole("region", { name: "Políticas internas" })).not.toBeInTheDocument();
 
     await userEvent.click(main.getByRole("link", { name: /Tratamiento de datos personales/ }));
     expect(router.state.location.pathname).toBe("/politicas/datos-personales");

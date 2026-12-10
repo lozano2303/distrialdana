@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import styles from "./Site.module.css";
 
 /** La franja verde con la que abren Nosotros y Contacto. */
-export function PageBand({ eyebrow, title, lead, id }: { eyebrow: string; title: string; lead?: string; id: string }) {
+export function PageBand({ eyebrow, title, lead, id, chips }: { eyebrow: string; title: string; lead?: string; id: string; chips?: string[] }) {
   return (
     <header className={styles.band}>
       <p className={styles.eyebrow}>{eyebrow}</p>
@@ -11,6 +11,13 @@ export function PageBand({ eyebrow, title, lead, id }: { eyebrow: string; title:
         {title}
       </h1>
       {lead && <p className={styles.bandLead}>{lead}</p>}
+      {chips && (
+        <ul className={styles.bandChips}>
+          {chips.map((chip) => (
+            <li key={chip}>{chip}</li>
+          ))}
+        </ul>
+      )}
     </header>
   );
 }
@@ -31,7 +38,7 @@ export function Section({ id, eyebrow, title, lead, children }: { id: string; ey
   );
 }
 
-export type IconName = "factory" | "truck" | "store" | "person" | "candy" | "basket" | "sparkle" | "pin" | "phone" | "clock" | "check" | "map";
+export type IconName = "factory" | "truck" | "store" | "person" | "candy" | "basket" | "sparkle" | "pin" | "phone" | "clock" | "check" | "map" | "shield";
 
 // Trazos al estilo de Lucide (el set del sistema de diseño), dibujados aquí para no sumar una dependencia por pocos íconos
 const paths: Record<IconName, ReactNode> = {
@@ -73,6 +80,12 @@ const paths: Record<IconName, ReactNode> = {
   ),
   check: <path d="M5 12l5 5L20 7" />,
   map: <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14" />,
+  shield: (
+    <>
+      <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
 };
 
 export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {

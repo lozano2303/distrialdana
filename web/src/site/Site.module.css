@@ -30,6 +30,25 @@
   z-index: 1;
 }
 
+/* Las etiquetas de la franja (D2: "Fundada en 1972", "Neiva, Huila"...) */
+.bandChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bandChips li {
+  padding: 0.3rem 0.85rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-on-brand) 15%, transparent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
 .bandTitle {
   font-size: clamp(2rem, 4vw, 2.6rem);
   font-weight: 800;
@@ -301,75 +320,97 @@
   color: var(--color-text);
 }
 
+/* ---- Nosotros: línea de tiempo (D2 de las pruebas E2E: como en la propuesta) ---- */
 .timeline {
   position: relative;
   margin: 0;
-  padding: 0 0 0 2.25rem;
+  padding: 0 0 0 3.5rem;
   list-style: none;
 }
 
-/* La línea vertical que une los hitos */
+/* La línea vertical que une los hitos, por el centro de las bolitas */
 .timeline::before {
   content: "";
   position: absolute;
-  left: 11px;
+  left: calc(1.5rem - 1.5px);
   top: 8px;
   bottom: 8px;
-  width: 2px;
-  background: var(--color-accent-pale-2);
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to bottom, var(--color-accent), var(--color-accent-pale-2));
 }
 
 .milestone {
   position: relative;
   margin-bottom: var(--space-3);
-}
-
-.milestone::before {
-  content: "";
-  position: absolute;
-  left: calc(-2.25rem + 4px);
-  top: 1.1rem;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 3px solid var(--color-accent);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
   background: var(--color-surface);
+  transition:
+    background 0.25s,
+    border-color 0.25s;
 }
 
-.milestoneOpen::before {
-  background: var(--color-accent);
+.milestone:hover {
+  border-color: var(--color-accent);
+}
+
+/* El año escogido pasa en verde oscuro a todo el recuadro, con el detalle adentro */
+.milestoneOpen {
+  border-color: var(--color-brand-dark);
+  background: var(--color-brand-dark);
+  color: var(--color-on-brand);
+  box-shadow: var(--shadow-sm);
 }
 
 .milestoneButton {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: 1fr auto;
   align-items: center;
   gap: var(--space-1) var(--space-3);
   width: 100%;
   padding: 1rem 1.25rem;
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
+  background: transparent;
+  color: inherit;
   text-align: left;
   cursor: pointer;
   font: inherit;
 }
 
-.milestoneButton:hover {
-  border-color: var(--color-accent);
-}
-
-.milestoneOpen .milestoneButton {
-  border-color: var(--color-accent);
-  box-shadow: var(--shadow-sm);
-}
-
+/* El año, dentro de la bolita sobre la línea */
 .milestoneYear {
-  font-family: var(--font-heading);
-  font-weight: 800;
+  position: absolute;
+  left: -3.5rem;
+  top: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border: 3px solid var(--color-accent);
+  border-radius: 50%;
+  background: var(--color-surface);
   color: var(--color-accent);
+  font-family: var(--font-heading);
+  font-size: 0.8rem;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
+  transition:
+    background 0.25s,
+    color 0.25s;
+}
+
+.milestone:hover .milestoneYear {
+  background: var(--color-accent);
+  color: var(--color-on-brand);
+}
+
+.milestoneOpen .milestoneYear {
+  border-color: var(--color-brand-dark);
+  background: var(--color-brand-dark);
+  color: var(--color-on-brand);
 }
 
 .milestoneTitle {
@@ -386,15 +427,116 @@
 }
 
 .milestoneSummary {
-  grid-column: 2 / 4;
+  grid-column: 1 / 3;
   font-size: 0.9rem;
   color: var(--color-text-muted);
 }
 
+.milestoneOpen .milestoneSign,
+.milestoneOpen .milestoneSummary {
+  color: inherit;
+}
+
 .milestoneDetail {
-  margin: var(--space-2) 0 0;
-  padding: var(--space-3) 1.25rem 0;
+  margin: 0 1.25rem;
+  padding: var(--space-3) 0 1.1rem;
+  border-top: 1px solid color-mix(in srgb, var(--color-on-brand) 25%, transparent);
+  line-height: 1.7;
+}
+
+@media (max-width: 600px) {
+  .timeline {
+    padding-left: 3rem;
+  }
+
+  .timeline::before {
+    left: calc(1.25rem - 1.5px);
+  }
+
+  .milestoneYear {
+    left: -3rem;
+    width: 2.5rem;
+    height: 2.5rem;
+    font-size: 0.7rem;
+  }
+}
+
+/* ---- Nosotros: políticas y cultura en dos columnas (D3) ---- */
+.twoCol {
+  display: grid;
+  gap: var(--space-8);
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  align-items: start;
+}
+
+.colTitle {
+  margin: 0 0 var(--space-4);
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.policyList {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.policyItem {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.policyItem > span:last-child > span {
+  display: block;
+}
+
+.policyItem .cardTitle {
+  font-size: 1.05rem;
+}
+
+.policyImage {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+}
+
+.policyImageIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-accent-pale);
+  color: var(--color-accent);
+}
+
+.policyContact {
+  margin-top: var(--space-4);
+}
+
+.policyContact ul {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
   color: var(--color-text-soft);
+}
+
+.valueList {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.valueList .lineIcon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+}
+
+.valueList .cardTitle {
+  font-size: 1.05rem;
+  margin-top: 0;
 }
 
 .valueItem {
@@ -407,9 +549,12 @@
 .tabs {
   display: flex;
   gap: var(--space-1);
+  /* En el celular se desplazan de lado; nunca hacia abajo (D4 de las pruebas E2E: salía una barra vertical) */
   overflow-x: auto;
+  overflow-y: hidden;
   margin-bottom: var(--space-6);
-  border-bottom: 2px solid var(--color-border);
+  /* La línea de abajo va por dentro: la de la pestaña escogida queda encima sin márgenes negativos */
+  box-shadow: inset 0 -2px 0 var(--color-border);
 }
 
 .tab {
@@ -420,7 +565,6 @@
   padding: var(--space-2) var(--space-6) var(--space-3);
   border: 0;
   border-bottom: 3px solid transparent;
-  margin-bottom: -2px;
   background: transparent;
   color: var(--color-text);
   cursor: pointer;

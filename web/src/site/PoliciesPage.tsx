@@ -1,35 +1,58 @@
 import { Link, useParams } from "react-router";
 
+import { useSession } from "../session/SessionProvider";
+
 import { usePageMeta } from "../layout/usePageMeta";
 import { NotFoundPage } from "../pages/HomePage";
 import { company, serviceChannels } from "./content";
-import { policies, policiesIntro, policyBySlug } from "./policies";
+import { policyImages } from "./policyImages";
+import { policiesIntro, policyBySlug, publicPolicies, staffPolicies, type Policy } from "./policies";
 import styles from "./Site.module.css";
 import { Icon, PageBand, Section } from "./SiteParts";
 
+/** El personal: una cuenta interna con sesión. Es quien ve las políticas internas (D3 de las pruebas E2E). */
+export function useIsStaff(): boolean {
+  const { session } = useSession();
+  return session.status === "authenticated" && session.me.userType === "internal";
+}
+
+/** Una política con su imagen, como en la propuesta. Las del personal no tienen imagen: llevan un ícono. */
+export function PolicyItem({ policy }: { policy: Policy }) {
+  const image = policyImages[policy.slug];
+  return (
+    <Link to={`/politicas/${policy.slug}`} className={`${styles.card} ${styles.cardLink} ${styles.policyItem}`}>
+      {image ? (
+        <img src={image} alt="" className={styles.policyImage} width={96} height={96} loading="lazy" />
+      ) : (
+        <span className={`${styles.policyImage} ${styles.policyImageIcon}`}>
+          <Icon name="shield" size={36} />
+        </span>
+      )}
+      <span>
+        <span className={styles.cardTitle}>{policy.title}</span>
+        <span className={styles.cardText}>{policy.summary}</span>
+      </span>
+    </Link>
+  );
+}
+
 /** /politicas: las políticas corporativas y a quién escribir por ellas (propuesta de la fase 1). */
 export function PoliciesPage() {
+  const staff = useIsStaff();
   usePageMeta({ title: "Políticas", description: policiesIntro });
   return (
     <>
       <PageBand id="politicas" eyebrow="Información corporativa" title="Políticas y normativas" lead={policiesIntro} />
 
       <Section id="politicas-vigentes" eyebrow="Compromiso institucional" title="Políticas corporativas">
-        <ul className={`${styles.grid} ${styles.plainList}`}>
-          {policies.map((p) => (
-            <li key={p.slug}>
-              <Link to={`/politicas/${p.slug}`} className={`${styles.card} ${styles.cardLink}`}>
-                <span className={styles.cardLabel}>Vigencia: {p.effective}</span>
-                <h3 className={styles.cardTitle}>{p.title}</h3>
-                <p className={styles.cardText}>{p.summary}</p>
-                <span className={styles.cardMore} aria-hidden="true">
-                  Leer política →
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <PolicyList policies={publicPolicies} />
       </Section>
+
+      {staff && (
+        <Section id="politicas-personal" eyebrow="Solo para el personal" title="Políticas internas" lead="Las ves porque ingresaste con una cuenta del personal.">
+          <PolicyList policies={staffPolicies} />
+        </Section>
+      )}
 
       <Section id="politicas-contacto" eyebrow="Consultas y reclamos" title="Información de contacto" lead="Para consultas, peticiones o reclamos sobre nuestras políticas puedes escribirnos o llamarnos.">
         <ContactCard />
@@ -40,8 +63,13 @@ export function PoliciesPage() {
 
 /** /politicas/{slug}: el texto completo de una política. */
 export function PolicyPage() {
-  const policy = policyBySlug(useParams().slug);
+  const found = policyBySlug(useParams().slug);
+  const { session } = useSession();
+  const staff = useIsStaff();
+  // Las del personal no abren por enlace directo para los demás: para ellos no existen
+  const policy = found?.audience === "staff" && !staff ? undefined : found;
   usePageMeta({ title: policy?.title, description: policy?.summary, skip: !policy });
+  if (found?.audience === "staff" && session.status === "loading") return null;
   if (!policy) return <NotFoundPage />;
 
   return (
@@ -89,7 +117,19 @@ export function PolicyPage() {
   );
 }
 
-function ContactCard() {
+function PolicyList({ policies }: { policies: Policy[] }) {
+  return (
+    <ul className={`${styles.policyList} ${styles.plainList}`}>
+      {policies.map((p) => (
+        <li key={p.slug}>
+          <PolicyItem policy={p} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function ContactCard() {
   return (
     <div className={styles.card}>
       <ul className={styles.facts}>

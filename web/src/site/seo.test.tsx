@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routes } from "../router";
 import { SessionProvider } from "../session/SessionProvider";
 import { agencies, company, companyNit, serviceChannels } from "./content";
-import { policies } from "./policies";
+import { policies, publicPolicies, staffPolicies } from "./policies";
 import { homeTitle, publicRoutes, robotsTxt, sitemapXml } from "./seo";
 
 const json = (status: number, body: unknown) =>
@@ -170,7 +170,9 @@ describe("robots.txt y sitemap.xml", () => {
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(xml).toContain("<loc>https://example.co/</loc>");
     expect(xml).toContain("<loc>https://example.co/nosotros</loc>");
-    for (const policy of policies) expect(xml).toContain(`<loc>https://example.co/politicas/${policy.slug}</loc>`);
+    for (const policy of publicPolicies) expect(xml).toContain(`<loc>https://example.co/politicas/${policy.slug}</loc>`);
+    // Las del personal no se rastrean
+    for (const policy of staffPolicies) expect(xml).not.toContain(`/politicas/${policy.slug}<`);
     expect(xml).not.toContain("/panel");
   });
 
