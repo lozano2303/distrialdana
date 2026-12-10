@@ -229,6 +229,30 @@ class CatalogControllerTests {
 	}
 
 	@Test
+	void typoToleranceIsOnlyAFallbackWhenNothingMatchesExactly() {
+		presentation(product("Galletas de avena " + tag, "galletas-de-avena"), "REF-A", "GALL AVENA X6", 10, 1);
+		presentation(product("Galletas de avenna " + tag, "galletas-de-avenna"), "REF-B", "GALL AVENNA X6", 10, 1);
+
+		// "avena" está tal cual en un producto: no trae lo que solo se le parece (la búsqueda por parecido es cara)
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", "avena " + tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[*].name",
+					names -> names.assertThat().asList().containsExactly("Galletas de avena " + tag))
+			.hasPathSatisfying("$.page.totalElements", total -> total.assertThat().isEqualTo(1));
+		// Sin nada exacto, sí perdona el error
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", "avenaa " + tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[*].name",
+					names -> names.assertThat().asList().contains("Galletas de avena " + tag));
+		// Después de la última página de lo exacto, la lista sigue vacía y el total es el de lo exacto
+		assertThat(mvc.get().uri(BASE + "/products?q={q}&page=3", "avena " + tag).exchange())
+			.hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items", items -> items.assertThat().asList().isEmpty())
+			.hasPathSatisfying("$.page.totalElements", total -> total.assertThat().isEqualTo(1));
+	}
+
+	@Test
 	void productsWhoseNameMatchesComeFirst() {
 		presentation(product("Arroz con " + tag, "arroz"), "REF-A", "ARROZ 500G", 10, 1);
 		presentation(product("Pasta larga", "pasta"), "REF-B", "PASTA " + tag.toUpperCase(), 10, 1);

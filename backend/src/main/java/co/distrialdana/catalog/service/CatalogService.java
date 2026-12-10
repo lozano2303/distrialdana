@@ -120,7 +120,7 @@ public class CatalogService {
 			  and exists (select 1 from catalog.presentation pr where pr.product_id = p.product_id and pr.is_active)
 			""";
 
-	/** Los filtros de la lista; las palabras de la búsqueda se suman con {@link #wordFilter(int)}. */
+	/** Los filtros de la lista; las palabras de la búsqueda se suman con {@link #wordFilter(int, boolean)}. */
 	private static final String PRODUCT_FILTER = """
 			where (cast(:lineId as integer) is null or v.product_line_id = :lineId)
 			  and (cast(:partnerId as bigint) is null or v.partner_id = :partnerId)
@@ -132,20 +132,28 @@ public class CatalogService {
 	/**
 	 * Cada palabra de lo que se buscó tiene que estar en el texto de búsqueda del producto (CA1 y CA2). Las palabras
 	 * ({@code :w0}, {@code :w1}…) llegan con los comodines de LIKE escapados: lo que escribe la persona se busca tal cual.
-	 * Una palabra de 4 o más letras y números también vale si se parece (trigramas, {@code <%}), para perdonar un error
-	 * de escritura: "suavitell" encuentra Suavitel. Con otros signos (un % o un _) solo vale tal cual. El SQL solo cambia con el número de palabras, que no pasa de 40 por el largo
-	 * máximo de la búsqueda.
+	 * Con {@code forgiving}, una palabra de 4 o más letras y números también vale si se parece (trigramas, {@code <%}),
+	 * para perdonar un error de escritura: "suavitell" encuentra Suavitel. Con otros signos (un % o un _) solo vale tal
+	 * cual. El SQL solo cambia con el número de palabras, que no pasa de 40 por el largo máximo de la búsqueda.
 	 */
-	private static String wordFilter(int words) {
+	private static String wordFilter(int words, boolean forgiving) {
 		StringBuilder sql = new StringBuilder();
 		for (int i = 0; i < words; i++) {
 			String word = "catalog.search_key(:w" + i + ")";
-			sql.append("  and (v.search_text like '%' || ").append(word).append(" || '%'")
-				.append(" or (length(:w").append(i).append(") >= 4 and :w").append(i).append(" ~ '^[[:alnum:]]+$' and ")
-				.append(word)
-				.append(" OPERATOR(public.<%) v.search_text))\n");
+			sql.append("  and (v.search_text like '%' || ").append(word).append(" || '%'");
+			if (forgiving) {
+				sql.append(" or (length(:w").append(i).append(") >= 4 and :w").append(i).append(" ~ '^[[:alnum:]]+$' and ")
+					.append(word)
+					.append(" OPERATOR(public.<%) v.search_text)");
+			}
+			sql.append(")\n");
 		}
 		return sql.toString();
+	}
+
+	/** Si alguna palabra puede perdonar un error: 4 o más letras y números, como en {@link #wordFilter}. */
+	private static boolean anyForgivable(List<String> words) {
+		return words.stream().anyMatch(word -> word.length() >= 4 && word.matches("[\\p{L}\\p{N}]+"));
 	}
 
 	/** Si ninguna presentación activa tiene cajas, el producto está agotado. */
@@ -427,7 +435,13 @@ public class CatalogService {
 			params.addValue("w" + i, words.get(i));
 		}
 		String base = products(includeInactive);
-		Page found = productPage(base, PRODUCT_FILTER + wordFilter(words.size()), sort, params, page);
+		// Primero lo exacto. Perdonar un error compara cada producto por trigramas y es caro bajo carga (tercera
+		// medición, 11-quality/performance-testing.md): solo se intenta si lo exacto no encuentra nada
+		String exact = PRODUCT_FILTER + wordFilter(words.size(), false);
+		Page found = productPage(base, exact, sort, params, page);
+		if (found.total() == 0 && anyForgivable(words)) {
+			found = productPage(base, PRODUCT_FILTER + wordFilter(words.size(), true), sort, params, page);
+		}
 		List<SummaryRow> rows = found.rows();
 		long count = found.total();
 		List<UUID> several = rows.stream().filter(r -> r.presentations > 1).map(SummaryRow::productId).toList();
