@@ -2,7 +2,7 @@ import type { CatalogSchemas, Problem } from "@distrialdana/api-client";
 import { useId, useState, type FormEvent } from "react";
 
 import { api, problemOf } from "../../api/api";
-import { Alert, Button, checkClass, ProblemAlert, SelectField, TextField } from "../../components/ui";
+import { Alert, Button, checkClass, ProblemAlert, SelectField, TextAreaField, TextField } from "../../components/ui";
 import { panelStyles as styles } from "../PanelLayout";
 import adminStyles from "./CatalogAdmin.module.css";
 import { AddByName, CatalogHeader, StateBadge, useRefreshCatalog } from "./CatalogAdminParts";
@@ -174,6 +174,7 @@ function PartnerForm({ partner, lines, onDone, onCancel }: { partner?: Partner; 
   const [name, setName] = useState(partner?.name ?? "");
   const [lineId, setLineId] = useState(partner ? String(partner.lineId) : "");
   const [code, setCode] = useState(partner?.code ?? "");
+  const [description, setDescription] = useState(partner?.description ?? "");
   const [logo, setLogo] = useState<File | null>(null);
   const [removeLogo, setRemoveLogo] = useState(false);
   const [isActive, setActive] = useState(partner?.isActive ?? true);
@@ -193,12 +194,14 @@ function PartnerForm({ partner, lines, onDone, onCancel }: { partner?: Partner; 
       if (!partner) {
         const body: CatalogSchemas["PartnerInput"] = { name: name.trim(), lineId: Number(lineId) };
         if (code.trim()) body.code = code.trim();
+        if (description.trim()) body.description = description.trim();
         if (logoFileId) body.logoFileId = logoFileId;
         const { data, error } = await api.catalog.POST("/partners", { body });
         if (!data) throw problemOf(error);
         setName("");
         setLineId("");
         setCode("");
+        setDescription("");
         setLogo(null);
       } else {
         // Solo lo que cambió: null en logoFileId quita el logo
@@ -206,6 +209,8 @@ function PartnerForm({ partner, lines, onDone, onCancel }: { partner?: Partner; 
         if (name.trim() !== partner.name) body.name = name.trim();
         if (Number(lineId) !== partner.lineId) body.lineId = Number(lineId);
         if (code.trim() !== (partner.code ?? "")) body.code = code.trim();
+        // Vacía la quita
+        if (description.trim() !== (partner.description ?? "")) body.description = description.trim() || null;
         if (logoFileId) body.logoFileId = logoFileId;
         else if (removeLogo && partner.logoFileId) body.logoFileId = null;
         if (isActive !== partner.isActive) body.isActive = isActive;
@@ -240,6 +245,14 @@ function PartnerForm({ partner, lines, onDone, onCancel }: { partner?: Partner; 
         </SelectField>
         <TextField label="Código (opcional)" maxLength={30} value={code} onChange={(event) => setCode(event.target.value)} error={errors.code} />
       </div>
+      <TextAreaField
+        label="Descripción (opcional)"
+        hint="Una línea sobre el aliado para la franja de su página. Si no hay, se ven sus marcas."
+        maxLength={200}
+        rows={2}
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+      />
       <div className={styles.field}>
         <label htmlFor={logoId} className={adminStyles.label}>
           {partner?.logoFileId ? "Cambiar el logo (opcional)" : "Logo (opcional)"}

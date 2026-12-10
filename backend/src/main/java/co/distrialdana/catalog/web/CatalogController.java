@@ -24,6 +24,7 @@ import co.distrialdana.catalog.service.CatalogService.ProductFilter;
 import co.distrialdana.catalog.service.CatalogService.Sort;
 import co.distrialdana.catalog.service.CatalogViews.AvailabilityView;
 import co.distrialdana.catalog.service.CatalogViews.CatalogChangesPage;
+import co.distrialdana.catalog.service.CatalogViews.LineShowcase;
 import co.distrialdana.catalog.service.CatalogViews.LineView;
 import co.distrialdana.catalog.service.CatalogViews.PartnerView;
 import co.distrialdana.catalog.service.CatalogViews.ProductPage;
@@ -67,6 +68,12 @@ class CatalogController {
 		return cached(includeInactive).body(new Items<>(catalog.lines(partnerId, includeInactive)));
 	}
 
+	/** Las imágenes de cada línea para el inicio (E4 de 12-ux-ui/catalog-redesign.md). */
+	@GetMapping("/lines/showcase")
+	ResponseEntity<Items<LineShowcase>> showcase() {
+		return cached(false).body(new Items<>(catalog.showcase()));
+	}
+
 	@GetMapping("/partners")
 	ResponseEntity<Items<PartnerView>> partners(@RequestParam(required = false) Integer lineId,
 			@RequestParam(defaultValue = "false") boolean includeInactive, Authentication auth) {
@@ -77,7 +84,8 @@ class CatalogController {
 	@GetMapping("/products")
 	ProductPage products(@RequestParam(required = false) String q, @RequestParam(required = false) Integer lineId,
 			@RequestParam(required = false) Long partnerId, @RequestParam(required = false) Long categoryId,
-			@RequestParam(required = false) Long segmentId, @RequestParam(defaultValue = "0") int page,
+			@RequestParam(required = false) Long segmentId, @RequestParam(required = false) Long brandId,
+			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size, @RequestParam(required = false) String sort,
 			@RequestParam(defaultValue = "false") boolean includeInactive, Authentication auth) {
 		if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
@@ -85,7 +93,7 @@ class CatalogController {
 					"page empieza en 0 y size va de 1 a 100.");
 		}
 		requireAdminFor(includeInactive, auth);
-		return catalog.products(new ProductFilter(q, lineId, partnerId, categoryId, segmentId), Sort.parse(sort),
+		return catalog.products(new ProductFilter(q, lineId, partnerId, categoryId, segmentId, brandId), Sort.parse(sort),
 				page, size, includeInactive);
 	}
 

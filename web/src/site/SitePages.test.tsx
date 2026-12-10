@@ -51,6 +51,10 @@ describe("Páginas de la empresa", () => {
       "fetch",
       vi.fn(async (input: RequestInfo | URL) => {
         const url = input instanceof Request ? input.url : String(input);
+        if (url.includes("/catalog/lines/showcase")) {
+          const item = (n: number) => ({ slug: `producto-${n}`, name: `Producto ${n}`, partnerName: "Aliado de Prueba", imageUrl: `https://cdn.example/${n}.webp` });
+          return json(200, { items: [{ lineId: 1, code: "confectionery", items: [item(1), item(2)] }, { lineId: 3, code: "cleaning", items: [] }] });
+        }
         if (url.includes("/catalog/partners")) {
           return json(200, { items: [{ partnerId: 7, lineId: 1, name: "Aliado de Prueba", logoUrl: null, brands: [{ brandId: 1, name: "Marca Uno" }] }] });
         }
@@ -66,6 +70,11 @@ describe("Páginas de la empresa", () => {
     // El pie repite aliados y líneas: se busca en el contenido de la página
     const main = within(screen.getByRole("main"));
     expect(await main.findByRole("link", { name: /Aliado de Prueba/ })).toHaveAttribute("href", "/aliados/7");
+
+    // La tarjeta de la línea lleva la tira con imágenes de sus productos (E4); sin imágenes, el ícono
+    const confiteria = main.getByRole("link", { name: /^Línea Confitería/ });
+    await vi.waitFor(() => expect(confiteria.querySelector("[aria-hidden='true'] img[src='https://cdn.example/2.webp']")).not.toBeNull());
+    expect(main.getByRole("link", { name: /^Línea Aseo/ }).querySelector("img")).toBeNull();
 
     await userEvent.click(main.getByRole("link", { name: /Comida/ }));
     expect(router.state.location.pathname).toBe("/catalogo/comida");

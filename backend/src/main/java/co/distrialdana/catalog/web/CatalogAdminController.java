@@ -67,7 +67,7 @@ class CatalogAdminController {
 	}
 
 	record PartnerRequest(@NotBlank @Size(max = 120) String name, @NotNull Integer lineId,
-			@Size(min = 1, max = 30) String code, UUID logoFileId) {
+			@Size(min = 1, max = 30) String code, UUID logoFileId, @Size(max = 200) String description) {
 	}
 
 	record BrandRequest(@NotBlank @Size(max = 120) String name) {
@@ -123,7 +123,7 @@ class CatalogAdminController {
 			@Valid @RequestBody PartnerRequest request, HttpServletRequest http) {
 		return ResponseEntity.status(HttpStatus.CREATED)
 			.body(admin.createPartner(actor(jwt, http), request.name(), request.lineId(), request.code(),
-					request.logoFileId()));
+					request.logoFileId(), request.description()));
 	}
 
 	@PatchMapping("/partners/{partnerId}")
@@ -132,7 +132,8 @@ class CatalogAdminController {
 		PatchBody patch = PatchBody.of(body);
 		return admin.updatePartner(actor(jwt, http), partnerId,
 				new PartnerChanges(patch.text("name", 120), patch.integer("lineId", 1), patch.text("code", 30),
-						patch.has("logoFileId"), patch.nullableUuid("logoFileId"), patch.bool("isActive").orElse(null)));
+						patch.has("logoFileId"), patch.nullableUuid("logoFileId"), patch.has("description"),
+						patch.nullableText("description", 200), patch.bool("isActive").orElse(null)));
 	}
 
 	@PostMapping("/partners/{partnerId}/brands")

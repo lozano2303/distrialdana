@@ -80,23 +80,74 @@ export function Breadcrumbs({ items }: { items: { label: string; to?: string }[]
   );
 }
 
-/** La tarjeta de un producto: imagen, nombre, marca y "Agotado" solo si aplica. Sin precios (los pone el asesor). */
+/** El detalle de un producto, abierto en una presentación si se da (la misma URL que usa la app de campo). */
+export const productPath = (slug: string, presentationId?: string | null) =>
+  presentationId ? `/producto/${slug}?${new URLSearchParams({ presentacion: presentationId })}` : `/producto/${slug}`;
+
+/**
+ * La tarjeta de un producto (E1 de 12-ux-ui/catalog-redesign.md): la imagen sobre verde claro con las miniaturas de
+ * las otras presentaciones, la categoría, la marca con la caja y cuántas presentaciones hay. No gira. Toda la tarjeta
+ * lleva al detalle (el enlace la cubre); las miniaturas son enlaces aparte, encima, que abren esa presentación. Sin
+ * precios: los pone el asesor.
+ */
 function ProductCard({ product }: { product: ProductSummary }) {
+  const count = product.presentationCount;
   return (
-    <Link
-      to={`/producto/${product.slug}`}
-      className={styles.card}
-      aria-label={[product.name, product.brandName, product.soldOut ? "agotado" : null].filter(Boolean).join(", ")}
-    >
+    <div className={styles.card}>
       <span className={styles.cardImage}>
         {product.mainImageUrl ? <img src={product.mainImageUrl} alt="" loading="lazy" /> : <PlaceholderImage />}
       </span>
-      <span className={styles.cardBody}>
-        <span className={styles.cardName}>{product.name}</span>
-        <span className={styles.cardBrand}>{product.brandName}</span>
-        {product.soldOut && <span className={styles.soldOut}>Agotado</span>}
-      </span>
-    </Link>
+      <Link
+        to={productPath(product.slug)}
+        className={styles.cardLink}
+        aria-label={[product.name, product.brandName, product.soldOut ? "agotado" : null].filter(Boolean).join(", ")}
+      >
+        <span className={styles.cardBody}>
+          <span className={styles.cardTag}>{[product.categoryName, product.segmentName].join(" · ")}</span>
+          <span className={styles.cardName}>{product.name}</span>
+          <span className={styles.cardBrand}>
+            {product.mainUnitsPerBox ? `${product.brandName} · Caja × ${product.mainUnitsPerBox}` : product.brandName}
+          </span>
+          <span className={styles.cardFoot}>
+            <span>{count === 1 ? "1 presentación" : `${count} presentaciones`}</span>
+            {product.soldOut && <span className={styles.soldOut}>Agotado</span>}
+          </span>
+        </span>
+      </Link>
+      <Thumbnails product={product} />
+    </div>
+  );
+}
+
+/**
+ * Las miniaturas de las otras presentaciones, sobre el borde derecho de la imagen: hasta 3, o 2 y "+N" con las que
+ * faltan. La misma regla de la app de campo (navigation-map.md#app-de-campo).
+ */
+function Thumbnails({ product }: { product: ProductSummary }) {
+  const { presentationCount: count, presentationImages: images } = product;
+  // Las otras presentaciones: la de la imagen principal ya se ve
+  const others = count - (product.mainPresentationId ? 1 : 0);
+  if (count <= 1 || others <= 0 || images.length === 0) return null;
+  const shown = images.length === others && others <= 3 ? images : images.slice(0, 2);
+  const rest = others - shown.length;
+  return (
+    <span className={styles.thumbnails}>
+      {shown.map((image, index) => (
+        <Link
+          key={image.presentationId}
+          to={productPath(product.slug, image.presentationId)}
+          className={styles.thumbnail}
+          aria-label={`Ver la presentación ${index + 1} de ${count} de ${product.name}`}
+        >
+          <img src={image.url} alt="" loading="lazy" />
+        </Link>
+      ))}
+      {rest > 0 && (
+        <span className={`${styles.thumbnail} ${styles.thumbnailMore}`} aria-label={`${rest} presentaciones más`}>
+          +{rest}
+        </span>
+      )}
+    </span>
   );
 }
 

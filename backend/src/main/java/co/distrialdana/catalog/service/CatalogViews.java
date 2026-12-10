@@ -16,11 +16,18 @@ public final class CatalogViews {
 	public record SegmentView(long segmentId, String name, int sortOrder, boolean isActive) {
 	}
 
+	/** {@code productCount} solo viene al pedir las líneas de un aliado: cuántos productos suyos tiene la categoría. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record CategoryView(long categoryId, String name, int sortOrder, boolean isActive,
-			List<SegmentView> segments) {
+			List<SegmentView> segments, Integer productCount) {
 
 		public CategoryView {
 			segments = List.copyOf(segments);
+		}
+
+		public CategoryView(long categoryId, String name, int sortOrder, boolean isActive,
+				List<SegmentView> segments) {
+			this(categoryId, name, sortOrder, isActive, segments, null);
 		}
 
 	}
@@ -37,7 +44,7 @@ public final class CatalogViews {
 	}
 
 	public record PartnerView(long partnerId, String name, String code, int lineId, UUID logoFileId, String logoUrl,
-			boolean isActive, List<BrandView> brands) {
+			String description, boolean isActive, List<BrandView> brands) {
 
 		public PartnerView {
 			brands = List.copyOf(brands);
@@ -46,11 +53,24 @@ public final class CatalogViews {
 	}
 
 	public record ProductSummary(UUID productId, String slug, String name, String brandName, String partnerName,
-			String mainImageUrl, UUID mainPresentationId, int presentationCount, List<PresentationThumbnail> presentationImages, boolean soldOut,
-			boolean isActive) {
+			String categoryName, String segmentName, String mainImageUrl, UUID mainPresentationId,
+			Integer mainUnitsPerBox, int presentationCount, List<PresentationThumbnail> presentationImages,
+			boolean soldOut, boolean isActive) {
 
 		public ProductSummary {
 			presentationImages = List.copyOf(presentationImages);
+		}
+
+	}
+
+	/** Un producto en la tira de imágenes de una línea (E4 de 12-ux-ui/catalog-redesign.md). */
+	public record ShowcaseItem(String slug, String name, String partnerName, String imageUrl) {
+	}
+
+	public record LineShowcase(int lineId, String code, List<ShowcaseItem> items) {
+
+		public LineShowcase {
+			items = List.copyOf(items);
 		}
 
 	}

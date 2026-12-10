@@ -18,6 +18,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lines/showcase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Imágenes de productos para las tarjetas de las líneas
+         * @description Por cada línea activa, hasta 8 productos visibles con imagen, turnándose entre sus aliados para que no
+         *     salgan todos de uno. El orden cambia cada día. Público y en caché por un día; un cambio en el panel la
+         *     vacía (12-ux-ui/catalog-redesign.md#e4-las-líneas-en-el-inicio).
+         */
+        get: operations["listLineShowcase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/categories": {
         parameters: {
             query?: never;
@@ -135,7 +157,7 @@ export interface paths {
         head?: never;
         /**
          * Cambiar o desactivar un aliado
-         * @description Cambia solo lo que viene; logoFileId null quita el logo. Desactivarlo esconde todos sus productos.
+         * @description Cambia solo lo que viene; logoFileId null quita el logo y description null la quita. Desactivarlo esconde todos sus productos.
          *     409 partner_name_taken o partner_code_taken. 422 unknown_line o file_not_usable.
          */
         patch: operations["updatePartner"];
@@ -467,6 +489,8 @@ export interface components {
             sortOrder?: number;
             isActive: boolean;
             segments: components["schemas"]["Segment"][];
+            /** @description Solo al pedir las líneas con `partnerId`. Cuántos productos visibles de ese aliado tiene la categoría (las etiquetas de la página del aliado). */
+            productCount?: number;
         };
         Segment: {
             segmentId: number;
@@ -499,6 +523,8 @@ export interface components {
             logoFileId?: components["schemas"]["Uuid"] | null;
             /** Format: uri */
             logoUrl?: string | null;
+            /** @description Una línea sobre el aliado, para la franja de su página. Null si no tiene. */
+            description?: string | null;
             isActive: boolean;
             brands: components["schemas"]["Brand"][];
         };
@@ -507,12 +533,15 @@ export interface components {
             lineId: number;
             code?: string;
             logoFileId?: components["schemas"]["Uuid"];
+            description?: string;
         };
         PartnerPatch: {
             name?: string;
             lineId?: number;
             code?: string;
             logoFileId?: components["schemas"]["Uuid"] | null;
+            /** @description null o vacía la quita. */
+            description?: string | null;
             isActive?: boolean;
         };
         Brand: {
@@ -531,10 +560,16 @@ export interface components {
             name: string;
             brandName: string;
             partnerName: string;
+            /** @example Dulces */
+            categoryName: string;
+            /** @example Gomitas */
+            segmentName: string;
             /** Format: uri */
             mainImageUrl?: string | null;
             /** @description La presentación de la imagen principal; null si es una imagen del producto en general o no hay. */
             mainPresentationId: components["schemas"]["Uuid"] | null;
+            /** @description Unidades por caja de la presentación de la imagen principal o, si no es de una, de la primera activa. Null sin presentaciones activas (solo con includeInactive). */
+            mainUnitsPerBox: number | null;
             /** @description Las presentaciones activas, las mismas que muestra el detalle. Con más de una, la tarjeta muestra sus miniaturas y "+N" con las que faltan. */
             presentationCount: number;
             /** @description Las primeras 3 presentaciones activas con imagen propia, sin la de la imagen principal, en el orden del detalle, cada una con su imagen de menor orden. Vacío con una sola presentación. */
@@ -605,6 +640,18 @@ export interface components {
             unitsPerBox?: number;
             sortOrder?: number;
             isActive?: boolean;
+        };
+        LineShowcase: {
+            lineId: number;
+            /** @enum {string} */
+            code: "confectionery" | "food" | "cleaning";
+            items: {
+                slug: string;
+                name: string;
+                partnerName: string;
+                /** Format: uri */
+                imageUrl: string;
+            }[];
         };
         PresentationThumbnail: {
             presentationId: components["schemas"]["Uuid"];
@@ -840,6 +887,30 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listLineShowcase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Las líneas en su orden, cada una con sus imágenes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["LineShowcase"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -1126,12 +1197,14 @@ export interface operations {
     searchProducts: {
         parameters: {
             query?: {
-                /** @description Cada palabra tiene que estar en el producto (nombre, referencia, marca, aliado, categoría o presentación), sin importar tildes ni mayúsculas. Una palabra de 4 o más letras y números también vale si se parece (trigramas), para perdonar un error de escritura. Los comodines de LIKE se buscan tal cual. */
+                /** @description Cada palabra tiene que estar en el producto (nombre, referencia, marca, aliado, categoría o presentación), sin importar tildes ni mayúsculas. Si nada coincide tal cual, se busca otra vez y una palabra de 4 o más letras y números también vale si se parece (trigramas), para perdonar un error de escritura. Los comodines de LIKE se buscan tal cual. */
                 q?: string;
                 lineId?: number;
                 partnerId?: number;
                 categoryId?: number;
                 segmentId?: number;
+                /** @description Solo los productos de esa marca. Se combina con los demás filtros; una marca de otro aliado deja la lista vacía. */
+                brandId?: number;
                 /** @description Muestra también lo inactivo. Solo el administrador (401 sin sesión, 403 con otro rol). */
                 includeInactive?: components["parameters"]["IncludeInactive"];
                 page?: components["parameters"]["Page"];

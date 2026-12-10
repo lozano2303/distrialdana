@@ -35,6 +35,7 @@ const dulcero = {
   lineId: 1,
   logoFileId: null,
   logoUrl: null,
+  description: null,
   isActive: true,
   brands: [
     { brandId: 70, name: "Marca Kiwi", isActive: true },
@@ -97,11 +98,18 @@ describe("Panel del catálogo: aliados, marcas y clasificación", () => {
     await userEvent.type(within(form).getByRole("textbox", { name: "Nombre" }), "Aliado Nuevo");
     await userEvent.selectOptions(within(form).getByRole("combobox", { name: "Línea" }), "2");
     await userEvent.type(within(form).getByRole("textbox", { name: "Código (opcional)" }), "ALI-009");
+    await userEvent.type(within(form).getByRole("textbox", { name: "Descripción (opcional)" }), "  Granos y salsas para la tienda.  ");
     await userEvent.upload(within(form).getByLabelText("Logo (opcional)"), new File(["png"], "logo.png", { type: "image/png" }));
     await userEvent.click(within(form).getByRole("button", { name: "Crear el aliado" }));
 
     expect(await screen.findByText("Creamos el aliado Aliado Nuevo.")).toBeInTheDocument();
-    expect(await bodyOf(calls, "POST", `${API}/partners`)).toEqual({ name: "Aliado Nuevo", lineId: 2, code: "ALI-009", logoFileId: LOGO_ID });
+    expect(await bodyOf(calls, "POST", `${API}/partners`)).toEqual({
+      name: "Aliado Nuevo",
+      lineId: 2,
+      code: "ALI-009",
+      description: "Granos y salsas para la tienda.",
+      logoFileId: LOGO_ID,
+    });
   });
 
   it("cambia un aliado solo en lo que cambió y explica el nombre repetido", async () => {
@@ -130,11 +138,12 @@ describe("Panel del catálogo: aliados, marcas y clasificación", () => {
 
     await userEvent.clear(name);
     await userEvent.type(name, "Aliado Dulce");
+    await userEvent.type(within(form).getByRole("textbox", { name: "Descripción (opcional)" }), "Dulces de barrio.");
     await userEvent.click(within(form).getByRole("checkbox", { name: "Activo" }));
     await userEvent.click(within(form).getByRole("button", { name: "Guardar los cambios" }));
     await waitFor(() => expect(screen.queryByRole("form", { name: "Editar Aliado Dulcero" })).not.toBeInTheDocument());
     const patches = calls.filter((c) => c.method === "PATCH");
-    expect(await patches[1].json()).toEqual({ name: "Aliado Dulce", isActive: false });
+    expect(await patches[1].json()).toEqual({ name: "Aliado Dulce", description: "Dulces de barrio.", isActive: false });
   });
 
   it("agrega una marca y desactiva o activa las que hay", async () => {

@@ -4,6 +4,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +25,7 @@ import co.distrialdana.catalog.service.CatalogViews.AvailabilityView;
 import co.distrialdana.catalog.service.CatalogViews.BrandView;
 import co.distrialdana.catalog.service.CatalogViews.CategoryView;
 import co.distrialdana.catalog.service.CatalogViews.ImageView;
+import co.distrialdana.catalog.service.CatalogViews.LineShowcase;
 import co.distrialdana.catalog.service.CatalogViews.LineView;
 import co.distrialdana.catalog.service.CatalogViews.PageInfo;
 import co.distrialdana.catalog.service.CatalogViews.PartnerView;
@@ -32,6 +35,7 @@ import co.distrialdana.catalog.service.CatalogViews.ProductPage;
 import co.distrialdana.catalog.service.CatalogViews.ProductSummary;
 import co.distrialdana.catalog.service.CatalogViews.ProductView;
 import co.distrialdana.catalog.service.CatalogViews.SegmentView;
+import co.distrialdana.catalog.service.CatalogViews.ShowcaseItem;
 import co.distrialdana.catalog.service.CatalogViews.Tagged;
 import co.distrialdana.platform.ApiException;
 import co.distrialdana.storage.StoredFiles;
@@ -49,6 +53,12 @@ import co.distrialdana.storage.StoredFiles;
 public class CatalogService {
 
 	static final int MAX_QUERY_LENGTH = 80;
+
+	/** Cuántas imágenes lleva cada línea en el inicio. */
+	static final int SHOWCASE_PER_LINE = 8;
+
+	/** El día cambia a medianoche de Colombia. */
+	private static final ZoneId COLOMBIA = ZoneId.of("America/Bogota");
 
 	/** Cómo se puede ordenar la lista de productos; sin orden, con búsqueda va primero lo que coincide en el nombre. */
 	public enum Sort {
@@ -94,7 +104,7 @@ public class CatalogService {
 			                  p.slug) as name,
 			         b.brand_id, b.name as brand_name, b.is_active as brand_active,
 			         pa.partner_id, pa.name as partner_name, c.category_id, c.product_line_id,
-			         p.search_text
+			         c.name as category_name, s.name as segment_name, p.search_text
 			  from catalog.product p
 			  join catalog.brand b on b.brand_id = p.brand_id
 			  join catalog.partner pa on pa.partner_id = b.partner_id
@@ -116,6 +126,7 @@ public class CatalogService {
 			  and (cast(:partnerId as bigint) is null or v.partner_id = :partnerId)
 			  and (cast(:categoryId as bigint) is null or v.category_id = :categoryId)
 			  and (cast(:segmentId as bigint) is null or v.segment_id = :segmentId)
+			  and (cast(:brandId as bigint) is null or v.brand_id = :brandId)
 			""";
 
 	/**
@@ -216,7 +227,10 @@ public class CatalogService {
 				select l.product_line_id, l.code, l.name as line_name,
 				       c.category_id, c.name as category_name, c.sort_order as category_order,
 				       c.is_active as category_active,
-				       s.segment_id, s.name as segment_name, s.sort_order as segment_order, s.is_active as segment_active
+				       s.segment_id, s.name as segment_name, s.sort_order as segment_order, s.is_active as segment_active,
+				       case when cast(:partnerId as bigint) is not null then
+				         (select count(*) from visible v where v.partner_id = :partnerId and v.segment_id = s.segment_id)
+				       end as segment_products
 				from catalog.product_line l
 				left join catalog.category c on c.product_line_id = l.product_line_id{category}
 				left join catalog.segment s on s.category_id = c.category_id{segment}
@@ -241,6 +255,10 @@ public class CatalogService {
 					if (!rs.wasNull()) {
 						category.segments.add(new SegmentView(segmentId, rs.getString("segment_name"),
 								rs.getInt("segment_order"), rs.getBoolean("segment_active")));
+						Long products = rs.getObject("segment_products", Long.class);
+						if (products != null) {
+							category.products = (category.products == null ? 0 : category.products) + products.intValue();
+						}
 					}
 				});
 		return lines.values().stream().map(LineRow::view).toList();
@@ -290,7 +308,7 @@ public class CatalogService {
 	private List<PartnerView> partners(Integer lineId, Long partnerId, boolean includeInactive) {
 		Map<Long, PartnerRow> partners = new LinkedHashMap<>();
 		jdbc.query("""
-				select pa.partner_id, pa.name, pa.code, pa.product_line_id, pa.logo_file_id, pa.is_active,
+				select pa.partner_id, pa.name, pa.code, pa.product_line_id, pa.logo_file_id, pa.description, pa.is_active,
 				       b.brand_id, b.name as brand_name, b.is_active as brand_active
 				from catalog.partner pa
 				join catalog.product_line l on l.product_line_id = pa.product_line_id
@@ -304,7 +322,8 @@ public class CatalogService {
 			.addValue("includeInactive", includeInactive), (ResultSet rs) -> {
 				PartnerRow partner = partners.computeIfAbsent(rs.getLong("partner_id"),
 						id -> new PartnerRow(id, string(rs, "name"), string(rs, "code"),
-								integer(rs, "product_line_id"), uuid(rs, "logo_file_id"), bool(rs, "is_active")));
+								integer(rs, "product_line_id"), uuid(rs, "logo_file_id"), string(rs, "description"),
+								bool(rs, "is_active")));
 				long brandId = rs.getLong("brand_id");
 				if (!rs.wasNull()) {
 					partner.brands.add(new BrandView(brandId, rs.getString("brand_name"), rs.getBoolean("brand_active")));
@@ -315,7 +334,7 @@ public class CatalogService {
 		return partners.values()
 			.stream()
 			.map(p -> new PartnerView(p.id, p.name, p.code, p.lineId, p.logoFileId,
-					p.logoFileId == null ? null : logos.get(p.logoFileId), p.active, p.brands))
+					p.logoFileId == null ? null : logos.get(p.logoFileId), p.description, p.active, p.brands))
 			.toList();
 	}
 
@@ -326,6 +345,63 @@ public class CatalogService {
 				(rs, row) -> new BrandView(rs.getLong("brand_id"), rs.getString("name"), rs.getBoolean("is_active")))
 			.stream()
 			.findFirst();
+	}
+
+	/**
+	 * Las imágenes de cada línea activa (E4 de 12-ux-ui/catalog-redesign.md): hasta 8 productos visibles con imagen,
+	 * turnándose entre aliados (el primero de cada uno, luego el segundo…). Dentro de un aliado el orden sale del día,
+	 * así cambia a diario sin guardar nada. Para el público, de la caché.
+	 */
+	@Transactional(readOnly = true)
+	public List<LineShowcase> showcase() {
+		String day = LocalDate.now(clock.withZone(COLOMBIA)).toString();
+		return cache.showcase(day, () -> loadShowcase(day));
+	}
+
+	private List<LineShowcase> loadShowcase(String day) {
+		record Row(int lineId, String code, String slug, String name, String partnerName, UUID fileId) {
+		}
+		List<Row> rows = jdbc.query(products(false) + """
+				, with_image as (
+				  select v.product_id, v.slug, v.name, v.partner_id, v.partner_name, v.product_line_id,
+				         {mainImage} as file_id
+				  from visible v
+				), turns as (
+				  select w.*, row_number() over (partition by w.partner_id
+				                                 order by md5(w.product_id::text || :day)) as turn
+				  from with_image w
+				  where w.file_id is not null
+				), ordered as (
+				  select t.*, row_number() over (partition by t.product_line_id
+				                                 order by t.turn, pa.sort_order, pa.name) as position
+				  from turns t
+				  join catalog.partner pa on pa.partner_id = t.partner_id
+				)
+				select l.product_line_id, l.code, o.slug, o.name, o.partner_name, o.file_id
+				from catalog.product_line l
+				left join ordered o on o.product_line_id = l.product_line_id and o.position <= :perLine
+				where l.is_active
+				order by l.sort_order, l.product_line_id, o.position
+				""".replace("{mainImage}", MAIN_IMAGE),
+				new MapSqlParameterSource("day", day).addValue("perLine", SHOWCASE_PER_LINE),
+				(rs, row) -> new Row(rs.getInt("product_line_id"), rs.getString("code"), rs.getString("slug"),
+						rs.getString("name"), rs.getString("partner_name"), rs.getObject("file_id", UUID.class)));
+		Map<UUID, String> images = files
+			.publicUrls(rows.stream().map(Row::fileId).filter(Objects::nonNull).distinct().toList());
+		Map<Integer, LineShowcase> lines = new LinkedHashMap<>();
+		Map<Integer, List<ShowcaseItem>> items = new LinkedHashMap<>();
+		for (Row row : rows) {
+			List<ShowcaseItem> list = items.computeIfAbsent(row.lineId(), id -> new ArrayList<>());
+			lines.putIfAbsent(row.lineId(), new LineShowcase(row.lineId(), row.code(), List.of()));
+			String url = row.fileId() == null ? null : images.get(row.fileId());
+			if (url != null) {
+				list.add(new ShowcaseItem(row.slug(), row.name(), row.partnerName(), url));
+			}
+		}
+		return lines.values()
+			.stream()
+			.map(line -> new LineShowcase(line.lineId(), line.code(), items.get(line.lineId())))
+			.toList();
 	}
 
 	/** Recorrer por línea, aliado, categoría o segmento, y buscar sin tildes ni mayúsculas (HU-CAT-001 y 003). */
@@ -342,6 +418,7 @@ public class CatalogService {
 			.addValue("partnerId", filter.partnerId())
 			.addValue("categoryId", filter.categoryId())
 			.addValue("segmentId", filter.segmentId())
+			.addValue("brandId", filter.brandId())
 			.addValue("q", escaped)
 			.addValue("now", now())
 			.addValue("limit", size)
@@ -350,39 +427,9 @@ public class CatalogService {
 			params.addValue("w" + i, words.get(i));
 		}
 		String base = products(includeInactive);
-		String where = PRODUCT_FILTER + wordFilter(words.size());
-		String order = switch (sort) {
-			case NAME_ASC -> "v.name, v.slug";
-			case NAME_DESC -> "v.name desc, v.slug desc";
-			case RELEVANCE -> """
-					(cast(:q as text) is not null
-					 and catalog.search_key(v.name) like '%' || catalog.search_key(:q) || '%') desc, v.name, v.slug
-					""";
-		};
-		// Una sola pasada: la página trae el total; la imagen y lo agotado solo se calculan para la página
-		List<SummaryRow> rows = jdbc.query(base + """
-				, page as (
-				  select v.product_id, v.slug, v.name, v.brand_name, v.partner_name, v.is_active,
-				         count(*) over () as total, row_number() over (order by {order}) as position
-				  from visible v
-				  {where}
-				  order by position limit :limit offset :offset
-				)
-				select v.product_id, v.slug, v.name, v.brand_name, v.partner_name, v.is_active, v.total,
-				       {mainImage} as main_file_id, {mainPresentation} as main_presentation_id,
-				       {presentations} as presentations, {soldOut} as sold_out
-				from page v order by v.position
-				""".replace("{order}", order)
-			.replace("{where}", where)
-			.replace("{mainImage}", MAIN_IMAGE)
-			.replace("{mainPresentation}", MAIN_PRESENTATION)
-			.replace("{presentations}", PRESENTATIONS)
-			.replace("{soldOut}", SOLD_OUT), params,
-				(rs, row) -> new SummaryRow(rs.getObject("product_id", UUID.class), rs.getString("slug"),
-						rs.getString("name"), rs.getString("brand_name"), rs.getString("partner_name"),
-						uuid(rs, "main_file_id"), uuid(rs, "main_presentation_id"), rs.getInt("presentations"), rs.getBoolean("sold_out"),
-						rs.getBoolean("is_active"),
-						rs.getLong("total")));
+		Page found = productPage(base, PRODUCT_FILTER + wordFilter(words.size()), sort, params, page);
+		List<SummaryRow> rows = found.rows();
+		long count = found.total();
 		List<UUID> several = rows.stream().filter(r -> r.presentations > 1).map(SummaryRow::productId).toList();
 		List<ThumbnailRow> thumbnails = several.isEmpty() ? List.of()
 				: jdbc.query(THUMBNAILS, Map.of("ids", several),
@@ -393,21 +440,10 @@ public class CatalogService {
 					thumbnails.stream().map(ThumbnailRow::fileId))
 			.distinct()
 			.toList());
-		long count;
-		if (!rows.isEmpty()) {
-			count = rows.getFirst().total();
-		}
-		else if (page == 0) {
-			count = 0;
-		}
-		else {
-			// Pidieron una página después de la última: el total se cuenta aparte
-			Long total = jdbc.queryForObject(base + "select count(*) from visible v " + where, params, Long.class);
-			count = total == null ? 0 : total;
-		}
 		return new ProductPage(rows.stream()
-			.map(r -> new ProductSummary(r.productId, r.slug, r.name, r.brandName, r.partnerName,
-					r.mainFileId == null ? null : images.get(r.mainFileId), r.mainPresentationId, r.presentations,
+			.map(r -> new ProductSummary(r.productId, r.slug, r.name, r.brandName, r.partnerName, r.categoryName,
+					r.segmentName, r.mainFileId == null ? null : images.get(r.mainFileId), r.mainPresentationId,
+					r.mainUnitsPerBox, r.presentations,
 					thumbnails.stream()
 						.filter(t -> t.productId.equals(r.productId) && !t.presentationId.equals(r.mainPresentationId)
 								&& images.containsKey(t.fileId))
@@ -556,12 +592,77 @@ public class CatalogService {
 		}
 	}
 
+	private record Page(List<SummaryRow> rows, long total) {
+	}
+
+	/** Una página de la lista con su total, para un filtro ya armado. */
+	private Page productPage(String base, String where, Sort sort, MapSqlParameterSource params, int page) {
+		String order = switch (sort) {
+			case NAME_ASC -> "v.name, v.slug";
+			case NAME_DESC -> "v.name desc, v.slug desc";
+			case RELEVANCE -> """
+					(cast(:q as text) is not null
+					 and catalog.search_key(v.name) like '%' || catalog.search_key(:q) || '%') desc, v.name, v.slug
+					""";
+		};
+		// Una sola pasada: la página trae el total; la imagen y lo agotado solo se calculan para la página
+		List<SummaryRow> rows = jdbc.query(base + """
+				, page as (
+				  select v.product_id, v.slug, v.name, v.brand_name, v.partner_name, v.category_name, v.segment_name,
+				         v.is_active, count(*) over () as total, row_number() over (order by {order}) as position
+				  from visible v
+				  {where}
+				  order by position limit :limit offset :offset
+				), card as (
+				  select v.product_id, v.slug, v.name, v.brand_name, v.partner_name, v.category_name, v.segment_name,
+				         v.is_active, v.total, v.position,
+				         {mainImage} as main_file_id, {mainPresentation} as main_presentation_id,
+				         {presentations} as presentations, {soldOut} as sold_out
+				  from page v
+				)
+				-- La caja de la tarjeta: la de la presentación de la imagen principal o, si no es de una, la primera activa
+				select c.*,
+				       (select pr.units_per_box from catalog.presentation pr
+				        where pr.product_id = c.product_id and pr.is_active
+				        order by (pr.presentation_id = c.main_presentation_id) is true desc, pr.sort_order, pr.reference
+				        limit 1) as main_units_per_box
+				from card c order by c.position
+				""".replace("{order}", order)
+			.replace("{where}", where)
+			.replace("{mainImage}", MAIN_IMAGE)
+			.replace("{mainPresentation}", MAIN_PRESENTATION)
+			.replace("{presentations}", PRESENTATIONS)
+			.replace("{soldOut}", SOLD_OUT), params,
+				(rs, row) -> new SummaryRow(rs.getObject("product_id", UUID.class), rs.getString("slug"),
+						rs.getString("name"), rs.getString("brand_name"), rs.getString("partner_name"),
+						rs.getString("category_name"), rs.getString("segment_name"), uuid(rs, "main_file_id"),
+						uuid(rs, "main_presentation_id"), rs.getObject("main_units_per_box", Integer.class), rs.getInt("presentations"),
+						rs.getBoolean("sold_out"),
+						rs.getBoolean("is_active"),
+						rs.getLong("total")));
+		long count;
+		if (!rows.isEmpty()) {
+			count = rows.getFirst().total();
+		}
+		else if (page == 0) {
+			count = 0;
+		}
+		else {
+			// Pidieron una página después de la última: el total se cuenta aparte
+			Long total = jdbc.queryForObject(base + "select count(*) from visible v " + where, params, Long.class);
+			count = total == null ? 0 : total;
+		}
+		return new Page(rows, count);
+	}
+
 	/** Los filtros de la lista de productos; todos son opcionales. */
-	public record ProductFilter(String q, Integer lineId, Long partnerId, Long categoryId, Long segmentId) {
+	public record ProductFilter(String q, Integer lineId, Long partnerId, Long categoryId, Long segmentId,
+			Long brandId) {
 	}
 
 	private record SummaryRow(UUID productId, String slug, String name, String brandName, String partnerName,
-			UUID mainFileId, UUID mainPresentationId, int presentations, boolean soldOut, boolean active, long total) {
+			String categoryName, String segmentName, UUID mainFileId, UUID mainPresentationId, Integer mainUnitsPerBox,
+			int presentations, boolean soldOut, boolean active, long total) {
 	}
 
 	private record ThumbnailRow(UUID productId, UUID presentationId, UUID fileId) {
@@ -608,6 +709,8 @@ public class CatalogService {
 
 		private final List<SegmentView> segments = new ArrayList<>();
 
+		private Integer products;
+
 		CategoryRow(long id, String name, int sortOrder, boolean active) {
 			this.id = id;
 			this.name = name;
@@ -616,7 +719,7 @@ public class CatalogService {
 		}
 
 		CategoryView view() {
-			return new CategoryView(id, name, sortOrder, active, segments);
+			return new CategoryView(id, name, sortOrder, active, segments, products);
 		}
 
 	}
@@ -633,16 +736,20 @@ public class CatalogService {
 
 		private final UUID logoFileId;
 
+		private final String description;
+
 		private final boolean active;
 
 		private final List<BrandView> brands = new ArrayList<>();
 
-		PartnerRow(long id, String name, String code, int lineId, UUID logoFileId, boolean active) {
+		PartnerRow(long id, String name, String code, int lineId, UUID logoFileId, String description,
+				boolean active) {
 			this.id = id;
 			this.name = name;
 			this.code = code;
 			this.lineId = lineId;
 			this.logoFileId = logoFileId;
+			this.description = description;
 			this.active = active;
 		}
 
