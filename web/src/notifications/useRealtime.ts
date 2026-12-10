@@ -25,7 +25,8 @@ interface NotificationCreated {
  * La conexión de tiempo real (07-api/realtime.md): STOMP en /ws con el token en el CONNECT, latidos de 10 s y
  * reconexión con espera creciente hasta 30 s. Antes de cada intento pide un token vigente, porque el servidor cierra
  * la conexión cuando el token vence. Al reconectarse, vuelve a pedir por REST lo que pudo perderse. Si el servidor cierra
- * con {@link SESSION_CLOSED}, la sesión se cerró en otro lado: no reconecta y queda sin sesión, con el aviso. Cada aviso
+ * con {@link SESSION_CLOSED} y la sesión ya no se puede renovar, se cerró en otro lado: no reconecta y queda sin sesión,
+ * con el aviso; si se puede, la cerrada era una anterior de esta pestaña y solo se reconecta. Cada aviso
  * vuelve a pedir los datos que cambió (liveRefresh); si cambiaron los roles, renueva el token, que es donde van.
  */
 export function useRealtime(enabled: boolean, onSessionEnded?: () => void): RealtimeStatus {
@@ -69,14 +70,22 @@ export function useRealtime(enabled: boolean, onSessionEnded?: () => void): Real
         void queryClient.invalidateQueries({ queryKey: keys.all });
       },
       onWebSocketClose: (event: CloseEvent | undefined) => {
-        if (event?.code === SESSION_CLOSED || event?.code === ACCOUNT_DISABLED) {
+        const end = () => {
           void client.deactivate();
           queryClient.clear();
-          tokens.endSession(event.code === ACCOUNT_DISABLED ? "account_disabled" : "closed");
+          tokens.endSession(event?.code === ACCOUNT_DISABLED ? "account_disabled" : "closed");
           ended.current?.();
+        };
+        if (event?.code === ACCOUNT_DISABLED) {
+          end();
           return;
         }
         setStatus("connecting");
+        if (event?.code === SESSION_CLOSED) {
+          // La conexión pudo abrirse con una sesión anterior de esta pestaña (si ingresó otra vez): solo se sale si la
+          // actual tampoco se puede renovar. Si se puede, la reconexión usa el token nuevo.
+          void tokens.refresh().then((alive) => (alive ? undefined : end()));
+        }
       },
     });
     client.activate();
