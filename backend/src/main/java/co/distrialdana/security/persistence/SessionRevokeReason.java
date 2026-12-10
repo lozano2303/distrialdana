@@ -9,7 +9,9 @@ public enum SessionRevokeReason {
 	PASSWORD_CHANGE("password_change"),
 	REFRESH_TOKEN_REUSE("refresh_token_reuse"),
 	ADMIN_ACTION("admin_action"),
-	ACCOUNT_DEACTIVATED("account_deactivated");
+	ACCOUNT_DEACTIVATED("account_deactivated"),
+	/** Intentos fallidos al confirmar la contraseña con la sesión abierta bloquearon la cuenta. */
+	REAUTH_FAILED("reauth_failed");
 
 	@EnumeratedValue
 	private final String code;

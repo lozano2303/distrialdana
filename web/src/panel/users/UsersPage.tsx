@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { problemOf } from "../../api/api";
@@ -120,7 +120,7 @@ export function UsersPage() {
                       </td>
                       <td className={styles.nowrap}>{user.userType === "internal" ? "Interna" : "Cliente"}</td>
                       <td>
-                        <StatusBadge status={user.status} />
+                        <StatusBadge status={user.status} /> <LockBadge lockedUntil={user.lockedUntil} />
                       </td>
                       <td>{user.roles.length ? user.roles.map(roleName).join(", ") : "—"}</td>
                       <td>{user.lastLoginAt ? formatDate(user.lastLoginAt) : "Nunca"}</td>
@@ -156,4 +156,34 @@ export function UsersPage() {
 export function StatusBadge({ status }: { status: UserSummary["status"] }) {
   const tone = status === "active" ? styles.active : status === "locked" || status === "suspended" ? styles.warn : styles.neutral;
   return <span className={`${styles.badge} ${tone}`}>{STATUS_LABEL[status] ?? status}</span>;
+}
+
+const timeFormat = new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit" });
+
+/**
+ * El bloqueo por intentos fallidos mientras esté vigente; null si no hay o ya venció. No es un estado (la cuenta sigue
+ * activa), así que se calcula al momento y se actualiza solo al vencer (HU-SEC-005 CA4).
+ */
+export function useLockedUntil(lockedUntil?: string | null): Date | null {
+  const until = lockedUntil ? Date.parse(lockedUntil) : 0;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!until) return;
+    // Vuelve a mirar la hora al recibir otro bloqueo y justo cuando venza
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(Math.max(until - Date.now(), 0) + 250, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [until]);
+  return until > now ? new Date(until) : null;
+}
+
+/** "Bloqueada hasta las 3:40 p. m.", o con la fecha si no es hoy. */
+export function LockBadge({ lockedUntil }: { lockedUntil?: string | null }) {
+  const until = useLockedUntil(lockedUntil);
+  if (!until) return null;
+  const today = until.toDateString() === new Date().toDateString();
+  return (
+    <span className={`${styles.badge} ${styles.warn}`}>
+      {today ? `Bloqueada hasta las ${timeFormat.format(until)}` : `Bloqueada hasta el ${formatDate(until.toISOString())}`}
+    </span>
+  );
 }

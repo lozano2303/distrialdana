@@ -48,6 +48,7 @@ import co.distrialdana.security.service.SessionService;
 @Import({ TestcontainersConfiguration.class, SecurityTestSupport.ClockConfig.class })
 @SpringBootTest(properties = "spring.flyway.enabled=true")
 @AutoConfigureMockMvc
+@org.springframework.test.context.event.RecordApplicationEvents
 class SessionRevocationTests {
 
 	private static final String ME = "/api/v1/security/me";
@@ -94,6 +95,9 @@ class SessionRevocationTests {
 
 	@MockitoBean
 	private AccountEmailSender emails;
+
+	@Autowired
+	private org.springframework.test.context.event.ApplicationEvents published;
 
 	private String email;
 
@@ -258,6 +262,29 @@ class SessionRevocationTests {
 			.hasPathSatisfying("$.code", value -> value.assertThat().isEqualTo("password_not_set"));
 		assertThat(close(laptop, phone, null)).hasStatus(HttpStatus.NO_CONTENT);
 		assertThat(me(phone)).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
+	void failingThePasswordUntilTheAccountLocksClosesThatSessionOnly() {
+		String phone = login();
+		String laptop = login();
+
+		for (int attempt = 1; attempt < 5; attempt++) {
+			assertThat(reauthenticate(laptop, "no es la contraseña", "sessions"))
+				.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+		}
+		// El intento que bloquea la cuenta cierra la sesión que lo hizo: quizá no es del dueño (HU-SEC-004 CA6)
+		assertThat(reauthenticate(laptop, "no es la contraseña", "sessions")).hasStatus(HttpStatus.UNAUTHORIZED)
+			.bodyJson()
+			.hasPathSatisfying("$.code", value -> value.assertThat().isEqualTo("session_closed"));
+
+		assertThat(me(laptop)).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(me(phone)).hasStatus(HttpStatus.OK);
+		assertThat(published.stream(co.distrialdana.security.SessionClosedAfterFailedReauth.class))
+			.singleElement()
+			.satisfies(event -> assertThat(event.device()).isEqualTo("Dispositivo desconocido"));
+		// El aviso es otro: no el de "intentos fallidos de entrar"
+		assertThat(published.stream(co.distrialdana.security.AccountLocked.class)).isEmpty();
 	}
 
 }

@@ -13,6 +13,12 @@ export function endedNotice(): EndedNotice | undefined {
         notice: "Tu cuenta fue suspendida o desactivada. Si crees que es un error, comunícate con nosotros.",
         tone: "error",
       };
+    case "reauth_failed":
+      return {
+        notice:
+          "Escribiste mal la contraseña varias veces, así que cerramos esta sesión y tu cuenta quedó bloqueada unos minutos. Si no fuiste tú, cambia tu contraseña.",
+        tone: "error",
+      };
     case "closed":
       return { notice: "Tu sesión se cerró. Vuelve a ingresar.", tone: "info" };
     default:

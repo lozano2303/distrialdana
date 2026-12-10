@@ -21,8 +21,11 @@ const browserTabLock: TabLock = <T>(task: () => Promise<T>) =>
       (navigator.locks.request("distrialdana-refresh", task) as Promise<T>)
     : task();
 
-/** Por qué terminó la sesión: se cerró, o la cuenta se suspendió o se desactivó. */
-export type EndReason = "closed" | "account_disabled";
+/**
+ * Por qué terminó la sesión: se cerró, la cuenta se suspendió o se desactivó, o falló la contraseña al confirmarla
+ * hasta bloquear la cuenta (HU-SEC-004 CA6).
+ */
+export type EndReason = "closed" | "account_disabled" | "reauth_failed";
 
 export class TokenStore {
   private token: string | null = null;
@@ -64,7 +67,8 @@ export class TokenStore {
 
   /** El servidor dijo que la sesión se cerró (el tiempo real con el código 4003, o 4004 si fue la cuenta). */
   endSession(reason: EndReason = "closed"): void {
-    this.ended = reason;
+    // Vale la primera razón: el tiempo real avisa 4003 justo después del 401 con session_closed
+    this.ended ??= reason;
     this.clear();
   }
 

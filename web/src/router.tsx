@@ -2,10 +2,8 @@ import type { ReactNode } from "react";
 import { createBrowserRouter, Navigate, useLocation } from "react-router";
 
 import { AccountPage } from "./account/AccountPage";
-import { EmailSection } from "./account/EmailSection";
-import { PasswordSection } from "./account/PasswordSection";
 import { ProfileSection } from "./account/ProfileSection";
-import { SessionsSection } from "./account/SessionsSection";
+import { SecuritySection } from "./account/SecuritySection";
 import { Layout } from "./layout/Layout";
 import { CatalogPage } from "./catalog/CatalogPage";
 import { PartnerPage } from "./catalog/PartnerPage";
@@ -94,11 +92,12 @@ export const routes = [
         children: [
           { index: true, element: <Navigate to="datos" replace /> },
           { path: "datos", element: <ProfileSection /> },
-          { path: "contrasena", element: <PasswordSection /> },
-          { path: "correo", element: <EmailSection /> },
-          { path: "sesiones", element: <SessionsSection /> },
-          // El enlace de los avisos de cuenta bloqueada y contraseña cambiada (SecurityNotices); ya hay avisos guardados con él
-          { path: "seguridad", element: <Navigate to="/cuenta/sesiones" replace /> },
+          // También el enlace de los avisos de seguridad (SecurityNotices)
+          { path: "seguridad", element: <SecuritySection /> },
+          // Las rutas de antes, por si alguien las guardó
+          { path: "contrasena", element: <Navigate to="/cuenta/seguridad" replace /> },
+          { path: "correo", element: <Navigate to="/cuenta/seguridad" replace /> },
+          { path: "sesiones", element: <Navigate to="/cuenta/seguridad" replace /> },
         ],
       },
       {
