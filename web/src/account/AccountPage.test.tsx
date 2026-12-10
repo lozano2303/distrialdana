@@ -12,18 +12,17 @@ vi.mock("../notifications/useRealtime", () => ({ useRealtime: () => "off" }));
 describe("Mi cuenta", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("sin sesión lleva a ingresar y recuerda a dónde iba", async () => {
+  it("sin sesión lleva a ingresar", async () => {
     serve(undefined, { signedIn: false });
     const router = renderAt("/cuenta/sesiones");
 
     expect(await screen.findByRole("heading", { name: "Ingresar" })).toBeInTheDocument();
-    expect(router.state.location.state).toEqual({ from: "/cuenta/sesiones" });
+    expect(router.state.location.pathname).toBe("/ingresar");
   });
 
-  it("al ingresar vuelve a la sección a la que iba", async () => {
+  it("al ingresar va al inicio, aunque viniera de otra sección", async () => {
     serve((request) => {
       if (request.url.endsWith("/auth/login")) return json(200, { accessToken: "token", expiresIn: 900 });
-      if (request.url.endsWith("/me/sessions")) return json(200, { items: [] });
     }, { signedIn: false });
     const router = renderAt("/cuenta/sesiones");
 
@@ -31,8 +30,9 @@ describe("Mi cuenta", () => {
     await userEvent.type(screen.getByLabelText("Contraseña"), "la de hoy");
     await userEvent.click(screen.getByRole("button", { name: "Ingresar" }));
 
-    expect(await screen.findByRole("heading", { name: "Sesiones abiertas" })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/cuenta/seguridad");
+    // Volver a la página anterior dejaba a la persona en el formulario (repaso de las pruebas E2E)
+    expect(await screen.findByRole("heading", { name: "Hola, Laura" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
   });
 
   it("Seguridad junta la contraseña, el correo y las sesiones; las rutas de antes llevan ahí", async () => {
@@ -77,6 +77,25 @@ describe("Mi cuenta", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ingresar" }));
 
     // Antes se quedaba en el formulario: la marca de "saliendo" seguía en la página (pruebas E2E, repaso)
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
+  });
+
+  it("si salir falla por la red, igual se puede volver a ingresar", async () => {
+    let online = false;
+    serve((request) => {
+      // Sin red al salir (la API apagada, como en A.8); después vuelve
+      if (request.url.endsWith("/auth/logout") && !online) throw new TypeError("Failed to fetch");
+      if (request.url.endsWith("/auth/login")) return json(200, { accessToken: "token", expiresIn: 900 });
+    });
+    const router = renderAt("/cuenta/datos");
+    await userEvent.click(await screen.findByRole("button", { name: "Cerrar sesión" }));
+    await screen.findByText("Cerraste la sesión.");
+    online = true;
+
+    await userEvent.type(screen.getByLabelText("Correo"), "laura@example.com");
+    await userEvent.type(screen.getByLabelText("Contraseña"), "la de hoy");
+    await userEvent.click(screen.getByRole("button", { name: "Ingresar" }));
+
     await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
   });
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import { problemOf } from "../api/api";
 import { ProblemAlert } from "../components/ui";
@@ -128,14 +128,11 @@ function PresentationItem({
   );
 }
 
-/** Sin sesión: lleva a ingresar y, al entrar, vuelve al producto (RequireSession usa el mismo "from"). */
+/** Sin sesión: lleva a ingresar (y al entrar, al inicio, como todo ingreso). */
 function SignInHint() {
-  const location = useLocation();
   return (
     <p className={styles.signInHint}>
-      <Link to="/ingresar" state={{ from: location.pathname }}>
-        Ingresa para ver cuántas cajas hay
-      </Link>
+      <Link to="/ingresar">Ingresa para ver cuántas cajas hay</Link>
     </p>
   );
 }

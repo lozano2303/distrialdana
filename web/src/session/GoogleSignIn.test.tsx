@@ -52,6 +52,22 @@ describe("Entrar con Google", () => {
     expect(screen.queryByRole("button", { name: "Continuar con Google" })).not.toBeInTheDocument();
   });
 
+  it("viniendo de una página con sesión, también va al inicio", async () => {
+    fakeGoogle();
+    serve(
+      (request) => {
+        if (request.url.endsWith("/auth/google")) return json(200, { accessToken: "token", expiresIn: 900 });
+      },
+      { signedIn: false },
+    );
+    const router = renderAt("/cuenta/seguridad");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Continuar con Google" }));
+
+    expect(await screen.findByRole("heading", { name: "Hola, Laura" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/");
+  });
+
   it("con una cuenta que ya existe, entra directo", async () => {
     const initialize = fakeGoogle();
     const calls = serve(
