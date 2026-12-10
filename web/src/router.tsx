@@ -53,14 +53,14 @@ import { LegalNoticePage } from "./site/LegalNoticePage";
 import { PoliciesPage, PolicyPage } from "./site/PoliciesPage";
 
 /**
- * Las pantallas de entrada no tienen sentido con la sesión abierta: llevan a donde iba la persona (RequireSession
- * deja la ruta en from) o al inicio. Al ingresar, este guard actúa antes que la pantalla, así que él decide a dónde.
+ * Las pantallas de entrada no tienen sentido con la sesión abierta: llevan siempre al inicio, también al ingresar
+ * (12-ux-ui/navigation-map.md). Antes volvían a la página anterior y esa memoria dejaba a la persona en el formulario.
  */
 function AnonymousOnly({ children }: { children: ReactNode }) {
   const { session } = useSession();
   const location = useLocation();
-  const state = location.state as { from?: string; signingOut?: boolean } | null;
-  return session.status === "authenticated" && !state?.signingOut ? <Navigate to={state?.from ?? "/"} replace /> : children;
+  const state = location.state as { signingOut?: boolean } | null;
+  return session.status === "authenticated" && !state?.signingOut ? <Navigate to="/" replace /> : children;
 }
 
 const admin = (me: Me) => hasAnyRole(me, ["admin"]);
@@ -85,19 +85,24 @@ export const routes = [
       { path: "registro", element: <AnonymousOnly><RegisterPage /></AnonymousOnly> },
       { path: "activar", element: <AnonymousOnly><ActivatePage /></AnonymousOnly> },
       { path: "recuperar", element: <AnonymousOnly><RecoverPage /></AnonymousOnly> },
-      { path: "mi-negocio", element: <RequireSession><RequireRole allow={isCustomer}><MyBusinessPage /></RequireRole></RequireSession> },
+      // Mi cuenta y Mi negocio comparten el marco con el menú lateral (12-ux-ui/navigation-map.md)
       {
-        path: "cuenta",
         element: <RequireSession><AccountPage /></RequireSession>,
         children: [
-          { index: true, element: <Navigate to="datos" replace /> },
-          { path: "datos", element: <ProfileSection /> },
-          // También el enlace de los avisos de seguridad (SecurityNotices)
-          { path: "seguridad", element: <SecuritySection /> },
-          // Las rutas de antes, por si alguien las guardó
-          { path: "contrasena", element: <Navigate to="/cuenta/seguridad" replace /> },
-          { path: "correo", element: <Navigate to="/cuenta/seguridad" replace /> },
-          { path: "sesiones", element: <Navigate to="/cuenta/seguridad" replace /> },
+          { path: "mi-negocio", element: <RequireRole allow={isCustomer}><MyBusinessPage /></RequireRole> },
+          {
+            path: "cuenta",
+            children: [
+              { index: true, element: <Navigate to="datos" replace /> },
+              { path: "datos", element: <ProfileSection /> },
+              // También el enlace de los avisos de seguridad (SecurityNotices)
+              { path: "seguridad", element: <SecuritySection /> },
+              // Las rutas de antes, por si alguien las guardó
+              { path: "contrasena", element: <Navigate to="/cuenta/seguridad" replace /> },
+              { path: "correo", element: <Navigate to="/cuenta/seguridad" replace /> },
+              { path: "sesiones", element: <Navigate to="/cuenta/seguridad" replace /> },
+            ],
+          },
         ],
       },
       {

@@ -18,12 +18,12 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
-/** HU-SEC-002: ingresar con correo y contraseña, o con Google. Con la sesión abierta vuelve a donde estaba. */
+/** HU-SEC-002: ingresar con correo y contraseña, o con Google. Con la sesión abierta lleva al inicio. */
 export function LoginPage() {
   usePageMeta({ title: "Ingresar", noindex: true });
   const { session, login } = useSession();
   const location = useLocation();
-  const state = location.state as { from?: string; notice?: string; tone?: "info" | "error"; signingOut?: boolean } | null;
+  const state = location.state as { notice?: string; tone?: "info" | "error"; signingOut?: boolean } | null;
   const [problem, setProblem] = useState<Problem | null>(null);
   const {
     register,
@@ -42,8 +42,8 @@ export function LoginPage() {
     }
   });
 
-  // Con contraseña, con Google o si ya había entrado: la sesión abierta lleva a donde iba (salvo mientras se sale)
-  if (session.status === "authenticated" && !state?.signingOut) return <Navigate to={state?.from ?? "/"} replace />;
+  // Con contraseña, con Google o si ya había entrado: la sesión abierta lleva al inicio (salvo mientras se sale)
+  if (session.status === "authenticated" && !state?.signingOut) return <Navigate to="/" replace />;
 
   const needsActivation = problem?.code === "email_not_verified";
 

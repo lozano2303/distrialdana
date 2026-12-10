@@ -32,7 +32,7 @@ export function Layout() {
   const navigate = useNavigate();
   const onSessionEnded = useCallback(() => {
     if (window.location.pathname === "/ingresar") return;
-    navigate("/ingresar", { replace: true, state: { from: window.location.pathname, ...endedNotice() } });
+    navigate("/ingresar", { replace: true, state: endedNotice() });
   }, [navigate]);
   const realtime = useRealtime(authenticated, onSessionEnded);
 
