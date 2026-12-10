@@ -4,7 +4,7 @@ import logoDark from "../assets/logo-oscuro.webp";
 import logo from "../assets/logo.webp";
 import { usePartners } from "../catalog/queries";
 import { agencies, company, productLines } from "../site/content";
-import { policies } from "../site/policies";
+import { publicPolicies } from "../site/policies";
 import styles from "./Layout.module.css";
 
 const SITE_LINKS = [
@@ -58,9 +58,9 @@ export function SiteFooter() {
         </FooterColumn>
 
         <FooterColumn title="Legal">
-          {policies.map((p) => (
+          {publicPolicies.map((p) => (
             <li key={p.slug}>
-              <Link to={`/politicas/${p.slug}`}>{p.title}</Link>
+              <Link to={`/politicas/${p.slug}`}>{p.short}</Link>
             </li>
           ))}
           <li>

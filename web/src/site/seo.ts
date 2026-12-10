@@ -3,7 +3,7 @@
 // Sin React ni DOM: vite.config.ts también lo usa al construir para escribir robots.txt y sitemap.xml.
 
 import { company } from "./content";
-import { policies } from "./policies";
+import { publicPolicies } from "./policies";
 
 export const siteName = company.tradeName;
 
@@ -25,7 +25,8 @@ export const publicRoutes: string[] = [
   "/catalogo",
   "/politicas",
   "/aviso-legal",
-  ...policies.map((p) => `/politicas/${p.slug}`),
+  // Las del personal no se rastrean (D3)
+  ...publicPolicies.map((p) => `/politicas/${p.slug}`),
 ];
 
 /** Lo que no se rastrea: la sesión, la cuenta, el panel, la búsqueda y la API. */

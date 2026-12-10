@@ -25,5 +25,17 @@ export function applyTheme(choice: ThemeChoice): void {
   }
 }
 
-export const NEXT: Record<ThemeChoice, ThemeChoice> = { system: "light", light: "dark", dark: "system" };
-export const LABEL: Record<ThemeChoice, string> = { system: "Tema del sistema", light: "Tema claro", dark: "Tema oscuro" };
+export type Theme = "light" | "dark";
+
+/** El del sistema solo manda hasta que la persona escoge: después el botón cambia entre claro y oscuro. */
+export function shownTheme(choice: ThemeChoice): Theme {
+  if (choice !== "system") return choice;
+  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+/** El contrario del que se ve, también la primera vez (cuando sigue al sistema). */
+export function toggledTheme(choice: ThemeChoice): Theme {
+  return shownTheme(choice) === "dark" ? "light" : "dark";
+}
+
+export const LABEL: Record<Theme, string> = { light: "Tema claro", dark: "Tema oscuro" };

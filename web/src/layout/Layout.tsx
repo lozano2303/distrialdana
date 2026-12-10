@@ -13,7 +13,7 @@ import { useSignOut } from "../session/useSignOut";
 import styles from "./Layout.module.css";
 import { SiteFooter } from "./SiteFooter";
 import { WhatsAppButton } from "./WhatsAppButton";
-import { applyTheme, LABEL, NEXT, readTheme, type ThemeChoice } from "./theme";
+import { applyTheme, LABEL, readTheme, shownTheme, toggledTheme, type Theme, type ThemeChoice } from "./theme";
 
 // El catálogo y las páginas de la empresa: van en el encabezado (en computador) y siempre en el pie
 const SITE_LINKS = [
@@ -36,8 +36,10 @@ export function Layout() {
   }, [navigate]);
   const realtime = useRealtime(authenticated, onSessionEnded);
 
-  const cycleTheme = () => {
-    const next = NEXT[theme];
+  // D1 de las pruebas E2E: el del sistema solo la primera vez; el botón cambia entre claro y oscuro
+  const shown = shownTheme(theme);
+  const toggleTheme = () => {
+    const next = toggledTheme(theme);
     applyTheme(next);
     setTheme(next);
   };
@@ -76,8 +78,14 @@ export function Layout() {
                 </NavLink>
               ))}
             </span>
-            <button type="button" className={styles.themeButton} onClick={cycleTheme} aria-label={`${LABEL[theme]}. Cambiar tema`} title={LABEL[theme]}>
-              <ThemeIcon choice={theme} />
+            <button
+              type="button"
+              className={styles.themeButton}
+              onClick={toggleTheme}
+              aria-label={`${LABEL[shown]}. Cambiar a ${LABEL[toggledTheme(theme)].toLowerCase()}`}
+              title={LABEL[shown]}
+            >
+              <ThemeIcon theme={shown} />
             </button>
             {session.status === "authenticated" && (
               <>
@@ -161,9 +169,9 @@ export function Layout() {
   );
 }
 
-function ThemeIcon({ choice }: { choice: ThemeChoice }) {
+function ThemeIcon({ theme }: { theme: Theme }) {
   const common = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, "aria-hidden": true };
-  if (choice === "light") {
+  if (theme === "light") {
     return (
       <svg {...common}>
         <circle cx="12" cy="12" r="4" />
@@ -171,17 +179,9 @@ function ThemeIcon({ choice }: { choice: ThemeChoice }) {
       </svg>
     );
   }
-  if (choice === "dark") {
-    return (
-      <svg {...common}>
-        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-      </svg>
-    );
-  }
   return (
     <svg {...common}>
-      <rect x="3" y="4" width="18" height="12" rx="2" />
-      <path d="M8 20h8M12 16v4" />
+      <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
     </svg>
   );
 }

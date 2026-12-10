@@ -15,6 +15,13 @@ export type PolicySection = {
 export type Policy = {
   slug: string;
   title: string;
+  /** El nombre corto, para el pie de página. */
+  short: string;
+  /**
+   * Quién la ve (D3 de las pruebas E2E): las públicas, todos; las del personal, solo una cuenta interna con sesión.
+   * Las del personal no salen en el pie ni en el mapa del sitio, y su página no abre por enlace directo para los demás.
+   */
+  audience: "public" | "staff";
   summary: string;
   effective: string;
   facts: { label: string; value: string }[];
@@ -37,6 +44,8 @@ export const policies: Policy[] = [
   {
     slug: "datos-personales",
     title: "Tratamiento de datos personales",
+    short: "Datos personales",
+    audience: "public",
     summary:
       "Directrices para el manejo y protección de la información personal de clientes, empleados y proveedores conforme a la Ley 1581 de 2012.",
     effective: "15 de julio de 2019",
@@ -151,6 +160,8 @@ export const policies: Policy[] = [
   {
     slug: "acoso-laboral",
     title: "Prevención del acoso laboral",
+    short: "Acoso laboral",
+    audience: "public",
     summary:
       "Compromisos y procedimientos para prevenir y atender cualquier conducta de acoso laboral a través del Comité de Convivencia Laboral.",
     effective: "15 de agosto de 2021",
@@ -190,6 +201,8 @@ export const policies: Policy[] = [
   {
     slug: "seguridad-salud-trabajo",
     title: "Seguridad y salud en el trabajo",
+    short: "Seguridad y salud en el trabajo",
+    audience: "public",
     summary:
       "Sistema de Gestión SG-SST para garantizar el bienestar físico, mental y social de todos los colaboradores, contratistas y visitantes.",
     effective: "15 de agosto de 2021",
@@ -237,6 +250,8 @@ export const policies: Policy[] = [
   {
     slug: "elementos-proteccion",
     title: "Uso obligatorio de elementos de protección personal",
+    short: "Elementos de protección personal",
+    audience: "staff",
     summary:
       "Obligatoriedad del uso de los elementos de protección personal (EPP) para resguardar a los trabajadores de los riesgos de su labor.",
     effective: "15 de agosto de 2021",
@@ -287,6 +302,8 @@ export const policies: Policy[] = [
   {
     slug: "prevencion-sustancias",
     title: "Prevención de consumo de alcohol, sustancias psicoactivas y tabaco",
+    short: "Prevención de alcohol y sustancias",
+    audience: "staff",
     summary:
       "Prohibiciones sobre el alcohol, las sustancias psicoactivas y el tabaco para mantener un ambiente de trabajo seguro y sano.",
     effective: "15 de agosto de 2021",
@@ -332,3 +349,9 @@ export const policies: Policy[] = [
 ];
 
 export const policyBySlug = (slug: string | undefined) => policies.find((p) => p.slug === slug);
+
+/** Las que ve cualquiera: van en el pie, en /politicas y en el mapa del sitio. */
+export const publicPolicies = policies.filter((p) => p.audience === "public");
+
+/** Las del personal (cuenta interna). Ocultarlas no las vuelve secretas: el texto viaja con la web. */
+export const staffPolicies = policies.filter((p) => p.audience === "staff");
