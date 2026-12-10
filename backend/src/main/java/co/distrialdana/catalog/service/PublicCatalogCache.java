@@ -12,6 +12,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 
+import co.distrialdana.catalog.service.CatalogViews.LineShowcase;
 import co.distrialdana.catalog.service.CatalogViews.LineView;
 import co.distrialdana.catalog.service.CatalogViews.PartnerView;
 
@@ -30,8 +31,22 @@ class PublicCatalogCache {
 
 	private final Cache<Key, List<?>> entries;
 
+	/**
+	 * Las imágenes de las líneas: una entrada por día, que dura un día (12-ux-ui/catalog-redesign.md). Con la caché
+	 * apagada tampoco se guardan.
+	 */
+	private final Cache<String, List<LineShowcase>> showcase;
+
 	PublicCatalogCache(@Value("${distrialdana.catalog.cache-ttl:60s}") Duration ttl) {
 		this.entries = Caffeine.newBuilder().expireAfterWrite(ttl).maximumSize(ttl.isZero() ? 0 : 500).build();
+		this.showcase = Caffeine.newBuilder()
+			.expireAfterWrite(Duration.ofDays(1))
+			.maximumSize(ttl.isZero() ? 0 : 2)
+			.build();
+	}
+
+	List<LineShowcase> showcase(String day, Supplier<List<LineShowcase>> load) {
+		return showcase.get(day, key -> load.get());
 	}
 
 	@SuppressWarnings("unchecked")
@@ -50,11 +65,13 @@ class PublicCatalogCache {
 	 */
 	void invalidate() {
 		entries.invalidateAll();
+		showcase.invalidateAll();
 		if (TransactionSynchronizationManager.isSynchronizationActive()) {
 			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 				@Override
 				public void afterCompletion(int status) {
 					entries.invalidateAll();
+					showcase.invalidateAll();
 				}
 			});
 		}

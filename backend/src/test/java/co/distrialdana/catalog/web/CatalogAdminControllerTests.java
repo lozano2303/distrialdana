@@ -279,6 +279,28 @@ class CatalogAdminControllerTests {
 	}
 
 	@Test
+	void aPartnerHasAShortDescriptionThatIsAuditedAndCanBeRemoved() {
+		Base base = base();
+		assertThat(send("PATCH", "/partners/" + base.partnerId(),
+				"{\"description\": \"  Dulces y gomitas para tiendas.  \"}", null)).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.description", d -> d.assertThat().isEqualTo("Dulces y gomitas para tiendas."));
+		assertThat(mvc.get().uri(BASE + "/partners?lineId=" + line("confectionery")).exchange())
+			.hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[?(@.partnerId == " + base.partnerId() + ")].description",
+					d -> d.assertThat().asList().containsExactly("Dulces y gomitas para tiendas."));
+		assertThat(send("PATCH", "/partners/" + base.partnerId(), "{\"description\": \"%s\"}".formatted("x".repeat(201)),
+				null)).hasStatus(HttpStatus.BAD_REQUEST);
+
+		assertThat(send("PATCH", "/partners/" + base.partnerId(), "{\"description\": null}", null))
+			.hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.description", d -> d.assertThat().isNull());
+		assertThat(audited("partner.update", Long.toString(base.partnerId()))).isEqualTo(2);
+	}
+
+	@Test
 	void aNewProductShowsUpOnceItHasAPresentationAndStaysSoldOutUntilTheErp() {
 		Base base = base();
 		MvcTestResult created = createProduct(base, "galletas-" + tag);

@@ -190,11 +190,12 @@ public class CatalogAdminService {
 	 * quita el logo.
 	 */
 	public record PartnerChanges(String name, Integer lineId, String code, boolean setLogo, UUID logoFileId,
-			Boolean isActive) {
+			boolean setDescription, String description, Boolean isActive) {
 	}
 
 	@Transactional
-	public PartnerView createPartner(Actor actor, String name, int lineId, String code, UUID logoFileId) {
+	public PartnerView createPartner(Actor actor, String name, int lineId, String code, UUID logoFileId,
+			String description) {
 		String clean = name.strip();
 		String cleanCode = code == null ? null : code.strip();
 		requireLine(lineId);
@@ -203,10 +204,11 @@ public class CatalogAdminService {
 			files.attach(logoFileId, IMAGE_CATEGORY);
 		}
 		long id = insert("""
-				insert into catalog.partner (product_line_id, code, name, logo_file_id)
-				values (:lineId, :code, :name, :logo) returning partner_id
+				insert into catalog.partner (product_line_id, code, name, logo_file_id, description)
+				values (:lineId, :code, :name, :logo, :description) returning partner_id
 				""", new MapSqlParameterSource("lineId", lineId).addValue("code", cleanCode)
 			.addValue("name", clean)
+			.addValue("description", blankToNull(description))
 			.addValue("logo", logoFileId), Long.class);
 		PartnerView created = catalog.partner(id).orElseThrow();
 		record(actor, "partner.create", "partner", Long.toString(id), null, partner(created));
@@ -222,6 +224,7 @@ public class CatalogAdminService {
 		int lineId = changes.lineId() == null ? current.lineId() : changes.lineId();
 		boolean active = changes.isActive() == null ? current.isActive() : changes.isActive();
 		UUID logo = changes.setLogo() ? changes.logoFileId() : current.logoFileId();
+		String description = changes.setDescription() ? blankToNull(changes.description()) : current.description();
 		if (changes.lineId() != null) {
 			requireLine(lineId);
 		}
@@ -237,12 +240,13 @@ public class CatalogAdminService {
 		}
 		jdbc.update("""
 				update catalog.partner set name = :name, code = :code, product_line_id = :lineId, logo_file_id = :logo,
-				       is_active = :active, updated_at = :now
+				       description = :description, is_active = :active, updated_at = :now
 				where partner_id = :id
 				""", new MapSqlParameterSource("id", partnerId).addValue("name", name)
 			.addValue("code", code)
 			.addValue("lineId", lineId)
 			.addValue("logo", logo)
+			.addValue("description", description)
 			.addValue("active", active)
 			.addValue("now", now()));
 		PartnerView updated = catalog.partner(partnerId).orElseThrow();
@@ -256,6 +260,7 @@ public class CatalogAdminService {
 		values.put("code", partner.code());
 		values.put("lineId", partner.lineId());
 		values.put("logoFileId", partner.logoFileId());
+		values.put("description", partner.description());
 		values.put("isActive", partner.isActive());
 		return values;
 	}

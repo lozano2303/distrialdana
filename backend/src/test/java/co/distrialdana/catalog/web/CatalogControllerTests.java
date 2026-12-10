@@ -134,12 +134,18 @@ class CatalogControllerTests {
 		insertId("insert into catalog.segment (category_id, name) values (?, ?) returning segment_id", emptyCategory,
 				"Sin productos " + tag);
 		presentation(product("Galletas de avena " + tag, "galletas-de-avena"), "REF-A", "GALL AVENA X6", 10, 1);
+		presentation(product("Galletas de coco " + tag, "galletas-de-coco"), "REF-B", "GALL COCO X6", 10, 1);
 
+		// Con el aliado, cada categoría trae cuántos productos suyos tiene (las etiquetas de E2)
 		assertThat(mvc.get().uri(BASE + "/lines?partnerId=" + partnerId).exchange()).hasStatus(HttpStatus.OK)
 			.bodyJson()
 			.hasPathSatisfying("$.items[*].code", codes -> codes.assertThat().asList().containsExactly("confectionery"))
 			.hasPathSatisfying("$.items[0].categories[*].categoryId",
-					ids -> ids.assertThat().asList().containsExactly((int) categoryId));
+					ids -> ids.assertThat().asList().containsExactly((int) categoryId))
+			.hasPathSatisfying("$.items[0].categories[0].productCount", n -> n.assertThat().isEqualTo(2));
+		assertThat(mvc.get().uri(BASE + "/lines").exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.doesNotHavePath("$.items[0].categories[0].productCount");
 	}
 
 	@Test
@@ -220,6 +226,30 @@ class CatalogControllerTests {
 		assertThat(mvc.get().uri(BASE + "/products?q={q}", "dex " + tag).exchange()).hasStatus(HttpStatus.OK)
 			.bodyJson()
 			.hasPathSatisfying("$.items", items -> items.assertThat().asList().isEmpty());
+	}
+
+	@Test
+	void typoToleranceIsOnlyAFallbackWhenNothingMatchesExactly() {
+		presentation(product("Galletas de avena " + tag, "galletas-de-avena"), "REF-A", "GALL AVENA X6", 10, 1);
+		presentation(product("Galletas de avenna " + tag, "galletas-de-avenna"), "REF-B", "GALL AVENNA X6", 10, 1);
+
+		// "avena" está tal cual en un producto: no trae lo que solo se le parece (la búsqueda por parecido es cara)
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", "avena " + tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[*].name",
+					names -> names.assertThat().asList().containsExactly("Galletas de avena " + tag))
+			.hasPathSatisfying("$.page.totalElements", total -> total.assertThat().isEqualTo(1));
+		// Sin nada exacto, sí perdona el error
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", "avenaa " + tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[*].name",
+					names -> names.assertThat().asList().contains("Galletas de avena " + tag));
+		// Después de la última página de lo exacto, la lista sigue vacía y el total es el de lo exacto
+		assertThat(mvc.get().uri(BASE + "/products?q={q}&page=3", "avena " + tag).exchange())
+			.hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items", items -> items.assertThat().asList().isEmpty())
+			.hasPathSatisfying("$.page.totalElements", total -> total.assertThat().isEqualTo(1));
 	}
 
 	@Test
@@ -432,6 +462,58 @@ class CatalogControllerTests {
 			.bodyJson()
 			.hasPathSatisfying("$.items[*].name",
 					names -> names.assertThat().asList().containsExactly("PASTA 250G " + tag));
+	}
+
+	@Test
+	void theBrandFiltersTheListAndABrandOfAnotherPartnerLeavesItEmpty() {
+		presentation(product("Galletas de avena " + tag, "galletas-de-avena"), "REF-A", "GALL AVENA X6", 10, 1);
+		long otherBrand = insertId("insert into catalog.brand (partner_id, name) values (?, ?) returning brand_id",
+				partnerId, "Otra Marca " + tag);
+		UUID other = jdbc.queryForObject("""
+				insert into catalog.product (brand_id, segment_id, commercial_name, slug)
+				values (?, ?, ?, ?) returning product_id
+				""", UUID.class, otherBrand, segmentId, "Galletas de coco " + tag, "galletas-de-coco-" + tag);
+		presentation(other, "REF-B", "GALL COCO X6", 10, 1);
+		long foreignPartner = insertId(
+				"insert into catalog.partner (product_line_id, name) values (?, ?) returning partner_id",
+				line("food"), "Aliado Ajeno " + tag);
+		long foreignBrand = insertId("insert into catalog.brand (partner_id, name) values (?, ?) returning brand_id",
+				foreignPartner, "Marca Ajena " + tag);
+
+		assertThat(mvc.get()
+			.uri(BASE + "/products?partnerId={p}&brandId={b}", partnerId, otherBrand)
+			.exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[*].name",
+					names -> names.assertThat().asList().containsExactly("Galletas de coco " + tag));
+		assertThat(mvc.get()
+			.uri(BASE + "/products?partnerId={p}&brandId={b}", partnerId, foreignBrand)
+			.exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items", items -> items.assertThat().asList().isEmpty());
+	}
+
+	@Test
+	void theCardBringsItsCategorySegmentAndTheBoxOfTheMainPresentation() {
+		UUID productId = product("Gomitas " + tag, "gomitas");
+		UUID first = presentation(productId, "REF-A", "GOMITAS X12", 3, 1);
+		UUID second = presentation(productId, "REF-B", "GOMITAS X50", 3, 2);
+		jdbc.update("update catalog.presentation set units_per_box = 12 where presentation_id = ?", first);
+		jdbc.update("update catalog.presentation set units_per_box = 6 where presentation_id = ?", second);
+
+		// Sin imagen: la caja es la de la primera presentación activa
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[0].categoryName", c -> c.assertThat().isEqualTo("Galletería " + tag))
+			.hasPathSatisfying("$.items[0].segmentName", s -> s.assertThat().isEqualTo("Galletas dulces " + tag))
+			.hasPathSatisfying("$.items[0].mainUnitsPerBox", u -> u.assertThat().isEqualTo(12));
+
+		// La imagen principal es de la segunda: la caja también
+		jdbc.update("insert into catalog.product_image (product_id, presentation_id, stored_file_id, sort_order) values (?, ?, ?, 0)",
+				productId, second, upload("gomitas"));
+		assertThat(mvc.get().uri(BASE + "/products?q={q}", tag).exchange()).hasStatus(HttpStatus.OK)
+			.bodyJson()
+			.hasPathSatisfying("$.items[0].mainUnitsPerBox", u -> u.assertThat().isEqualTo(6));
 	}
 
 	@Test

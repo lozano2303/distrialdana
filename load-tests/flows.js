@@ -62,16 +62,27 @@ export function setup() {
   return { lineIds: lines.map((l) => l.lineId), partners, slugs };
 }
 
-// Recorrer: líneas, aliados de una línea, la lista filtrada y el detalle de un producto
+// Recorrer: el inicio con la tira de las líneas, los aliados de una línea, la página del aliado (sus categorías con
+// cuántos productos y su lista) y el detalle de un producto. La mitad de las veces filtra además por una categoría y
+// una marca (12-ux-ui/catalog-redesign.md#carga-con-k6)
 export function browse(data) {
   get(`${CATALOG}/lines`, 'GET /lines');
+  get(`${CATALOG}/lines/showcase`, 'GET /lines/showcase');
   pause();
   const lineId = pick(data.lineIds);
   get(`${CATALOG}/partners?lineId=${lineId}`, 'GET /partners');
   pause();
   const partner = pick(data.partners.filter((p) => p.lineId === lineId)) ?? pick(data.partners);
-  const list = json(get(`${CATALOG}/products?lineId=${partner.lineId}&partnerId=${partner.partnerId}`, 'GET /products'));
+  const lines = json(get(`${CATALOG}/lines?partnerId=${partner.partnerId}`, 'GET /lines?partnerId'));
+  let list = json(get(`${CATALOG}/products?partnerId=${partner.partnerId}`, 'GET /products'));
   pause();
+  const categories = lines?.items?.[0]?.categories ?? [];
+  if (Math.random() < 0.5 && categories.length > 0 && partner.brands?.length > 0) {
+    const category = pick(categories);
+    const brand = pick(partner.brands);
+    list = json(get(`${CATALOG}/products?partnerId=${partner.partnerId}&categoryId=${category.categoryId}&brandId=${brand.brandId}`, 'GET /products?brandId'));
+    pause();
+  }
   const slug = pick(list?.items?.length ? list.items.map((p) => p.slug) : data.slugs);
   get(`${CATALOG}/product-pages/${slug}`, 'GET /product-pages/{slug}');
 }

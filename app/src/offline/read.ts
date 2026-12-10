@@ -20,7 +20,7 @@ export interface LocalFilter {
 /** Los productos que se muestran, con su marca y su aliado. */
 export const VISIBLE = `
   select p.product_id, p.slug, p.name, p.description, p.segment_id, b.brand_id, b.name as brand_name,
-         pa.partner_id, pa.name as partner_name
+         pa.partner_id, pa.name as partner_name, c.name as category_name, s.name as segment_name
   from product p
   join brand b on b.brand_id = p.brand_id
   join partner pa on pa.partner_id = b.partner_id
@@ -40,6 +40,8 @@ interface VisibleRow {
   brand_name: string;
   partner_id: number;
   partner_name: string;
+  category_name: string;
+  segment_name: string;
 }
 
 /** Cada palabra como prefijo, entre comillas: lo que escriba la persona no se lee como sintaxis de FTS5. */
@@ -121,11 +123,20 @@ export function localCatalog(db: CatalogDb, images: ImageStore) {
         (await db.getFirstAsync<{ total: number }>(`select count(*) as total from (${VISIBLE}) v ${search} ${filters}`, ...params))
           ?.total ?? 0;
       const rows = await db.getAllAsync<
-        VisibleRow & { file_id: string | null; main_presentation_id: string | null; downloaded: number | null; presentations: number }
+        VisibleRow & {
+          file_id: string | null;
+          main_presentation_id: string | null;
+          downloaded: number | null;
+          presentations: number;
+          main_units_per_box: number | null;
+        }
       >(
         `select v.*, i.file_id, i.presentation_id as main_presentation_id,
                 (select 1 from local_image li where li.file_id = i.file_id) as downloaded,
-                (select count(*) from presentation pr where pr.product_id = v.product_id) as presentations
+                (select count(*) from presentation pr where pr.product_id = v.product_id) as presentations,
+                -- La caja de la tarjeta, como la API: la de la presentación de la imagen principal o la primera
+                (select pr.units_per_box from presentation pr where pr.product_id = v.product_id
+                 order by (pr.presentation_id is i.presentation_id) desc, pr.sort_order, pr.reference limit 1) as main_units_per_box
          from (${VISIBLE}) v ${search}
          left join product_image i on i.image_id = (select x.image_id from product_image x where x.product_id = v.product_id
                                                      order by (x.presentation_id is not null), x.sort_order, x.image_id
@@ -168,6 +179,9 @@ export function localCatalog(db: CatalogDb, images: ImageStore) {
             name: row.name,
             brandName: row.brand_name,
             partnerName: row.partner_name,
+            categoryName: row.category_name,
+            segmentName: row.segment_name,
+            mainUnitsPerBox: row.main_units_per_box,
             mainImageUrl: imageUrl(row.file_id, row.downloaded),
             mainPresentationId: row.main_presentation_id,
             presentationCount: row.presentations,

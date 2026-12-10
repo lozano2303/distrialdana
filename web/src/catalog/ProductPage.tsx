@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
 
 import { problemOf } from "../api/api";
 import { ProblemAlert } from "../components/ui";
@@ -8,7 +8,7 @@ import { useSession } from "../session/SessionProvider";
 import styles from "./Catalog.module.css";
 import { Breadcrumbs, PlaceholderImage } from "./CatalogParts";
 import { lineSlug } from "./lines";
-import { useLines, usePartners, useProductPage, type Presentation, type Product } from "./queries";
+import { useLines, usePartners, useProductPage, type Presentation, type Product, type ProductImage } from "./queries";
 
 /**
  * HU-CAT-002: el detalle de un producto y sus presentaciones (/producto/{slug}). Sin sesión solo se ve lo agotado;
@@ -22,6 +22,9 @@ export function ProductPage() {
   // El detalle trae la marca; el aliado y su línea salen de las listas, que ya suelen estar en caché
   const partners = usePartners();
   const lines = useLines();
+  const [params, setParams] = useSearchParams();
+  // La imagen tocada que no es de una presentación (una general del producto); escoger una presentación la quita
+  const [imageId, setImageId] = useState<number>();
   usePageMeta({
     title: product.data ? `${product.data.name} | Catálogo` : "Catálogo",
     description: product.data ? `${product.data.name}, de ${product.data.brand.name}, en el catálogo de Distrialdana.` : undefined,
@@ -33,6 +36,15 @@ export function ProductPage() {
   if (product.data === null) return <ProductNotFound />;
 
   const p = product.data;
+  // ?presentacion= trae la referencia; desde la tarjeta llega el id, y también sirve
+  const wanted = params.get("presentacion");
+  const selected = p.presentations.find((candidate) => candidate.reference === wanted || candidate.presentationId === wanted);
+  const choose = (presentation: Presentation, image?: number) => {
+    setImageId(image);
+    const next = new URLSearchParams(params);
+    next.set("presentacion", presentation.reference);
+    setParams(next, { replace: true });
+  };
   const partner = partners.data?.find((candidate) => candidate.brands.some((b) => b.brandId === p.brand.brandId));
   const line = partner && lines.data?.find((l) => l.lineId === partner.lineId);
 
@@ -47,7 +59,16 @@ export function ProductPage() {
         ]}
       />
       <article className={styles.detail}>
-        <Gallery product={p} />
+        <Gallery
+          product={p}
+          selected={selected}
+          imageId={imageId}
+          onImage={(image) => {
+            const owner = p.presentations.find((candidate) => candidate.presentationId === image.presentationId);
+            if (owner) choose(owner, image.imageId);
+            else setImageId(image.imageId);
+          }}
+        />
         <div className={styles.detailInfo}>
           <h1 className={styles.detailTitle}>{p.name}</h1>
           <p className={styles.detailBrand}>{partner ? `${partner.name} · ${p.brand.name}` : p.brand.name}</p>
@@ -55,7 +76,13 @@ export function ProductPage() {
           <h2 className={styles.detailSubtitle}>Presentaciones</h2>
           <ul className={styles.presentations}>
             {p.presentations.map((presentation) => (
-              <PresentationItem key={presentation.presentationId} presentation={presentation} signedIn={signedIn} />
+              <PresentationItem
+                key={presentation.presentationId}
+                presentation={presentation}
+                signedIn={signedIn}
+                selected={presentation === selected}
+                onSelect={() => choose(presentation)}
+              />
             ))}
           </ul>
           {!signedIn && <SignInHint />}
@@ -67,11 +94,23 @@ export function ProductPage() {
   );
 }
 
-function PresentationItem({ presentation, signedIn }: { presentation: Presentation; signedIn: boolean }) {
+/** La ficha de una presentación: un botón que la escoge y cambia la imagen (E3). La escogida se ve en verde oscuro. */
+function PresentationItem({
+  presentation,
+  signedIn,
+  selected,
+  onSelect,
+}: {
+  presentation: Presentation;
+  signedIn: boolean;
+  selected: boolean;
+  onSelect: () => void;
+}) {
   const id = `presentation-${presentation.presentationId}`;
   const boxes = presentation.availableBoxes ?? 0;
   return (
-    <li aria-labelledby={id} className={styles.presentation}>
+    <li aria-labelledby={id}>
+      <button type="button" aria-pressed={selected} onClick={onSelect} className={styles.presentation}>
       <span className={styles.presentationMain}>
         <span id={id} className={styles.presentationName}>
           {presentation.shortName}
@@ -84,6 +123,7 @@ function PresentationItem({ presentation, signedIn }: { presentation: Presentati
       ) : (
         signedIn && <span className={styles.available}>{boxes === 1 ? "1 caja disponible" : `${boxes} cajas disponibles`}</span>
       )}
+      </button>
     </li>
   );
 }
@@ -100,17 +140,40 @@ function SignInHint() {
   );
 }
 
-function Gallery({ product }: { product: Product }) {
+/**
+ * La imagen grande y sus miniaturas. Cada miniatura es una presentación o una imagen general del producto; la grande es
+ * la tocada, si no la de la presentación escogida y, si esa no tiene imagen propia, la principal.
+ */
+function Gallery({
+  product,
+  selected,
+  imageId,
+  onImage,
+}: {
+  product: Product;
+  selected?: Presentation;
+  imageId?: number;
+  onImage: (image: ProductImage) => void;
+}) {
   const images = [...product.images].sort((a, b) => a.sortOrder - b.sortOrder);
-  const [selected, setSelected] = useState(0);
-  const main = images[selected] ?? images[0];
+  const main =
+    images.find((image) => image.imageId === imageId) ??
+    (selected && images.find((image) => image.presentationId === selected.presentationId)) ??
+    images[0];
   return (
     <div className={styles.gallery}>
       <div className={styles.galleryMain}>{main ? <img src={main.url} alt={product.name} /> : <PlaceholderImage />}</div>
       {images.length > 1 && (
         <div className={styles.thumbs} role="group" aria-label="Imágenes">
           {images.map((image, i) => (
-            <button key={image.imageId} type="button" className={styles.thumb} aria-pressed={i === selected} aria-label={`Imagen ${i + 1} de ${images.length}`} onClick={() => setSelected(i)}>
+            <button
+              key={image.imageId}
+              type="button"
+              className={styles.thumb}
+              aria-pressed={image === main}
+              aria-label={`Imagen ${i + 1} de ${images.length}`}
+              onClick={() => onImage(image)}
+            >
               <img src={image.url} alt="" />
             </button>
           ))}

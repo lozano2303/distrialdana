@@ -7,6 +7,6 @@ const SLUGS: Record<Line["code"], string> = {
   cleaning: "aseo",
 };
 
-export const lineSlug = (line: Line) => SLUGS[line.code];
+export const lineSlug = (line: Pick<Line, "code">) => SLUGS[line.code];
 
 export const lineBySlug = (lines: Line[], slug: string) => lines.find((line) => lineSlug(line) === slug);

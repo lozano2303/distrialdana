@@ -18,20 +18,48 @@ const confiteria = {
     { categoryId: 11, name: "Chocolatería", sortOrder: 1, isActive: true, segments: [segment(110, "Chocolatinas")] },
   ],
 };
+// Con el aliado, las categorías traen cuántos productos suyos tienen
+const conConteos = { ...confiteria, categories: confiteria.categories.map((c, i) => ({ ...c, productCount: [10, 14][i] })) };
 const comida = { lineId: 2, code: "food", name: "Comida", categories: [] };
 const aseo = { lineId: 3, code: "cleaning", name: "Aseo", categories: [] };
 
 const brand = (brandId: number, name: string) => ({ brandId, name, isActive: true });
-const dulcera = { partnerId: 7, name: "Aliado Dulcero", code: null, lineId: 1, logoFileId: null, logoUrl: null, isActive: true, brands: [brand(70, "Marca Kiwi")] };
-const granero = { partnerId: 8, name: "Aliado Granero", code: null, lineId: 2, logoFileId: null, logoUrl: null, isActive: true, brands: [brand(80, "Marca Trigo")] };
+const dulcera = {
+  partnerId: 7,
+  name: "Aliado Dulcero",
+  code: null,
+  lineId: 1,
+  logoFileId: null,
+  logoUrl: null,
+  description: "Dulces y galletas para tiendas de barrio.",
+  isActive: true,
+  brands: [brand(70, "Marca Kiwi"), brand(71, "Marca Mango")],
+};
+const confitero = { partnerId: 9, name: "Aliado Confitero", code: null, lineId: 1, logoFileId: null, logoUrl: null, description: null, isActive: true, brands: [brand(90, "Marca Coco")] };
+const granero = { partnerId: 8, name: "Aliado Granero", code: null, lineId: 2, logoFileId: null, logoUrl: null, description: null, isActive: true, brands: [brand(80, "Marca Trigo")] };
 
-const summary = (n: number, extra: Partial<{ name: string; soldOut: boolean }> = {}) => ({
+type SummaryExtra = Partial<{
+  name: string;
+  soldOut: boolean;
+  mainImageUrl: string | null;
+  mainPresentationId: string | null;
+  presentationCount: number;
+  presentationImages: { presentationId: string; url: string }[];
+}>;
+
+const summary = (n: number, extra: SummaryExtra = {}) => ({
   productId: `0190a000-0000-7000-8000-${String(n).padStart(12, "0")}`,
   slug: `producto-${n}`,
   name: extra.name ?? `Producto ${n}`,
   brandName: "Marca Kiwi",
   partnerName: "Aliado Dulcero",
-  mainImageUrl: null,
+  categoryName: "Galletería",
+  segmentName: "Galletas dulces",
+  mainImageUrl: extra.mainImageUrl ?? null,
+  mainPresentationId: extra.mainPresentationId ?? null,
+  mainUnitsPerBox: 24,
+  presentationCount: extra.presentationCount ?? 1,
+  presentationImages: extra.presentationImages ?? [],
   soldOut: extra.soldOut ?? false,
   isActive: true,
 });
@@ -74,17 +102,20 @@ const detail = (availableBoxes?: number) => ({
       isActive: true,
     },
   ],
-  images: [],
+  images: [
+    { imageId: 1, fileId: "0190a000-0000-7000-8000-0000000000f1", presentationId: "0190a000-0000-7000-8000-0000000000a1", url: "https://cdn.example/x12.webp", sortOrder: 0 },
+    { imageId: 2, fileId: "0190a000-0000-7000-8000-0000000000f2", presentationId: "0190a000-0000-7000-8000-0000000000a2", url: "https://cdn.example/x24.webp", sortOrder: 1 },
+  ],
 });
 
 /** Las rutas del catálogo; {@code products} responde la lista según la petición. */
 function catalog(products: (url: URL) => Response = () => json(200, page([], 0, 0)), productDetail = detail()) {
   return (request: Request) => {
     const url = new URL(request.url);
-    if (url.pathname === `${API}/lines`) return json(200, { items: url.searchParams.get("partnerId") ? [confiteria] : [confiteria, comida, aseo] });
+    if (url.pathname === `${API}/lines`) return json(200, { items: url.searchParams.get("partnerId") ? [conConteos] : [confiteria, comida, aseo] });
     if (url.pathname === `${API}/partners`) {
       const lineId = url.searchParams.get("lineId");
-      return json(200, { items: [dulcera, granero].filter((p) => !lineId || String(p.lineId) === lineId) });
+      return json(200, { items: [dulcera, confitero, granero].filter((p) => !lineId || String(p.lineId) === lineId) });
     }
     if (url.pathname === `${API}/products`) return products(url);
     if (url.pathname === `${API}/product-pages/galletas-de-avena`) return json(200, productDetail);
@@ -139,7 +170,7 @@ describe("Catálogo público (HU-CAT-001 a 003)", () => {
     expect(within(list).getAllByRole("listitem")).toHaveLength(21);
     expect(screen.queryByRole("button", { name: "Cargar más" })).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Galletería" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Galletería/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Galletas saladas" }));
     expect(await screen.findByRole("link", { name: /Galletas saladas/ })).toBeInTheDocument();
     const last = new URL(calls.filter((c) => new URL(c.url).pathname === `${API}/products`).at(-1)!.url);
@@ -219,5 +250,94 @@ describe("Catálogo público (HU-CAT-001 a 003)", () => {
     serve(catalog(), { signedIn: false });
     renderAt("/");
     expect((await screen.findAllByRole("link", { name: "Catálogo" }))[0]).toHaveAttribute("href", "/catalogo");
+  });
+
+  it("la tarjeta muestra la categoría, la caja y las otras presentaciones, que abren el detalle en esa", async () => {
+    const card = summary(1, {
+      name: "Galletas surtidas",
+      mainImageUrl: "https://cdn.example/main.webp",
+      mainPresentationId: "0190a000-0000-7000-8000-0000000000b0",
+      presentationCount: 5,
+      presentationImages: [
+        { presentationId: "0190a000-0000-7000-8000-0000000000b1", url: "https://cdn.example/b1.webp" },
+        { presentationId: "0190a000-0000-7000-8000-0000000000b2", url: "https://cdn.example/b2.webp" },
+        { presentationId: "0190a000-0000-7000-8000-0000000000b3", url: "https://cdn.example/b3.webp" },
+      ],
+    });
+    serve(catalog(() => json(200, page([card], 0, 1))), { signedIn: false });
+    const router = renderAt("/aliados/7");
+
+    const list = await screen.findByRole("list", { name: "Productos" });
+    const item = within(within(list).getAllByRole("listitem")[0]!);
+    expect(item.getByRole("link", { name: "Galletas surtidas, Marca Kiwi" })).toHaveAttribute("href", "/producto/producto-1");
+    expect(item.getByText("Galletería · Galletas dulces")).toBeInTheDocument();
+    expect(item.getByText("Marca Kiwi · Caja × 24")).toBeInTheDocument();
+    expect(item.getByText("5 presentaciones")).toBeInTheDocument();
+    // Cuatro presentaciones más que la principal: dos miniaturas y "+2"
+    const thumbs = item.getAllByRole("link", { name: /Ver la presentación/ });
+    expect(thumbs).toHaveLength(2);
+    expect(item.getByText("+2")).toBeInTheDocument();
+
+    await userEvent.click(thumbs[0]!);
+    expect(router.state.location.pathname).toBe("/producto/producto-1");
+    expect(router.state.location.search).toBe("?presentacion=0190a000-0000-7000-8000-0000000000b1");
+  });
+
+  it("la página del aliado muestra su descripción, los aliados de su línea y filtra por categoría y marca en la URL", async () => {
+    const calls = serve(catalog(() => json(200, page([summary(1)], 0, 1))), { signedIn: false });
+    const router = renderAt("/aliados/7");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Aliado Dulcero" })).toBeInTheDocument();
+    expect(screen.getByText("Dulces y galletas para tiendas de barrio.")).toBeInTheDocument();
+    const partners = within(await screen.findByRole("navigation", { name: "Aliados de Confitería" }));
+    expect(partners.getByRole("link", { name: "Aliado Dulcero" })).toHaveAttribute("aria-current", "page");
+    expect(partners.getByRole("link", { name: "Aliado Confitero" })).toHaveAttribute("href", "/aliados/9");
+    expect(partners.queryByRole("link", { name: "Aliado Granero" })).not.toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Galletería 10" }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Marcas" })).getByRole("button", { name: "Marca Mango" }));
+    expect(screen.getByRole("button", { name: "Marca Mango" })).toHaveAttribute("aria-pressed", "true");
+    expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({ categoria: "10", marca: "71" });
+    await vi.waitFor(() => {
+      const last = new URL(calls.filter((c) => new URL(c.url).pathname === `${API}/products`).at(-1)!.url);
+      expect(Object.fromEntries(last.searchParams)).toMatchObject({ partnerId: "7", categoryId: "10", brandId: "71" });
+    });
+
+    // Otro toque quita la marca; "Todos" quita la categoría
+    await userEvent.click(screen.getByRole("button", { name: "Marca Mango" }));
+    await userEvent.click(screen.getByRole("button", { name: "Todos 24" }));
+    expect(router.state.location.search).toBe("");
+  });
+
+  it("un aliado sin descripción muestra sus marcas, y los filtros de la URL se aplican al abrir", async () => {
+    const calls = serve(catalog(() => json(200, page([summary(1)], 0, 1))), { signedIn: false });
+    renderAt("/aliados/9?marca=90");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Aliado Confitero" })).toBeInTheDocument();
+    expect(screen.getByText("Marca Coco")).toBeInTheDocument();
+    await vi.waitFor(() => {
+      const last = new URL(calls.filter((c) => new URL(c.url).pathname === `${API}/products`).at(-1)!.url);
+      expect(Object.fromEntries(last.searchParams)).toMatchObject({ partnerId: "9", brandId: "90" });
+    });
+  });
+
+  it("en el detalle, la miniatura y la ficha de la presentación se escogen juntas", async () => {
+    serve(catalog(), { signedIn: false });
+    const router = renderAt("/producto/galletas-de-avena?presentacion=0190a000-0000-7000-8000-0000000000a2");
+
+    const x24 = await screen.findByRole("button", { name: /GALL AVENA X24/ });
+    const x12 = screen.getByRole("button", { name: /GALL AVENA X12/ });
+    // Abre en la presentación de la URL, con su imagen
+    expect(x24).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("img", { name: "Galletas de avena" })).toHaveAttribute("src", "https://cdn.example/x24.webp");
+
+    await userEvent.click(screen.getByRole("button", { name: "Imagen 1 de 2" }));
+    expect(x12).toHaveAttribute("aria-pressed", "true");
+    expect(x24).toHaveAttribute("aria-pressed", "false");
+    expect(router.state.location.search).toBe("?presentacion=REF-0001");
+
+    await userEvent.click(x24);
+    expect(screen.getByRole("button", { name: "Imagen 2 de 2" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("img", { name: "Galletas de avena" })).toHaveAttribute("src", "https://cdn.example/x24.webp");
   });
 });

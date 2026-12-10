@@ -68,7 +68,7 @@ class SecurityConfiguration {
 					"/api/v1/locations/coverage")
 			.permitAll()
 			// El catálogo público se ve sin sesión; con sesión, el detalle trae las cajas (contracts/05-catalog.yaml)
-			.requestMatchers(HttpMethod.GET, "/api/v1/catalog/lines", "/api/v1/catalog/partners",
+			.requestMatchers(HttpMethod.GET, "/api/v1/catalog/lines", "/api/v1/catalog/lines/showcase", "/api/v1/catalog/partners",
 					"/api/v1/catalog/products", "/api/v1/catalog/products/*", "/api/v1/catalog/product-pages/*")
 			.permitAll()
 			.requestMatchers("/actuator/health/**", "/error")

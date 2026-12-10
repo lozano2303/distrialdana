@@ -106,11 +106,19 @@
   border-color: var(--color-accent);
 }
 
+/* La etiqueta escogida, en verde oscuro con texto blanco (E2) */
 .chip[aria-current="page"],
 .chip[aria-pressed="true"] {
-  background: var(--color-accent);
+  background: var(--color-brand-dark);
   border-color: var(--color-accent);
-  color: var(--color-on-accent);
+  color: var(--color-on-brand);
+}
+
+.chipCount {
+  margin-left: var(--space-1);
+  font-size: 0.82em;
+  font-weight: 600;
+  opacity: 0.75;
 }
 
 .subChips .chip {
@@ -119,9 +127,176 @@
 }
 
 .subChips .chip[aria-pressed="true"] {
+  background: var(--color-brand-dark);
+  border-color: var(--color-accent);
+  color: var(--color-on-brand);
+}
+
+/* ---- Página del aliado (E2) ---- */
+.partnerBand {
+  margin: calc(-1 * var(--space-6)) calc(50% - 50vw) var(--space-6);
+  padding: var(--space-4) calc(50vw - 50%) var(--space-8);
+  background: linear-gradient(135deg, var(--color-brand-dark) 0%, var(--color-brand-mid) 100%);
+  color: var(--color-on-brand);
+}
+
+.partnerBand .breadcrumbs,
+.partnerBand .breadcrumbs a,
+.partnerBand .breadcrumbs [aria-current] {
+  color: var(--color-on-brand);
+}
+
+.partnerBand :focus-visible {
+  outline-color: var(--color-on-brand);
+}
+
+.partnerBandBody {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.partnerBandBody h1 {
+  color: var(--color-on-brand);
+  font-family: var(--font-heading);
+  font-size: clamp(1.7rem, 4vw, 2.3rem);
+  line-height: 1.15;
+  margin: 0 0 var(--space-1);
+}
+
+.partnerBandLogo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 88px;
+  height: 88px;
+  padding: var(--space-2);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  box-shadow: var(--shadow-sm);
+}
+
+.partnerBandLogo img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.partnerBandEyebrow {
+  margin: 0 0 var(--space-1);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.partnerBandLead {
+  margin: 0;
+  max-width: 60ch;
+  opacity: 0.92;
+}
+
+.partnerLayout {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.partnerMain {
+  min-width: 0;
+}
+
+.partnerSearch {
+  margin-bottom: var(--space-4);
+}
+
+.sideTitle {
+  margin: 0 0 var(--space-2);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-soft);
+}
+
+.partnerNav ul,
+.lineNav ul {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Por debajo de 1100 px: los aliados en una fila que se desplaza de lado, sin la columna de líneas */
+.partnerNav ul {
+  overflow-x: auto;
+  padding-bottom: var(--space-2);
+  scrollbar-width: thin;
+}
+
+.partnerNav .sideTitle {
+  display: none;
+}
+
+.partnerNav a,
+.lineNav a {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.partnerNav a:hover,
+.lineNav a:hover {
+  border-color: var(--color-accent);
+}
+
+.partnerNav a[aria-current],
+.lineNav a[aria-current] {
   background: var(--color-accent-pale);
   border-color: var(--color-accent);
   color: var(--color-accent-strong);
+  font-weight: 600;
+}
+
+.lineNav {
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  .partnerLayout {
+    grid-template-columns: 200px minmax(0, 1fr) 170px;
+    align-items: start;
+    gap: var(--space-6);
+  }
+
+  .partnerNav,
+  .lineNav {
+    display: block;
+    position: sticky;
+    top: var(--space-6);
+  }
+
+  .partnerNav .sideTitle {
+    display: block;
+  }
+
+  .partnerNav ul,
+  .lineNav ul {
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .partnerNav a,
+  .lineNav a {
+    white-space: normal;
+  }
 }
 
 /* ---- Migas de pan ---- */
@@ -239,7 +414,9 @@
   }
 }
 
+/* La tarjeta no es un enlace: lo es su cuerpo, que la cubre toda con ::after; las miniaturas van encima (E1) */
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -252,15 +429,39 @@
   box-shadow: var(--shadow-sm);
 }
 
-.card:hover {
+.card:hover,
+.card:has(.cardLink:focus-visible) {
   border-color: var(--color-accent);
+}
+
+.cardLink {
+  flex: 1;
+  color: inherit;
+  text-decoration: none;
+}
+
+.cardLink::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.cardLink:focus-visible {
+  outline: none;
+}
+
+.card:has(.cardLink:focus-visible) {
+  outline: 2px solid var(--color-focus, var(--color-accent));
+  outline-offset: 2px;
 }
 
 .cardImage {
   display: grid;
   place-items: center;
   aspect-ratio: 1;
-  background: #fff;
+  padding: var(--space-2);
+  background: var(--color-accent-pale);
 }
 
 .cardImage img {
@@ -275,8 +476,7 @@
   color: var(--color-accent-light);
 }
 
-/* Las fotos van sobre blanco (las imágenes del catálogo no tienen fondo); sin foto, un fondo que respeta el tema */
-.cardImage:has(> .placeholder),
+/* Las fotos del detalle van sobre blanco (no tienen fondo); sin foto, un fondo que respeta el tema */
 .galleryMain:has(> .placeholder),
 .partnerLogo:has(> .placeholder) {
   background: var(--color-accent-pale);
@@ -286,6 +486,72 @@
   display: grid;
   gap: 2px;
   padding: var(--space-3);
+}
+
+.cardTag {
+  justify-self: start;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-pale);
+  color: var(--color-accent-strong);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.cardFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: 0.8rem;
+  color: var(--color-text-soft);
+}
+
+.cardFoot .soldOut {
+  margin-top: 0;
+}
+
+/* Las miniaturas de las otras presentaciones, sobre el borde derecho de la imagen */
+.thumbnails {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 1;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.thumbnail {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: #fff;
+  box-shadow: var(--shadow-sm);
+}
+
+a.thumbnail:hover,
+a.thumbnail:focus-visible {
+  border-color: var(--color-brand-dark);
+}
+
+.thumbnail img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.thumbnailMore {
+  background: var(--color-brand-dark);
+  border-color: var(--color-brand-dark);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 .cardName {
@@ -390,8 +656,10 @@
   overflow: hidden;
 }
 
+/* La miniatura y la ficha escogidas, en verde oscuro (E3) */
 .thumb[aria-pressed="true"] {
   border-color: var(--color-accent);
+  background: var(--color-brand-dark);
 }
 
 .thumb img {
@@ -431,10 +699,31 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  width: 100%;
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.presentation:hover {
+  border-color: var(--color-accent);
+}
+
+.presentation[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-brand-dark);
+  color: var(--color-on-brand);
+}
+
+.presentation[aria-pressed="true"] .presentationPack,
+.presentation[aria-pressed="true"] .presentationRef,
+.presentation[aria-pressed="true"] .available {
+  color: var(--color-on-brand);
 }
 
 .presentationMain {

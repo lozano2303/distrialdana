@@ -8,6 +8,8 @@ export type Partner = CatalogSchemas["Partner"];
 export type ProductSummary = CatalogSchemas["ProductSummary"];
 export type Product = CatalogSchemas["Product"];
 export type Presentation = CatalogSchemas["Presentation"];
+export type ProductImage = CatalogSchemas["ProductImage"];
+export type LineShowcase = CatalogSchemas["LineShowcase"];
 
 /** Lo que filtra la lista de productos; todo es opcional. */
 export interface ProductFilter {
@@ -15,6 +17,7 @@ export interface ProductFilter {
   partnerId?: number;
   categoryId?: number;
   segmentId?: number;
+  brandId?: number;
 }
 
 const PAGE_SIZE = 20;
@@ -52,6 +55,19 @@ export function usePartners(lineId?: number) {
       return data.items;
     },
     staleTime: SLOW,
+  });
+}
+
+/** Las imágenes de cada línea para el inicio (E4). La API las cambia una vez al día. */
+export function useLineShowcase() {
+  return useQuery({
+    queryKey: ["catalog", "lines", "showcase"],
+    queryFn: async () => {
+      const { data, error } = await api.catalog.GET("/lines/showcase");
+      if (!data) throw problemOf(error);
+      return data.items;
+    },
+    staleTime: 60 * 60_000,
   });
 }
 
