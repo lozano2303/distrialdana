@@ -277,6 +277,22 @@ class UserAdminControllerTests {
 	}
 
 	@Test
+	void theAuditLogFiltersByWholeDaysInColombianTime() {
+		status(target, "suspended", etag(target));
+		java.time.LocalDate today = java.time.LocalDate.now(java.time.ZoneId.of("America/Bogota"));
+
+		assertThat(get("/audit-log?entityId={id}&from={d}&to={d}", target, today, today)).bodyJson()
+			.hasPathSatisfying("$.items.length()", value -> value.assertThat().isEqualTo(1));
+		assertThat(get("/audit-log?entityId={id}&from={d}", target, today.plusDays(1))).bodyJson()
+			.hasPathSatisfying("$.items.length()", value -> value.assertThat().isEqualTo(0));
+		assertThat(get("/audit-log?entityId={id}&to={d}", target, today.minusDays(1))).bodyJson()
+			.hasPathSatisfying("$.items.length()", value -> value.assertThat().isEqualTo(0));
+		assertThat(get("/audit-log?from={a}&to={b}", today, today.minusDays(1))).hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.hasPathSatisfying("$.code", value -> value.assertThat().isEqualTo("invalid_date_range"));
+	}
+
+	@Test
 	void theAuditLogPagesByCursor() throws java.io.UnsupportedEncodingException {
 		String version = etag(target);
 		version = status(target, "suspended", version).getResponse().getHeader(HttpHeaders.ETAG);

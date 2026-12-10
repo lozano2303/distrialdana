@@ -190,7 +190,8 @@ export interface paths {
          * Confirmar la contraseña otra vez
          * @description Devuelve un token de 2 minutos, ligado a la sesión actual y al propósito: `sessions` para
          *     cerrar otras sesiones (ADR-006) y `signing` para firmar órdenes de compra (ADR-015). Una
-         *     contraseña mal escrita (invalid_current_password) cuenta como intento fallido. Una cuenta sin
+         *     contraseña mal escrita (invalid_current_password) cuenta como intento fallido; si ese intento
+         *     bloquea la cuenta, se cierra esta sesión y la respuesta es 401 con session_closed. Una cuenta sin
          *     contraseña responde password_not_set. `signing` exige además el permiso de aprobar (por confirmar).
          */
         post: operations["reauthenticate"];
@@ -518,7 +519,9 @@ export interface paths {
         };
         /**
          * Consultar la auditoría
-         * @description Lo más nuevo primero. userId es quien hizo el cambio. Un cursor que no sirve, invalid_cursor.
+         * @description Lo más nuevo primero. userId es quien hizo el cambio. from y to son fechas en hora de Colombia y
+         *     cuentan el día completo; from después de to responde 400 con invalid_date_range. Un cursor que no
+         *     sirve, invalid_cursor.
          */
         get: operations["listAuditLog"];
         put?: never;
@@ -1592,6 +1595,10 @@ export interface operations {
                 entityName?: string;
                 entityId?: string;
                 userId?: components["schemas"]["Uuid"];
+                /** @description Desde este día, incluido (hora de Colombia). */
+                from?: string;
+                /** @description Hasta este día, incluido (hora de Colombia). */
+                to?: string;
                 limit?: components["parameters"]["Limit"];
                 /** @description Cursor de la página anterior. */
                 after?: components["parameters"]["After"];

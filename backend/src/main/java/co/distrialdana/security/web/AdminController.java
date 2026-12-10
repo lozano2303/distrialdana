@@ -1,6 +1,7 @@
 package co.distrialdana.security.web;
 
 import java.net.InetAddress;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -98,12 +99,18 @@ class AdminController {
 	@GetMapping("/audit-log")
 	AuditPage auditLog(@RequestParam(required = false) String module,
 			@RequestParam(required = false) String entityName, @RequestParam(required = false) String entityId,
-			@RequestParam(required = false) UUID userId, @RequestParam(defaultValue = "20") int limit,
+			@RequestParam(required = false) UUID userId,
+			@RequestParam(required = false) LocalDate from,
+			@RequestParam(required = false) LocalDate to, @RequestParam(defaultValue = "20") int limit,
 			@RequestParam(required = false) String after) {
 		if (limit < 1 || limit > MAX_PAGE_SIZE) {
 			throw badPaging();
 		}
-		return admin.auditLog(module, entityName, entityId, userId, limit, after);
+		if (from != null && to != null && from.isAfter(to)) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_date_range", "Las fechas no cuadran",
+					"La fecha \"desde\" debe ser anterior o igual a la fecha \"hasta\".");
+		}
+		return admin.auditLog(module, entityName, entityId, userId, from, to, limit, after);
 	}
 
 	private static InetAddress ip(HttpServletRequest http) {
