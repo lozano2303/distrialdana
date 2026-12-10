@@ -1126,6 +1126,7 @@ export interface operations {
     searchProducts: {
         parameters: {
             query?: {
+                /** @description Cada palabra tiene que estar en el producto (nombre, referencia, marca, aliado, categoría o presentación), sin importar tildes ni mayúsculas. Una palabra de 4 o más letras y números también vale si se parece (trigramas), para perdonar un error de escritura. Los comodines de LIKE se buscan tal cual. */
                 q?: string;
                 lineId?: number;
                 partnerId?: number;

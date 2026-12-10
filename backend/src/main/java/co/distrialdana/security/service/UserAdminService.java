@@ -7,7 +7,9 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Base64;
@@ -103,6 +105,8 @@ public class UserAdminService {
 
 	private static final String ONE_SQL = USER_COLUMNS + USER_FROM + "where u.app_user_id = :userId";
 
+	private static final ZoneId COLOMBIA = ZoneId.of("America/Bogota");
+
 	private static final String AUDIT_SQL = """
 			select audit_log_id, app_user_id, module, action, entity_name, entity_id,
 			       old_values::text as old_values, new_values::text as new_values, created_at
@@ -111,6 +115,8 @@ public class UserAdminService {
 			  and (cast(:entityName as text) is null or entity_name = cast(:entityName as text))
 			  and (cast(:entityId as text) is null or entity_id = cast(:entityId as text))
 			  and (cast(:userId as text) is null or app_user_id = cast(cast(:userId as text) as uuid))
+			  and (cast(:from as timestamptz) is null or created_at >= cast(:from as timestamptz))
+			  and (cast(:until as timestamptz) is null or created_at < cast(:until as timestamptz))
 			  and (cast(:before as bigint) is null or audit_log_id < cast(:before as bigint))
 			order by audit_log_id desc
 			limit :limit
@@ -256,13 +262,16 @@ public class UserAdminService {
 
 	/** La auditoría, lo más nuevo primero, por cursor. */
 	@Transactional(readOnly = true)
-	public AuditPage auditLog(String module, String entityName, String entityId, UUID userId, int limit,
-			String after) {
+	/** {@code from} y {@code to} son días completos en hora de Colombia, los dos incluidos. */
+	public AuditPage auditLog(String module, String entityName, String entityId, UUID userId, LocalDate from,
+			LocalDate to, int limit, String after) {
 		MapSqlParameterSource params = new MapSqlParameterSource()
 			.addValue("module", blankToNull(module), Types.VARCHAR)
 			.addValue("entityName", blankToNull(entityName), Types.VARCHAR)
 			.addValue("entityId", blankToNull(entityId), Types.VARCHAR)
 			.addValue("userId", userId == null ? null : userId.toString(), Types.VARCHAR)
+			.addValue("from", from == null ? null : startOf(from), Types.TIMESTAMP_WITH_TIMEZONE)
+			.addValue("until", to == null ? null : startOf(to.plusDays(1)), Types.TIMESTAMP_WITH_TIMEZONE)
 			.addValue("before", decodeCursor(after), Types.BIGINT)
 			.addValue("limit", limit + 1);
 		List<AuditRow> rows = jdbc.query(AUDIT_SQL, params,
@@ -278,6 +287,10 @@ public class UserAdminService {
 	}
 
 	private record AuditRow(long id, AuditEntryView entry) {
+	}
+
+	private static OffsetDateTime startOf(LocalDate day) {
+		return day.atStartOfDay(COLOMBIA).toOffsetDateTime();
 	}
 
 	private static UserSummaryView summary(ResultSet rs) throws SQLException {

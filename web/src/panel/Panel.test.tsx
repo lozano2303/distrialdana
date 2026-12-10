@@ -208,4 +208,46 @@ describe("Panel", () => {
     // El autor se pide una sola vez aunque aparezca en varias entradas
     expect(calls.filter((request) => pathOf(request) === `${API}/users/${laura.userId}`)).toHaveLength(1);
   });
+
+  it("la auditoría filtra por quien hizo el cambio, por lo que cambió y por fechas, sin pegar ids", async () => {
+    const product = { productId: "0190a000-0000-7000-8000-0000000000p1", slug: "arroz", name: "Arroz Diana 500 g" };
+    const calls = serve(
+      (request) => {
+        const url = new URL(request.url);
+        if (url.pathname === `${API}/audit-log`) return json(200, { items: [], nextCursor: null });
+        if (url.pathname === `${API}/users` && url.searchParams.get("q") === "lau") {
+          return json(200, page([laura, { ...laura, userId: "0190a000-0000-7000-8000-000000000009", email: "laura.cliente@example.com", userType: "customer" }]));
+        }
+        if (url.pathname === `${API}/users/${laura.userId}`) return json(200, laura, { ETag: '"u1"' });
+        if (url.pathname === "/api/v1/catalog/products" && url.searchParams.get("q") === "arroz") return json(200, page([product]));
+        if (url.pathname === `/api/v1/catalog/products/${product.productId}`) return json(200, product);
+      },
+      { me: admin },
+    );
+    const router = renderAt("/panel/auditoria");
+    const lastAudit = () => new URL(calls.filter((request) => pathOf(request) === `${API}/audit-log`).at(-1)!.url).searchParams;
+
+    // Quién: solo las cuentas internas
+    await userEvent.type(await screen.findByLabelText("Quién hizo el cambio"), "lau");
+    const people = await screen.findByRole("list", { name: "Resultados para quién hizo el cambio" });
+    expect(within(people).getAllByRole("button")).toHaveLength(1);
+    await userEvent.click(within(people).getByRole("button", { name: /Laura Gómez/ }));
+    expect(await screen.findByText("Cambios de Laura Gómez")).toBeInTheDocument();
+    await vi.waitFor(() => expect(lastAudit().get("userId")).toBe(laura.userId));
+
+    // Lo que cambió: un producto por su nombre
+    await userEvent.selectOptions(screen.getByLabelText("Qué cambió"), "product");
+    await userEvent.type(await screen.findByLabelText("Buscar el producto"), "arroz");
+    await userEvent.click(await screen.findByRole("button", { name: "Arroz Diana 500 g" }));
+    expect(await screen.findByText("Cambios a Arroz Diana 500 g")).toBeInTheDocument();
+    await vi.waitFor(() => expect(lastAudit().get("entityId")).toBe(product.productId));
+
+    // Fechas
+    await userEvent.type(screen.getByLabelText("Desde"), "2026-12-01");
+    await userEvent.type(screen.getByLabelText("Hasta"), "2026-12-10");
+    await userEvent.click(screen.getByRole("button", { name: "Filtrar por fechas" }));
+    await vi.waitFor(() => expect(lastAudit().get("from")).toBe("2026-12-01"));
+    expect(lastAudit().get("to")).toBe("2026-12-10");
+    expect(router.state.location.search).toContain("desde=2026-12-01");
+  });
 });
