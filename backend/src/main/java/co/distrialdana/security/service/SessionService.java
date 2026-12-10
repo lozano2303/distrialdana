@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import co.distrialdana.platform.ApiException;
 import co.distrialdana.platform.ClientNetwork;
 import co.distrialdana.security.AccountLocked;
+import co.distrialdana.security.SessionClosedAfterFailedReauth;
 import co.distrialdana.security.SessionRevoked;
 import co.distrialdana.security.persistence.AccountLockout;
 import co.distrialdana.security.persistence.AccountLockoutRepository;
@@ -187,6 +188,19 @@ public class SessionService {
 	 */
 	@Transactional(noRollbackFor = ApiException.class)
 	public void verifyPassword(AppUser user, String password, RequestOrigin origin) {
+		verifyPassword(user, password, origin, null);
+	}
+
+	/**
+	 * Como {@link #verifyPassword(AppUser, String, RequestOrigin)}, con la sesión abierta. Si el intento fallido
+	 * bloquea la cuenta, se cierra esa sesión, que quizá no es del dueño, y la respuesta es 401 con
+	 * {@code session_closed} (HU-SEC-004 CA6).
+	 */
+	public void verifyPasswordToReauthenticate(AppUser user, UUID sessionId, String password, RequestOrigin origin) {
+		verifyPassword(user, password, origin, sessionId);
+	}
+
+	private void verifyPassword(AppUser user, String password, RequestOrigin origin, UUID reauthSessionId) {
 		Instant now = now();
 		String hash = credentials.findById(user.getId())
 			.map(LoginCredentials::getPasswordHash)
@@ -201,12 +215,25 @@ public class SessionService {
 		if (!passwordEncoder.matches(password, hash)) {
 			record(user, user.getEmail(), LoginFailureReason.BAD_PASSWORD, origin);
 			if (lockout.registerFailure(now)) {
+				if (reauthSessionId != null) {
+					closeAfterFailedReauth(user, reauthSessionId, lockout.getLockedUntil(), now);
+				}
 				events.publishEvent(AccountLocked.of(user.getId(), lockout.getLockedUntil()));
 			}
 			throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "invalid_current_password",
 					"La contraseña no es correcta", "Escribe la contraseña con la que entras hoy.");
 		}
 		lockout.reset();
+	}
+
+	private void closeAfterFailedReauth(AppUser user, UUID sessionId, Instant lockedUntil, Instant now) {
+		AuthSession session = sessions.findByJti(sessionId).orElseThrow();
+		revoke(session, SessionRevokeReason.REAUTH_FAILED, now);
+		events.publishEvent(SessionClosedAfterFailedReauth.of(user.getId(), Devices.describe(session.getUserAgent()),
+				lockedUntil));
+		throw new ApiException(HttpStatus.UNAUTHORIZED, "session_closed", "Cerramos esta sesión",
+				"Escribiste mal la contraseña varias veces. Por seguridad cerramos esta sesión y tu cuenta quedó "
+						+ "bloqueada unos minutos.");
 	}
 
 	/** Las sesiones abiertas y sin vencer, la más nueva primero. */

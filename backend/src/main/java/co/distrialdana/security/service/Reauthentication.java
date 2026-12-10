@@ -52,7 +52,7 @@ public class Reauthentication {
 		AppUser user = users.findById(userId)
 			.orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "Inicia sesión",
 					"El token de acceso no es válido."));
-		sessions.verifyPassword(user, password, origin);
+		sessions.verifyPasswordToReauthenticate(user, sessionId, password, origin);
 		return tokens.issue(userId, sessionId, purpose, clock.instant());
 	}
 

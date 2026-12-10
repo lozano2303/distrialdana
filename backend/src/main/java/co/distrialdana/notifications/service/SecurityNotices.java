@@ -13,6 +13,7 @@ import co.distrialdana.notifications.Notifications;
 import co.distrialdana.notifications.Notifications.Notice;
 import co.distrialdana.security.AccountLocked;
 import co.distrialdana.security.PasswordChanged;
+import co.distrialdana.security.SessionClosedAfterFailedReauth;
 import co.distrialdana.security.UserRolesChanged;
 
 /**
@@ -40,6 +41,13 @@ class SecurityNotices {
 	void on(AccountLocked event) {
 		notifications.send(new Notice("account_locked", event.userId(),
 				Map.of("lockedUntil", WHEN.format(event.lockedUntil())), ACCOUNT_LINK, MODULE,
+				event.userId().toString(), event.eventId()));
+	}
+
+	@ApplicationModuleListener
+	void on(SessionClosedAfterFailedReauth event) {
+		notifications.send(new Notice("session_closed_reauth_failed", event.userId(),
+				Map.of("device", event.device(), "lockedUntil", WHEN.format(event.lockedUntil())), ACCOUNT_LINK, MODULE,
 				event.userId().toString(), event.eventId()));
 	}
 

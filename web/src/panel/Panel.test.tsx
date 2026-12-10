@@ -131,6 +131,35 @@ describe("Panel", () => {
     expect(await post?.json()).toEqual({ status: "suspended", reason: "Salió de la empresa" });
   });
 
+  it("una cuenta bloqueada por intentos dice hasta cuándo y se puede desbloquear", async () => {
+    const soon = new Date(Date.now() + 10 * 60_000).toISOString();
+    const lapsed = { ...laura, userId: "0190a000-0000-7000-8000-000000000002", email: "pedro@example.com", firstName: "Pedro", lockedUntil: "2026-01-01T15:00:00Z" };
+    const calls = serve(
+      (request) => {
+        if (pathOf(request) === `${API}/roles`) return json(200, roles);
+        if (pathOf(request) === `${API}/users`) return json(200, page([{ ...laura, lockedUntil: soon }, lapsed]));
+        if (pathOf(request) === `${API}/users/${laura.userId}`) return json(200, { ...laura, lockedUntil: soon }, { ETag: '"u1"' });
+        if (pathOf(request).endsWith("/unlock")) return json(204, null);
+      },
+      { me: admin },
+    );
+    renderAt("/panel/usuarios");
+
+    // HU-SEC-005 CA4: la etiqueta va junto al estado, que sigue Activa; un bloqueo vencido no se muestra
+    const row = (await screen.findByRole("link", { name: "Laura Gómez" })).closest("tr")!;
+    expect(within(row).getByText(/^Bloqueada hasta las /)).toBeInTheDocument();
+    const other = screen.getByRole("link", { name: "Pedro Gómez" }).closest("tr")!;
+    expect(within(other).queryByText(/Bloqueada/)).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("link", { name: "Laura Gómez" }));
+    const card = (await screen.findByRole("heading", { name: "Cuenta" })).closest("section")!;
+    expect(within(card).getByText(/^Bloqueada hasta las /)).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "Desbloquear la cuenta" }));
+
+    expect(await screen.findByText("Desbloqueamos la cuenta. Ya puede volver a ingresar.")).toBeInTheDocument();
+    expect(calls.some((request) => pathOf(request).endsWith("/unlock"))).toBe(true);
+  });
+
   it("no deja cambiar el estado de la propia cuenta", async () => {
     serve(
       (request) => {

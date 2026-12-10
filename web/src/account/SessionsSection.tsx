@@ -2,7 +2,7 @@ import type { Problem } from "@distrialdana/api-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { api, problemOf } from "../api/api";
+import { api, problemOf, tokens } from "../api/api";
 import { Alert, Button, ProblemAlert, TextField } from "../components/ui";
 import { useSession } from "../session/SessionProvider";
 import { AccountSection, accountStyles as styles } from "./AccountPage";
@@ -84,7 +84,15 @@ export function SessionsSection() {
       setReauth(next);
       if (asking) close.mutate({ closing: asking, token: next.token });
     },
-    onError: (error) => setProblem(problemOf(error)),
+    onError: (error) => {
+      const found = problemOf(error);
+      // El intento que bloqueó la cuenta cerró esta sesión (HU-SEC-004 CA6): RequireSession lleva a ingresar con el aviso
+      if (found.code === "session_closed") {
+        tokens.endSession("reauth_failed");
+        return;
+      }
+      setProblem(found);
+    },
   });
 
   /** Cierra si no hace falta la contraseña o ya se confirmó hace poco; si no, la pide. */

@@ -131,4 +131,20 @@ class SecurityNoticesTests {
 			.isEqualTo("Hola $Ana\\, fin");
 	}
 
+	@Test
+	void aSessionClosedForFailedReauthSaysSoAndGoesByEmail() {
+		UUID user = internalUser("billing");
+		var event = co.distrialdana.security.SessionClosedAfterFailedReauth.of(user, "Chrome en Windows",
+				Instant.parse("2026-11-27T20:45:00Z"));
+
+		tx.executeWithoutResult(t -> events.publishEvent(event));
+
+		await().atMost(Duration.ofSeconds(10))
+			.untilAsserted(() -> assertThat(body(user, "session_closed_reauth_failed")).contains("Chrome en Windows")
+				.contains("hasta el 27 de noviembre, 3:45"));
+		assertThat(jdbc.queryForObject("select sends_email from notifications.notification_type where code = ?",
+				Boolean.class, "session_closed_reauth_failed")).isTrue();
+		assertThat(body(user, "account_locked")).isNull();
+	}
+
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { NavLink, Outlet } from "react-router";
 
 import { Button } from "../components/ui";
@@ -9,9 +9,7 @@ import styles from "./Account.module.css";
 
 const SECTIONS = [
   { to: "datos", label: "Mis datos" },
-  { to: "contrasena", label: "Contraseña" },
-  { to: "correo", label: "Correo" },
-  { to: "sesiones", label: "Sesiones abiertas" },
+  { to: "seguridad", label: "Seguridad" },
 ];
 
 /** HU-SEC-004 y 12-ux-ui/navigation-map.md: /cuenta, con una ruta por sección. */
@@ -53,9 +51,11 @@ export function AccountPage() {
 
 /** El recuadro de cada sección, con su título como encabezado. */
 export function AccountSection({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
+  // Seguridad muestra varias secciones juntas: cada título con su propio id
+  const titleId = useId();
   return (
-    <section className={styles.panel} aria-labelledby="account-section-title">
-      <h2 id="account-section-title">{title}</h2>
+    <section className={styles.panel} aria-labelledby={titleId}>
+      <h2 id={titleId}>{title}</h2>
       {lead && <p className={styles.sectionLead}>{lead}</p>}
       {children}
     </section>

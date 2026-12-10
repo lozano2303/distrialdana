@@ -32,17 +32,23 @@ describe("Mi cuenta", () => {
     await userEvent.click(screen.getByRole("button", { name: "Ingresar" }));
 
     expect(await screen.findByRole("heading", { name: "Sesiones abiertas" })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/cuenta/sesiones");
+    expect(router.state.location.pathname).toBe("/cuenta/seguridad");
   });
 
-  it("el enlace de los avisos de seguridad lleva a las sesiones", async () => {
+  it("Seguridad junta la contraseña, el correo y las sesiones; las rutas de antes llevan ahí", async () => {
     serve((request) => {
       if (request.url.endsWith("/me/sessions")) return json(200, { items: [] });
     });
-    const router = renderAt("/cuenta/seguridad");
+    const router = renderAt("/cuenta/correo");
 
     expect(await screen.findByRole("heading", { name: "Sesiones abiertas" })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/cuenta/sesiones");
+    expect(screen.getByRole("heading", { name: "Contraseña" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Correo" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/cuenta/seguridad");
+    // El menú queda con dos secciones (B3 de las pruebas E2E)
+    const menu = screen.getByRole("navigation", { name: "Secciones de mi cuenta" });
+    expect(within(menu).getByRole("link", { name: "Seguridad" })).toHaveAttribute("aria-current", "page");
+    expect(within(menu).queryByRole("link", { name: "Contraseña" })).not.toBeInTheDocument();
   });
 
   it("al cerrar la sesión desde Mi cuenta llega a ingresar con el aviso", async () => {
@@ -113,6 +119,7 @@ describe("Mi cuenta", () => {
 
   it("pone en su campo la contraseña actual equivocada", async () => {
     serve((request) => {
+      if (request.url.endsWith("/me/sessions")) return json(200, { items: [] });
       if (request.url.endsWith("/me/password")) {
         return json(422, { code: "invalid_current_password", status: 422, title: "La contraseña no es correcta", detail: "Escribe la contraseña con la que entras hoy." });
       }
@@ -189,7 +196,7 @@ describe("Mi cuenta", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Cerrar la sesión de Safari en iPhone" }));
     // Cerrar otra sesión pide la contraseña otra vez (ADR-006)
-    await userEvent.type(await screen.findByLabelText("Tu contraseña"), "la de hoy");
+    await userEvent.type(within(await screen.findByRole("form", { name: "Confirmar la contraseña" })).getByLabelText("Tu contraseña"), "la de hoy");
     await userEvent.click(screen.getByRole("button", { name: "Confirmar y cerrar" }));
 
     expect(await screen.findByText("Cerramos esa sesión.")).toBeInTheDocument();
@@ -211,11 +218,31 @@ describe("Mi cuenta", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Cerrar todas las demás" }));
     await userEvent.click(screen.getByRole("button", { name: "Sí, cerrarlas" }));
-    await userEvent.type(await screen.findByLabelText("Tu contraseña"), "otra");
+    await userEvent.type(within(await screen.findByRole("form", { name: "Confirmar la contraseña" })).getByLabelText("Tu contraseña"), "otra");
     await userEvent.click(screen.getByRole("button", { name: "Confirmar y cerrar" }));
 
     expect(await screen.findByText("La contraseña no es correcta")).toBeInTheDocument();
     expect(calls.some((request) => request.url.endsWith("/revoke-all"))).toBe(false);
+  });
+
+  it("si falla la contraseña hasta bloquear la cuenta, cierra esta sesión y lo explica", async () => {
+    serve((request) => {
+      if (request.url.endsWith("/me/sessions")) return json(200, { items: TWO_SESSIONS });
+      if (request.url.endsWith("/auth/reauthenticate")) {
+        return json(401, { code: "session_closed", status: 401, title: "Cerramos esta sesión" });
+      }
+    });
+    const router = renderAt("/cuenta/sesiones");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Cerrar todas las demás" }));
+    await userEvent.click(screen.getByRole("button", { name: "Sí, cerrarlas" }));
+    await userEvent.type(within(await screen.findByRole("form", { name: "Confirmar la contraseña" })).getByLabelText("Tu contraseña"), "otra");
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar y cerrar" }));
+
+    // HU-SEC-004 CA6: el aviso es otro que el de "tu sesión se cerró"
+    expect(await screen.findByText(/Escribiste mal la contraseña varias veces/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/ingresar");
+    expect(tokens.endReason).toBe("reauth_failed");
   });
 
   it("una cuenta que solo entra con Google cierra sin contraseña", async () => {

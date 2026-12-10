@@ -9,7 +9,7 @@ import { api, problemOf } from "../api/api";
 import { applyProblem } from "../components/forms";
 import { Alert, Button, ProblemAlert, TextField } from "../components/ui";
 import { useSession } from "../session/SessionProvider";
-import { AccountSection, accountStyles as styles, GoogleOnlyNotice } from "./AccountPage";
+import { AccountSection, accountStyles as styles } from "./AccountPage";
 import { accountKeys } from "./queries";
 
 const requestSchema = z.object({
@@ -32,7 +32,8 @@ export function EmailSection() {
     <AccountSection title="Correo" lead={`Hoy entras con ${me.email}.`}>
       {changed && <Alert tone="success">Listo, tu correo ahora es {changed}. Le avisamos al anterior.</Alert>}
       {me.hasPassword === false ? (
-        <GoogleOnlyNotice />
+        // La explicación ya está arriba, en Contraseña
+        <p className={styles.sectionLead}>Para cambiarlo también necesitas una contraseña.</p>
       ) : pending ? (
         <ConfirmStep
           email={pending}

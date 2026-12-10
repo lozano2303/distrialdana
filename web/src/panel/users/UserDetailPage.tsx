@@ -10,7 +10,7 @@ import { useSession } from "../../session/SessionProvider";
 import { STATUS_LABEL } from "../access";
 import { panelStyles as styles } from "../PanelLayout";
 import { adminKeys, displayName, useRoles, useUser, type UserSummary } from "./queries";
-import { StatusBadge } from "./UsersPage";
+import { LockBadge, StatusBadge, useLockedUntil } from "./UsersPage";
 
 type Where = "account" | "roles" | "status";
 type Feedback = { where: Where; tone: "success" | "info"; text: string } | { where: Where; problem: Problem } | null;
@@ -55,7 +55,8 @@ function UserDetail({ user, etag }: { user: UserSummary; etag: string }) {
 
   const { session } = useSession();
   const [changingStatus, setChangingStatus] = useState(false);
-  const locked = user.status === "locked" || Boolean(user.lockedUntil);
+  const lockedUntil = useLockedUntil(user.lockedUntil);
+  const locked = user.status === "locked" || lockedUntil !== null;
   const isMe = session.status === "authenticated" && session.me.userId === user.userId;
 
   return (
@@ -71,8 +72,7 @@ function UserDetail({ user, etag }: { user: UserSummary; etag: string }) {
           <dd>{user.userType === "internal" ? "Interna" : "Cliente"}</dd>
           <dt>Estado</dt>
           <dd>
-            <StatusBadge status={user.status} />
-            {user.lockedUntil && <> hasta el {formatDate(user.lockedUntil)}</>}
+            <StatusBadge status={user.status} /> <LockBadge lockedUntil={user.lockedUntil} />
             {!isMe && !changingStatus && (
               <>
                 {" "}
