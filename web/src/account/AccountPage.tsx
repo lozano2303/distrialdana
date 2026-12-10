@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useMatch } from "react-router";
 
 import { Button } from "../components/ui";
 import { useSession } from "../session/SessionProvider";
@@ -8,13 +8,15 @@ import { usePageMeta } from "../layout/usePageMeta";
 import styles from "./Account.module.css";
 
 const SECTIONS = [
-  { to: "datos", label: "Mis datos" },
-  { to: "seguridad", label: "Seguridad" },
+  { to: "/cuenta/datos", label: "Mis datos" },
+  { to: "/cuenta/seguridad", label: "Seguridad" },
 ];
 
-/** HU-SEC-004 y 12-ux-ui/navigation-map.md: /cuenta, con una ruta por sección. */
+/** HU-SEC-004 y 12-ux-ui/navigation-map.md: /cuenta, con una ruta por sección. Mi negocio se ve en el mismo marco. */
 export function AccountPage() {
-  usePageMeta({ title: "Mi cuenta", noindex: true });
+  // El marco pone el título: si lo pusiera Mi negocio, este lo pisaría (los efectos del marco corren después)
+  const business = useMatch("/mi-negocio");
+  usePageMeta({ title: business ? "Mi negocio" : "Mi cuenta", noindex: true });
   const { session } = useSession();
   const signOut = useSignOut();
   const email = session.status === "authenticated" ? session.me.email : "";
@@ -31,7 +33,7 @@ export function AccountPage() {
               {section.label}
             </NavLink>
           ))}
-          {/* El negocio tiene su propia ruta (12-ux-ui/navigation-map.md); aquí queda a mano para el cliente */}
+          {/* El negocio tiene su propia ruta (12-ux-ui/navigation-map.md), dentro de este marco, solo para el cliente */}
           {session.status === "authenticated" && session.me.roles.includes("customer") && (
             <NavLink to="/mi-negocio" className={styles.menuLink}>
               Mi negocio

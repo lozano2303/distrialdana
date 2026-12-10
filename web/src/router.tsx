@@ -85,19 +85,24 @@ export const routes = [
       { path: "registro", element: <AnonymousOnly><RegisterPage /></AnonymousOnly> },
       { path: "activar", element: <AnonymousOnly><ActivatePage /></AnonymousOnly> },
       { path: "recuperar", element: <AnonymousOnly><RecoverPage /></AnonymousOnly> },
-      { path: "mi-negocio", element: <RequireSession><RequireRole allow={isCustomer}><MyBusinessPage /></RequireRole></RequireSession> },
+      // Mi cuenta y Mi negocio comparten el marco con el menú lateral (12-ux-ui/navigation-map.md)
       {
-        path: "cuenta",
         element: <RequireSession><AccountPage /></RequireSession>,
         children: [
-          { index: true, element: <Navigate to="datos" replace /> },
-          { path: "datos", element: <ProfileSection /> },
-          // También el enlace de los avisos de seguridad (SecurityNotices)
-          { path: "seguridad", element: <SecuritySection /> },
-          // Las rutas de antes, por si alguien las guardó
-          { path: "contrasena", element: <Navigate to="/cuenta/seguridad" replace /> },
-          { path: "correo", element: <Navigate to="/cuenta/seguridad" replace /> },
-          { path: "sesiones", element: <Navigate to="/cuenta/seguridad" replace /> },
+          { path: "mi-negocio", element: <RequireRole allow={isCustomer}><MyBusinessPage /></RequireRole> },
+          {
+            path: "cuenta",
+            children: [
+              { index: true, element: <Navigate to="datos" replace /> },
+              { path: "datos", element: <ProfileSection /> },
+              // También el enlace de los avisos de seguridad (SecurityNotices)
+              { path: "seguridad", element: <SecuritySection /> },
+              // Las rutas de antes, por si alguien las guardó
+              { path: "contrasena", element: <Navigate to="/cuenta/seguridad" replace /> },
+              { path: "correo", element: <Navigate to="/cuenta/seguridad" replace /> },
+              { path: "sesiones", element: <Navigate to="/cuenta/seguridad" replace /> },
+            ],
+          },
         ],
       },
       {

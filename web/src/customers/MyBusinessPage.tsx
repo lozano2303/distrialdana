@@ -10,7 +10,6 @@ import { formatDate } from "../account/queries";
 import { api, problemOf } from "../api/api";
 import { applyProblem } from "../components/forms";
 import { Alert, Button, ProblemAlert, SelectField, TextField } from "../components/ui";
-import { usePageMeta } from "../layout/usePageMeta";
 import { MunicipalitySearch, municipalityLabel } from "../panel/locations/MunicipalitySearch";
 import { panelStyles } from "../panel/PanelLayout";
 import styles from "./Business.module.css";
@@ -65,14 +64,14 @@ export function statusBadge(status: RegistrationStatus) {
  * dice si existe ni si ya tiene cuenta. Mientras lo revisan puede pedir la verificación rápida.
  */
 export function MyBusinessPage() {
-  usePageMeta({ title: "Mi negocio", noindex: true });
   const registration = useMyRegistration();
   const [editing, setEditing] = useState(false);
 
   const closed = registration.data && (registration.data.status === "rejected" || registration.data.status === "revoked");
   return (
     <div className={styles.page}>
-      <h1>Mi negocio</h1>
+      {/* Va dentro de Mi cuenta, que ya tiene el título de la página */}
+      <h2>Mi negocio</h2>
       {registration.isPending && <p>Cargando…</p>}
       {registration.isError && <ProblemAlert problem={problemOf(registration.error)} />}
       {registration.data === null && (

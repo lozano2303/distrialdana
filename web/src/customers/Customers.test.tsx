@@ -154,6 +154,16 @@ describe("Mi negocio", () => {
     expect(screen.getByRole("heading", { name: "Datos del negocio" })).toBeInTheDocument();
   });
 
+  it("se ve dentro de Mi cuenta, con el menú para volver a las otras secciones", async () => {
+    serve((request) => shared(request) ?? (pathOf(request) === `${API}/me/business-registration` ? json(200, mine) : undefined));
+    renderAt("/mi-negocio");
+
+    // Antes se abría sola, sin el menú lateral ni cómo volver (repaso de las pruebas E2E)
+    const menu = await screen.findByRole("navigation", { name: "Secciones de mi cuenta" });
+    expect(within(menu).getByRole("link", { name: "Mi negocio" })).toHaveAttribute("aria-current", "page");
+    expect(within(menu).getByRole("link", { name: "Mis datos" })).toHaveAttribute("href", "/cuenta/datos");
+  });
+
   it("el personal no entra a Mi negocio", async () => {
     serve(shared, { me: advisor });
     renderAt("/mi-negocio");
