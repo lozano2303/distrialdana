@@ -16,3 +16,7 @@ Thumbs.db
 node_modules/
 dist/
 *.tsbuildinfo
+
+# Resultados crudos de las pruebas de ruptura (series de k6, ~100 MB): se quedan en el equipo
+pruebas-ruptura/*/resultados/
+pruebas-ruptura/*/resultados-antes/

@@ -13,12 +13,15 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import co.distrialdana.platform.ApiException;
 import co.distrialdana.platform.ClientNetwork;
@@ -90,13 +93,16 @@ public class SessionService {
 
 	private final Clock clock;
 
+	private final TransactionTemplate transactions;
+
 	/** Para que un correo inexistente tarde lo mismo que una contraseña mala. */
 	private final String dummyHash;
 
 	SessionService(AppUserRepository users, LoginCredentialsRepository credentials, AccountLockoutRepository lockouts,
 			LoginAttemptRepository attempts, AuthSessionRepository sessions, RefreshTokenRepository refreshTokens,
 			UserRoleRepository userRoles, PasswordEncoder passwordEncoder, AccessTokens accessTokens,
-			ApplicationEventPublisher events, OpenSessions openSessions, Clock clock) {
+			ApplicationEventPublisher events, OpenSessions openSessions, Clock clock,
+			PlatformTransactionManager transactionManager) {
 		this.users = users;
 		this.credentials = credentials;
 		this.lockouts = lockouts;
@@ -109,29 +115,58 @@ public class SessionService {
 		this.events = events;
 		this.openSessions = openSessions;
 		this.clock = clock;
+		this.transactions = new TransactionTemplate(transactionManager);
 		this.dummyHash = passwordEncoder.encode(UUID.randomUUID().toString());
 	}
 
-	@Transactional(noRollbackFor = ApiException.class)
+	/**
+	 * Inicia sesión con correo y contraseña. Argon2 se calcula entre dos transacciones cortas, sin una conexión de la
+	 * base tomada: con la transacción abierta, unos 12 logins por segundo desde muchas IPs tomaban las 10 conexiones y
+	 * se caía también el catálogo (hallazgo F-01 de las pruebas de ruptura).
+	 */
 	public SessionTokens login(String email, String password, RequestOrigin origin) {
+		LoginCandidate candidate = inTransaction(() -> findCandidate(email, origin));
+		boolean matches = passwordEncoder.matches(password, candidate.hash());
+		return inTransaction(() -> concludeLogin(candidate.userId(), matches, email, origin));
+	}
+
+	/** Lo que hace falta para revisar la contraseña: la cuenta, si existe, y su hash (o uno de mentira). */
+	private record LoginCandidate(UUID userId, String hash) {
+	}
+
+	private LoginCandidate findCandidate(String email, RequestOrigin origin) {
 		Instant now = now();
 		requireIpBelowLimit(email, origin, now);
-
 		AppUser user = users.findByEmail(email).orElse(null);
 		if (user == null) {
-			passwordEncoder.matches(password, dummyHash);
+			// El hash de mentira hace que un correo inexistente tarde lo mismo que una contraseña mala
+			return new LoginCandidate(null, dummyHash);
+		}
+		AccountLockout lockout = lockouts.findById(user.getId()).orElse(null);
+		if (lockout != null && lockout.isLocked(now)) {
+			record(user, email, LoginFailureReason.ACCOUNT_LOCKED, origin);
+			throw locked(Duration.between(now, lockout.getLockedUntil()));
+		}
+		String hash = credentials.findById(user.getId()).map(LoginCredentials::getPasswordHash).orElse(dummyHash);
+		return new LoginCandidate(user.getId(), hash);
+	}
+
+	private SessionTokens concludeLogin(UUID userId, boolean matches, String email, RequestOrigin origin) {
+		Instant now = now();
+		AppUser user = userId == null ? null : users.findById(userId).orElse(null);
+		if (user == null) {
 			record(null, email, LoginFailureReason.UNKNOWN_EMAIL, origin);
 			throw invalidCredentials();
 		}
 
+		// Otra vez, con la fila bloqueada (S-04): otro intento pudo bloquear la cuenta mientras se calculaba el hash
 		AccountLockout lockout = lockedCounter(user);
 		if (lockout.isLocked(now)) {
 			record(user, email, LoginFailureReason.ACCOUNT_LOCKED, origin);
 			throw locked(Duration.between(now, lockout.getLockedUntil()));
 		}
 
-		String hash = credentials.findById(user.getId()).map(LoginCredentials::getPasswordHash).orElse(dummyHash);
-		if (!passwordEncoder.matches(password, hash)) {
+		if (!matches) {
 			record(user, email, LoginFailureReason.BAD_PASSWORD, origin);
 			if (lockout.registerFailure(now)) {
 				events.publishEvent(AccountLocked.of(user.getId(), lockout.getLockedUntil()));
@@ -154,6 +189,27 @@ public class SessionService {
 
 		lockout.reset();
 		return openSession(user, email, origin);
+	}
+
+	/**
+	 * Corre el trabajo en una transacción propia que se confirma aunque termine en un ApiException, como
+	 * {@code noRollbackFor}: el intento fallido tiene que quedar guardado. La excepción sale después del commit.
+	 */
+	private <T> T inTransaction(Supplier<T> work) {
+		ApiException[] failure = new ApiException[1];
+		T result = transactions.execute(status -> {
+			try {
+				return work.get();
+			}
+			catch (ApiException ex) {
+				failure[0] = ex;
+				return null;
+			}
+		});
+		if (failure[0] != null) {
+			throw failure[0];
+		}
+		return result;
 	}
 
 	/**

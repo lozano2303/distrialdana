@@ -245,4 +245,13 @@ class SessionControllerTests {
 		assertThat(result.getResponse().getHeader(HttpHeaders.WWW_AUTHENTICATE)).isEqualTo("Bearer");
 	}
 
+	/** Hallazgo F-07 de las pruebas de ruptura: las validaciones sin mensaje propio respondían en inglés. */
+	@Test
+	void aTooLongPasswordIsExplainedInSpanish() {
+		assertThat(login("x".repeat(200), null)).hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.hasPathSatisfying("$.errors[0].message",
+					value -> value.assertThat().asString().doesNotContain("must be").contains("entre"));
+	}
+
 }

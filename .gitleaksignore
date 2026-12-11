@@ -1,3 +1,5 @@
 # Falsos positivos revisados a mano. Formato: commit:archivo:regla:línea (gitleaks).
 # backup-bucket pasaba las llaves de RustFS por variables de entorno, no en claro (corregido en el commit siguiente)
 675457da63d3656a231c6d6bb76f4e21c1a1b49c:infra/compose.yaml:curl-auth-user:121
+# Contraseña equivocada a propósito en el script de carga k6 (pruebas de ruptura), no es un secreto real
+b4d8b4b8a61fdc71379c5cd27be4c85a36fdf393:pruebas-ruptura/2026-12-11/endpoints.json:generic-api-key:11

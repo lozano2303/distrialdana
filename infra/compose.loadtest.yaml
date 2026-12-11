@@ -4,7 +4,8 @@
 #
 #   docker compose --env-file .env -p distrialdana-loadtest -f infra/compose.yaml -f infra/compose.loadtest.yaml up -d api
 #
-# LOADTEST_POSTGRES_CPUS y LOADTEST_API_CPUS prueban otro reparto de la CPU del plan.
+# LOADTEST_POSTGRES_CPUS y LOADTEST_API_CPUS prueban otro reparto de la CPU del plan, y LOADTEST_AUTH_MAX_CONCURRENT
+# otro tope de peticiones de autenticación a la vez.
 # Caddy, el tiempo real y el worker no entran: el catálogo no los usa.
 services:
   postgres:
@@ -42,6 +43,15 @@ services:
   api:
     build: ../backend
     image: distrialdana/backend:loadtest
+    # Si se cae (un crash, un OOM), Docker la vuelve a arrancar (hallazgo F-02 de las pruebas de ruptura).
+    # La imagen no trae curl ni wget: el chequeo usa bash con /dev/tcp, sin instalar nada
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health/liveness HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
     depends_on:
       loadtest-data:
         condition: service_completed_successfully
@@ -58,6 +68,8 @@ services:
       DISTRIALDANA_STORAGE_SECRET_KEY: ${DISTRIALDANA_STORAGE_SECRET_KEY}
       # Todos los usuarios virtuales salen de la misma IP; el límite se prueba aparte (RNF-SEG-11)
       DISTRIALDANA_RATELIMIT_ENABLED: "false"
+      # Peticiones de autenticación a la vez (F-01): LOADTEST_AUTH_MAX_CONCURRENT prueba otro tope
+      DISTRIALDANA_AUTH_BULKHEAD_MAX_CONCURRENT: "${LOADTEST_AUTH_MAX_CONCURRENT:-1}"
     deploy:
       resources:
         limits:

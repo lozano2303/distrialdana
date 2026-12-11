@@ -760,6 +760,16 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description Hay demasiadas peticiones de autenticación a la vez (service_busy). Cada una calcula Argon2, así que tienen un tope; la que no consigue turno en un segundo recibe esta respuesta sin tocar la base. Se reintenta después de Retry-After. */
+        ServiceBusy: {
+            headers: {
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description No hay sesión o el token venció. */
         Unauthorized: {
             headers: {
@@ -876,6 +886,7 @@ export interface operations {
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceBusy"];
         };
     };
     activateAccount: {
@@ -900,6 +911,7 @@ export interface operations {
             };
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceBusy"];
         };
     };
     resendCode: {
@@ -928,6 +940,7 @@ export interface operations {
                 content?: never;
             };
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceBusy"];
         };
     };
     login: {
@@ -962,6 +975,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             423: components["responses"]["Locked"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceBusy"];
         };
     };
     loginWithGoogle: {
@@ -992,9 +1006,10 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
-            /** @description Falta el client ID de Google o Google no responde (google_login_unavailable). */
+            /** @description Falta el client ID de Google o Google no responde (google_login_unavailable), o hay demasiadas peticiones de autenticación a la vez (service_busy, con Retry-After; ver ServiceBusy en _common.yaml). */
             503: {
                 headers: {
+                    "Retry-After": components["headers"]["RetryAfter"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -1074,6 +1089,7 @@ export interface operations {
                 content?: never;
             };
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceBusy"];
         };
     };
     confirmPasswordReset: {
@@ -1101,6 +1117,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceBusy"];
         };
     };
     reauthenticate: {
@@ -1139,6 +1156,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
             423: components["responses"]["Locked"];
+            503: components["responses"]["ServiceBusy"];
         };
     };
     getMe: {
@@ -1293,6 +1311,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["UnprocessableEntity"];
             423: components["responses"]["Locked"];
+            503: components["responses"]["ServiceBusy"];
         };
     };
     requestEmailChange: {
@@ -1324,6 +1343,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["UnprocessableEntity"];
             423: components["responses"]["Locked"];
+            503: components["responses"]["ServiceBusy"];
         };
     };
     confirmEmailChange: {
@@ -1352,6 +1372,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceBusy"];
         };
     };
     acceptPolicies: {

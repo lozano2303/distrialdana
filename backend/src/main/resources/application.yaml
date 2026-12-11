@@ -8,6 +8,9 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/distrialdana}
     username: ${SPRING_DATASOURCE_USERNAME:}
     password: ${SPRING_DATASOURCE_PASSWORD:}
+    hikari:
+      # Con la base caída, mejor un 503 en 3 s que esperar 30 s por una conexión (hallazgo F-04 de las pruebas de ruptura)
+      connection-timeout: 3000
   flyway:
     # Las migraciones las aplica el contenedor de Flyway antes de arrancar,
     # con su propio usuario. La aplicación nunca migra (06-data/migration-strategy.md).
@@ -27,9 +30,18 @@ spring:
     port: ${SPRING_MAIL_PORT:1025}
     username: ${SPRING_MAIL_USERNAME:}
     password: ${SPRING_MAIL_PASSWORD:}
+    # Sin timeouts, JavaMail espera para siempre a un servidor que no contesta (hallazgo F-03 de las pruebas de ruptura)
+    properties:
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
   mvc:
     problemdetails:
       enabled: true
+  web:
+    # Los mensajes de validación sin texto propio salen en español, pida lo que pida el navegador (hallazgo F-07)
+    locale: es
+    locale-resolver: fixed
   modulith:
     events:
       # El Outbox (ADR-002) vive en platform.event_publication, que crea Flyway
@@ -112,3 +124,11 @@ management:
       probability: 1.0
   # Sin endpoint no se envía nada (local y pruebas). En QA y producción:
   #   MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT=http://alloy:4318/v1/traces
+  # Las métricas (Hikari, la JVM, http.server.requests) también van a Alloy, pero solo si se prenden: sin Alloy, el
+  # exportador dejaba un ERROR por minuto en el log (hallazgo F-05 de las pruebas de ruptura). En QA y producción:
+  #   DISTRIALDANA_METRICS_EXPORT_ENABLED=true y DISTRIALDANA_METRICS_EXPORT_URL=http://alloy:4318/v1/metrics
+  otlp:
+    metrics:
+      export:
+        enabled: ${DISTRIALDANA_METRICS_EXPORT_ENABLED:false}
+        url: ${DISTRIALDANA_METRICS_EXPORT_URL:http://localhost:4318/v1/metrics}

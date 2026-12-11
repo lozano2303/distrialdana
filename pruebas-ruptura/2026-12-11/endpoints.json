@@ -1,0 +1,12 @@
+[
+  { "metodo": "GET", "ruta": "/api/v1/catalog/lines", "peso": 15, "grupo": "catalogo" },
+  { "metodo": "GET", "ruta": "/api/v1/catalog/lines/showcase", "peso": 10, "grupo": "catalogo" },
+  { "metodo": "GET", "ruta": "/api/v1/catalog/partners", "peso": 10, "grupo": "catalogo" },
+  { "metodo": "GET", "ruta": "/api/v1/catalog/products?size=20", "peso": 15, "grupo": "catalogo" },
+  { "metodo": "GET", "ruta": "/api/v1/catalog/products?q=galletas", "nombre": "/api/v1/catalog/products?q", "peso": 12, "grupo": "catalogo" },
+  { "metodo": "GET", "ruta": "/api/v1/catalog/product-pages/{slug}", "peso": 18, "grupo": "catalogo" },
+  { "metodo": "GET", "ruta": "/api/v1/security/legal-documents/current", "peso": 5, "grupo": "catalogo" },
+  { "metodo": "POST", "ruta": "/api/v1/security/auth/login", "peso": 15, "grupo": "auth",
+    "headers": { "X-Requested-With": "XMLHttpRequest" },
+    "cuerpo": { "email": "noexiste-{rnd}@example.com", "password": "clave-equivocada-123" } }
+]
