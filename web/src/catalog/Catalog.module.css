@@ -205,6 +205,8 @@
 
 .partnerMain {
   min-width: 0;
+  /* En el celular, la fila de líneas va antes de los productos, justo debajo de la de aliados */
+  order: 1;
 }
 
 .partnerSearch {
@@ -242,7 +244,9 @@
 
 .partnerNav a,
 .lineNav a {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -265,25 +269,58 @@
   font-weight: 600;
 }
 
-.lineNav {
+/* En el celular, las líneas van en otra fila igual a la de aliados (F.2 del repaso de las pruebas E2E) */
+.lineNav ul {
+  overflow-x: auto;
+  padding-bottom: var(--space-2);
+  scrollbar-width: thin;
+}
+
+.lineNav .sideTitle {
   display: none;
 }
 
+.navLogo {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 2px;
+  background: #fff;
+  border-radius: var(--radius-sm);
+}
+
+.navLogo img,
+.navLogo svg {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
 @media (min-width: 1100px) {
+  .partnerMain {
+    order: 0;
+  }
+
   .partnerLayout {
     grid-template-columns: 200px minmax(0, 1fr) 170px;
     align-items: start;
     gap: var(--space-6);
   }
 
+  /* Fijas por debajo del encabezado, que también es fijo y mide unos 70 px (E.8 del repaso: se metían debajo) */
   .partnerNav,
   .lineNav {
-    display: block;
     position: sticky;
-    top: var(--space-6);
+    top: calc(70px + var(--space-4));
+    max-height: calc(100vh - 70px - var(--space-8));
+    overflow-y: auto;
   }
 
-  .partnerNav .sideTitle {
+  .partnerNav .sideTitle,
+  .lineNav .sideTitle {
     display: block;
   }
 

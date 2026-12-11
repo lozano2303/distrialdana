@@ -35,7 +35,7 @@ const dulcera = {
   isActive: true,
   brands: [brand(70, "Marca Kiwi"), brand(71, "Marca Mango")],
 };
-const confitero = { partnerId: 9, name: "Aliado Confitero", code: null, lineId: 1, logoFileId: null, logoUrl: null, description: null, isActive: true, brands: [brand(90, "Marca Coco")] };
+const confitero = { partnerId: 9, name: "Aliado Confitero", code: null, lineId: 1, logoFileId: null, logoUrl: "https://example.com/confitero.webp", description: null, isActive: true, brands: [brand(90, "Marca Coco")] };
 const granero = { partnerId: 8, name: "Aliado Granero", code: null, lineId: 2, logoFileId: null, logoUrl: null, description: null, isActive: true, brands: [brand(80, "Marca Trigo")] };
 
 type SummaryExtra = Partial<{
@@ -293,6 +293,8 @@ describe("Catálogo público (HU-CAT-001 a 003)", () => {
     expect(partners.getByRole("link", { name: "Aliado Dulcero" })).toHaveAttribute("aria-current", "page");
     expect(partners.getByRole("link", { name: "Aliado Confitero" })).toHaveAttribute("href", "/aliados/9");
     expect(partners.queryByRole("link", { name: "Aliado Granero" })).not.toBeInTheDocument();
+    // Cada aliado con su logo pequeño, que ya viene en /partners (repaso de las pruebas E2E, E.8)
+    expect(partners.getByRole("link", { name: "Aliado Confitero" }).querySelector("img")).toHaveAttribute("src", "https://example.com/confitero.webp");
 
     await userEvent.click(await screen.findByRole("button", { name: "Galletería 10" }));
     await userEvent.click(within(screen.getByRole("group", { name: "Marcas" })).getByRole("button", { name: "Marca Mango" }));

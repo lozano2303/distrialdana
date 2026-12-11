@@ -75,6 +75,19 @@
   box-shadow: var(--shadow-md);
 }
 
+/* En el celular la campana no queda pegada al borde: alineado a ella, el panel se salía por la izquierda.
+   Aquí va fijo, a lo ancho de la pantalla y por debajo del encabezado, que mide unos 70 px (repaso E2E). */
+@media (max-width: 640px) {
+  .panel {
+    position: fixed;
+    top: calc(70px + var(--space-2));
+    left: var(--space-4);
+    right: var(--space-4);
+    width: auto;
+    max-height: calc(100vh - 70px - var(--space-8));
+  }
+}
+
 .panelHeader {
   position: sticky;
   top: 0;
