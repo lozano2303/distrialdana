@@ -1,10 +1,10 @@
 # Distrialdana
 
-Código de la plataforma Distrialdana (fase 2): backend y web en un solo repositorio. La app de campo vendrá aquí mismo.
+Código de la plataforma Distrialdana (fase 2): backend, web y app de campo en un solo repositorio.
 
 El diseño (contexto, requisitos, arquitectura, modelos de datos y contratos de la API) está en [distrialdana-docs](https://github.com/lozano2303/distrialdana-docs). Si el código cambia una regla del negocio, un contrato o el modelo de datos, el documento cambia en el mismo trabajo.
 
-> **Estado:** en construcción, sin publicar. El backend tiene Security, Ubicaciones, Archivos, Avisos, Tiempo real y Catálogo (público y administración); la web tiene el sitio, el catálogo, la cuenta, el panel (usuarios, auditoría, agencias y catálogo) y la campana con el aviso al instante. Faltan clientes, la importación del ERP, cotizaciones y lo demás del roadmap, y la app de campo todavía no existe.
+> **Estado:** en construcción, sin publicar. El backend tiene Security, Ubicaciones, Archivos, Avisos, Tiempo real, Catálogo (público y administración), Clientes y la importación de reportes del ERP; la web tiene el sitio, el catálogo, la cuenta, el registro del negocio, el panel (usuarios, auditoría, agencias, catálogo, clientes y ERP) y la campana con el aviso al instante; la app de campo tiene el catálogo, con y sin internet. Faltan cotizaciones y lo demás del roadmap. Lo que se probó de cada versión está en `qa-reports/`.
 
 ---
 
@@ -17,9 +17,10 @@ El diseño (contexto, requisitos, arquitectura, modelos de datos y contratos de 
 | `app/` | App de campo para asesores y mercaderistas: el catálogo sin precios (ADR-013) | Expo (React Native) |
 | `packages/` | Código compartido: el cliente de la API (`api-client`) y los colores de la marca (`tokens`) | TypeScript |
 | `infra/` | Docker Compose de local y de pruebas de carga. El de producción y el Caddyfile todavía no existen | |
+| `qa-reports/` | Qué se probó en cada versión y con qué resultado | Markdown |
 | `load-tests/` | Pruebas de carga | k6 |
 
-La app ya tiene ingresar, la restricción por rol, Cuenta y el catálogo con internet. El catálogo sin internet (ADR-009) llega con las Descargas.
+La app ya tiene ingresar, la restricción por rol, Cuenta y el catálogo con internet y sin internet (ADR-009), desde Descargas.
 
 La base de datos es PostgreSQL 18 y sus migraciones se manejan con Flyway, en `backend/src/main/resources/db/`.
 
