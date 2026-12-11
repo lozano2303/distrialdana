@@ -157,7 +157,9 @@ function PartnerNav({ line, partners, currentId }: { line: Line; partners: Partn
         {partners.map((p) => (
           <li key={p.partnerId}>
             <Link to={`/aliados/${p.partnerId}`} aria-current={p.partnerId === currentId ? "page" : undefined}>
-              {p.name}
+              {/* El logo ya viene en /partners: no pide nada más (E.8 del repaso de las pruebas E2E) */}
+              <span className={styles.navLogo}>{p.logoUrl ? <img src={p.logoUrl} alt="" loading="lazy" /> : <PlaceholderImage />}</span>
+              <span>{p.name}</span>
             </Link>
           </li>
         ))}
@@ -166,7 +168,7 @@ function PartnerNav({ line, partners, currentId }: { line: Line; partners: Partn
   );
 }
 
-/** Las tres líneas, solo desde 1100 px: por debajo ya están en las migas de pan y en el menú. */
+/** Las tres líneas: a la derecha desde 1100 px y, por debajo, en una fila bajo la de aliados (F.2 del repaso). */
 function LineNav({ lines, currentId }: { lines: Line[]; currentId: number }) {
   return (
     <nav aria-label="Líneas del catálogo" className={styles.lineNav}>
