@@ -229,4 +229,19 @@ class PasswordResetServiceTests {
 		verify(emails, times(1)).sendPasswordResetCode(eq(email), eq("Laura"), anyString());
 	}
 
+	/** Hallazgo S-03: sin un código correcto nadie averigua cuál es la contraseña de una cuenta. */
+	@Test
+	void aWrongCodeNeverRevealsThatThePasswordIsTheCurrentOne() {
+		UUID userId = createUser("active", true);
+		requestCode();
+
+		ApiException wrong = failure(() -> reset.confirmReset(email, "no-es", PASSWORD));
+
+		assertThat(wrong.getCode()).isEqualTo("invalid_code");
+		// Y el intento cuenta para el tope de 5
+		assertThat(jdbc.queryForObject("select attempts from security.verification_code where app_user_id = ?",
+				Integer.class, userId))
+			.isEqualTo(1);
+	}
+
 }

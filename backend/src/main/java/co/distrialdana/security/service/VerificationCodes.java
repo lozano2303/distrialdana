@@ -31,9 +31,13 @@ class VerificationCodes {
 
 	private final PasswordEncoder passwordEncoder;
 
+	/** Contra qué comparar cuando no hay código: así la respuesta tarda lo mismo que con uno equivocado. */
+	private final String dummyHash;
+
 	VerificationCodes(VerificationCodeRepository codes, PasswordEncoder passwordEncoder) {
 		this.codes = codes;
 		this.passwordEncoder = passwordEncoder;
+		this.dummyHash = passwordEncoder.encode(newCode());
 	}
 
 	/** Emite un código nuevo e invalida los anteriores del mismo propósito. Devuelve el código para el correo. */
@@ -46,29 +50,53 @@ class VerificationCodes {
 		for (VerificationCode previous : codes.findByAppUserAndPurposeAndUsedAtIsNull(user, purpose)) {
 			previous.expire(now);
 		}
-		String code = "%06d".formatted(random.nextInt(CODE_BOUND));
+		String code = newCode();
 		codes.save(new VerificationCode(user, purpose, passwordEncoder.encode(code), targetEmail, now.plus(VALIDITY),
 				origin.ipAddress()));
 		return code;
 	}
 
 	/**
-	 * Gasta el código si es correcto y lo devuelve, por si trae el correo de destino. Si no, suma un intento y lanza invalid_code: quien llama no debe deshacer la
-	 * transacción, para que el intento quede guardado.
+	 * Hace el mismo cálculo que {@link #issue} sin emitir nada. Lo usa quien responde igual aunque no haya a quién
+	 * mandarle un código: sin esto, el tiempo de respuesta delata qué correos tienen cuenta (hallazgo S-02).
+	 */
+	void pretendToIssue() {
+		passwordEncoder.encode(newCode());
+	}
+
+	/**
+	 * Gasta el código si es correcto y lo devuelve, por si trae el correo de destino. Si no, suma un intento y lanza
+	 * invalid_code: quien llama no debe deshacer la transacción, para que el intento quede guardado.
 	 */
 	VerificationCode consume(AppUser user, VerificationPurpose purpose, String code, Instant now) {
-		VerificationCode stored = codes.findFirstByAppUserAndPurposeAndUsedAtIsNullOrderByCreatedAtDescIdDesc(user, purpose)
-			.filter(found -> found.isUsable(now))
-			.orElseThrow(VerificationCodes::invalidCode);
-		if (!passwordEncoder.matches(code, stored.getCodeHash())) {
-			stored.registerFailedAttempt();
-			throw invalidCode();
-		}
+		VerificationCode stored = check(user, purpose, code, now);
 		stored.markUsed(now);
 		return stored;
 	}
 
-	static ApiException invalidCode() {
+	/** Como {@link #consume}, pero sin gastarlo: quien llama lo marca como usado cuando termina sus revisiones. */
+	VerificationCode check(AppUser user, VerificationPurpose purpose, String code, Instant now) {
+		VerificationCode stored = codes.findFirstByAppUserAndPurposeAndUsedAtIsNullOrderByCreatedAtDescIdDesc(user, purpose)
+			.filter(found -> found.isUsable(now))
+			.orElseThrow(() -> rejectWithoutCode(code));
+		if (!passwordEncoder.matches(code, stored.getCodeHash())) {
+			stored.registerFailedAttempt();
+			throw invalidCode();
+		}
+		return stored;
+	}
+
+	/** El error cuando no hay cuenta o no hay código vigente, después del mismo cálculo que con un código equivocado. */
+	ApiException rejectWithoutCode(String code) {
+		passwordEncoder.matches(code, dummyHash);
+		return invalidCode();
+	}
+
+	private String newCode() {
+		return "%06d".formatted(random.nextInt(CODE_BOUND));
+	}
+
+	private static ApiException invalidCode() {
 		return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "invalid_code", "El código no sirve",
 				"El código no es válido o ya venció. Pide uno nuevo.");
 	}

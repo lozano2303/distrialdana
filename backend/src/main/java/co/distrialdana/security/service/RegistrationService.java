@@ -111,6 +111,9 @@ public class RegistrationService {
 		List<LegalDocument> accepted = requireAllCurrentDocuments(command.acceptedDocumentIds(), now);
 
 		if (users.findByEmail(command.email()).isPresent()) {
+			// Los mismos dos hashes que una cuenta nueva (contraseña y código): el tiempo tampoco delata el correo
+			passwordEncoder.encode(command.password());
+			codes.pretendToIssue();
 			emails.sendAlreadyRegistered(command.email());
 			return;
 		}
@@ -142,7 +145,7 @@ public class RegistrationService {
 		Instant now = now();
 		AppUser user = users.findByEmail(email)
 			.filter(found -> PENDING_ACTIVATION.equals(found.getStatus().getCode()))
-			.orElseThrow(VerificationCodes::invalidCode);
+			.orElseThrow(() -> codes.rejectWithoutCode(code));
 		codes.consume(user, VerificationPurpose.ACCOUNT_ACTIVATION, code, now);
 
 		UserStatus active = status(ACTIVE);
@@ -150,13 +153,14 @@ public class RegistrationService {
 		statusHistory.save(new UserStatusHistory(user, active, null, "Activó la cuenta con el código del correo"));
 	}
 
-	/** Emite un código nuevo e invalida los anteriores. Si la cuenta no existe o ya está activa, no hace nada. */
+	/** Emite un código nuevo e invalida los anteriores. Si la cuenta no existe o ya está activa, no envía nada. */
 	@Transactional
 	public void resendActivationCode(String email, RequestOrigin origin) {
 		Instant now = now();
 		Optional<AppUser> pending = users.findByEmail(email)
 			.filter(found -> PENDING_ACTIVATION.equals(found.getStatus().getCode()));
 		if (pending.isEmpty()) {
+			codes.pretendToIssue();
 			return;
 		}
 		AppUser user = pending.get();
