@@ -650,4 +650,16 @@ class CatalogControllerTests {
 			.hasStatus(HttpStatus.UNAUTHORIZED);
 	}
 
+	/** Hallazgo F-06 de las pruebas de ruptura: un parámetro mal escrito decía que el cuerpo no era JSON. */
+	@Test
+	void aBadParameterSaysWhichOne() {
+		assertThat(mvc.get().uri(BASE + "/products?size=abc").exchange()).hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.hasPathSatisfying("$.code", value -> value.assertThat().isEqualTo("invalid_parameter"))
+			.hasPathSatisfying("$.detail", value -> value.assertThat().asString().contains("size"));
+		assertThat(mvc.get().uri(BASE + "/products/no-es-uuid").exchange()).hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.hasPathSatisfying("$.code", value -> value.assertThat().isEqualTo("invalid_parameter"));
+	}
+
 }

@@ -6,6 +6,8 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
@@ -13,10 +15,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import co.distrialdana.platform.ApiException;
@@ -26,6 +30,8 @@ import co.distrialdana.platform.ApiException;
 class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
 	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+	private static final int DATABASE_RETRY_AFTER_SECONDS = 5;
 
 	@ExceptionHandler(ApiException.class)
 	ResponseEntity<ProblemDetail> handleApiException(ApiException ex) {
@@ -57,6 +63,23 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return conflict();
 	}
 
+	/**
+	 * La base no responde: el pool no consiguió conexión en su tiempo (3 s). Es pasajero, así que 503 con Retry-After en
+	 * vez de 500 (hallazgo F-04 de las pruebas de ruptura). El detalle de la base no sale de la API.
+	 */
+	@ExceptionHandler({ CannotCreateTransactionException.class, DataAccessResourceFailureException.class })
+	ResponseEntity<ProblemDetail> handleDatabaseUnavailable(Exception ex) {
+		log.warn("La base no respondió: {}", ex.getClass().getSimpleName());
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+				"Tenemos un problema momentáneo. Intenta de nuevo en unos segundos.");
+		problem.setTitle("El servicio no está disponible");
+		problem.setType(type("service_unavailable"));
+		problem.setProperty("code", "service_unavailable");
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+			.header(HttpHeaders.RETRY_AFTER, String.valueOf(DATABASE_RETRY_AFTER_SECONDS))
+			.body(problem);
+	}
+
 	private static ResponseEntity<ProblemDetail> conflict() {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
 				"Otro cambio llegó primero o ya existe un registro igual. Vuelve a cargar e inténtalo de nuevo.");
@@ -79,6 +102,23 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 			.map(error -> Map.of("field", error.getField(), "message", String.valueOf(error.getDefaultMessage())))
 			.toList();
 		problem.setProperty("errors", errors);
+		return ResponseEntity.badRequest().body(problem);
+	}
+
+	/**
+	 * Un parámetro de la ruta o de la consulta que no se puede convertir (?size=abc, un UUID mal escrito). Antes salía
+	 * como "el cuerpo no es JSON", aunque la petición no tuviera cuerpo (hallazgo F-06 de las pruebas de ruptura).
+	 */
+	@Override
+	protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException ex, HttpHeaders headers,
+			HttpStatusCode status, WebRequest request) {
+		String name = ex instanceof MethodArgumentTypeMismatchException mismatch ? mismatch.getName()
+				: ex.getPropertyName();
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+				name == null ? "Un parámetro no es válido." : "El parámetro " + name + " no es válido.");
+		problem.setTitle("Un parámetro no es válido");
+		problem.setType(type("invalid_parameter"));
+		problem.setProperty("code", "invalid_parameter");
 		return ResponseEntity.badRequest().body(problem);
 	}
 
