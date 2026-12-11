@@ -1,4 +1,4 @@
-// Grafana Alloy: recibe las trazas de los tres procesos y decide al final de cada una cuáles se quedan (TD-017).
+// Grafana Alloy: recibe las trazas y las métricas de los tres procesos y decide al final de cada una cuáles se quedan (TD-017).
 // 13-operations/observability.md#trazas
 // En local escribe en su propio registro las trazas que se quedan (docker compose logs alloy).
 // En QA y producción el exportador de abajo pasa a ser el de Grafana Cloud (TD-008).
@@ -9,14 +9,16 @@ otelcol.receiver.otlp "default" {
   }
 
   output {
-    traces = [otelcol.processor.tail_sampling.default.input]
+    traces  = [otelcol.processor.tail_sampling.default.input]
+    // Las métricas no se muestrean: van directo al lote (hallazgo F-05 de las pruebas de ruptura)
+    metrics = [otelcol.processor.batch.default.input]
   }
 }
 
 // Una traza se queda si cumple cualquiera de las reglas.
 otelcol.processor.tail_sampling "default" {
   // Cuánto espera desde el primer span antes de decidir. Debe ser mayor que la petición más lenta: sin base, una
-  // petición tarda los 30 s de espera de Hikari, y si el span de la petición llega después de decidir, se pierde
+  // petición tarda los 3 s de espera de Hikari (antes 30 s), y si el span de la petición llega después de decidir, se pierde
   decision_wait = "60s"
 
   // Todas las que fallan: respuesta 5xx (outcome lo pone Micrometer en cada petición)...
@@ -61,7 +63,8 @@ otelcol.processor.tail_sampling "default" {
 
 otelcol.processor.batch "default" {
   output {
-    traces = [otelcol.exporter.debug.default.input]
+    traces  = [otelcol.exporter.debug.default.input]
+    metrics = [otelcol.exporter.debug.default.input]
   }
 }
 

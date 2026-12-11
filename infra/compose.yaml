@@ -9,6 +9,8 @@ services:
   postgres:
     build: ./postgres
     image: distrialdana/postgres:pgbackrest
+    # Vuelve sola si se cae o si se reinicia Docker (hallazgo F-02 de las pruebas de ruptura)
+    restart: unless-stopped
     # El WAL se archiva con pgBackRest solo si POSTGRES_ARCHIVE_MODE=on (en local, apagado por defecto)
     command:
       - postgres
@@ -83,6 +85,8 @@ services:
   # Archivos compatibles con S3 (ADR-011). API en el 9000 y consola en http://localhost:9001
   rustfs:
     image: rustfs/rustfs:1.0.7
+    # Vuelve sola si se cae o si se reinicia Docker (hallazgo F-02 de las pruebas de ruptura)
+    restart: unless-stopped
     environment:
       RUSTFS_ACCESS_KEY: ${DISTRIALDANA_STORAGE_ACCESS_KEY}
       RUSTFS_SECRET_KEY: ${DISTRIALDANA_STORAGE_SECRET_KEY}
@@ -131,6 +135,8 @@ services:
   # Atrapa los correos en local: nada sale a internet. Se ven en http://localhost:8025
   mailpit:
     image: axllent/mailpit:v1.34.1
+    # Vuelve sola si se cae o si se reinicia Docker (hallazgo F-02 de las pruebas de ruptura)
+    restart: unless-stopped
     ports:
       - "1025:1025"
       - "8025:8025"
