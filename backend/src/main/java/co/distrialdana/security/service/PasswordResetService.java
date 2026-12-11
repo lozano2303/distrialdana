@@ -16,6 +16,7 @@ import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.SessionRevokeReason;
 import co.distrialdana.security.persistence.UserProfile;
 import co.distrialdana.security.persistence.UserProfileRepository;
+import co.distrialdana.security.persistence.VerificationCode;
 import co.distrialdana.security.persistence.VerificationPurpose;
 
 /**
@@ -60,11 +61,12 @@ public class PasswordResetService {
 		this.clock = clock;
 	}
 
-	/** Envía el código si la cuenta existe y está activa. Si no, no hace nada y responde igual. */
+	/** Envía el código si la cuenta existe y está activa. Si no, no envía nada y responde igual. */
 	@Transactional
 	public void requestReset(String email, RequestOrigin origin) {
 		Optional<AppUser> active = activeUser(email);
 		if (active.isEmpty()) {
+			codes.pretendToIssue();
 			return;
 		}
 		AppUser user = active.get();
@@ -76,15 +78,19 @@ public class PasswordResetService {
 	/**
 	 * Cambia la contraseña con el código. Un código equivocado suma un intento y ese intento se guarda aunque la
 	 * respuesta sea un error.
+	 * <p>
+	 * El código se revisa antes que la contraseña: si no, con un código inventado {@code password_recently_used} le
+	 * confirmaba a cualquiera cuál es la contraseña de una cuenta, sin gastar intentos ni bloquearla (hallazgo S-03).
 	 */
 	@Transactional(noRollbackFor = ApiException.class)
 	public void confirmReset(String email, String code, String newPassword) {
 		Instant now = now();
-		AppUser user = activeUser(email).orElseThrow(VerificationCodes::invalidCode);
+		AppUser user = activeUser(email).orElseThrow(() -> codes.rejectWithoutCode(code));
 
-		// Primero la contraseña: si se repite, el código no se gasta y la persona puede intentar con otra
+		VerificationCode checked = codes.check(user, VerificationPurpose.PASSWORD_RESET, code, now);
+		// Si la contraseña se repite, el código no se gasta y la persona puede intentar con otra
 		passwords.requireNotRecent(user, newPassword);
-		codes.consume(user, VerificationPurpose.PASSWORD_RESET, code, now);
+		checked.markUsed(now);
 
 		// Si entraba solo con Google, ahora también tiene contraseña
 		passwords.apply(user, newPassword, now);

@@ -79,6 +79,7 @@ public class AccountChangeService {
 					"Escribe un correo distinto al que tienes hoy.");
 		}
 		if (users.findByEmail(newEmail).isPresent()) {
+			codes.pretendToIssue();
 			emails.sendEmailInUse(newEmail);
 			return;
 		}
