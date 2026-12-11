@@ -1,27 +1,51 @@
 package co.distrialdana.security.mail;
 
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import co.distrialdana.security.service.AccountEmailSender;
 
 /**
- * Envía los correos de la cuenta con Spring Mail: en local llegan a Mailpit. Estos se envían en el momento y
- * no pasan por la cola de notificaciones: así los códigos nunca quedan guardados. Los avisos (por ejemplo, "tu
- * contraseña cambió") sí salen de esa cola.
+ * Envía los correos de la cuenta con Spring Mail: en local llegan a Mailpit. No pasan por la cola de
+ * notificaciones: así los códigos nunca quedan guardados. Los avisos (por ejemplo, "tu contraseña cambió") sí salen de
+ * esa cola.
+ * <p>
+ * Salen después del commit y en otro hilo (hallazgo F-03 de las pruebas de ruptura): antes salían dentro de la
+ * transacción, y si el servidor de correo fallaba la petición respondía 500 y se deshacía, o se quedaba esperando con
+ * la conexión de la base tomada. Si el correo falla, queda en el log y la persona pide otro código.
  */
 @Component
 class MailAccountEmailSender implements AccountEmailSender {
+
+	private static final Logger log = LoggerFactory.getLogger(MailAccountEmailSender.class);
 
 	private final JavaMailSender mailSender;
 
 	private final String from;
 
+	private final Executor executor;
+
+	@Autowired
 	MailAccountEmailSender(JavaMailSender mailSender, @Value("${distrialdana.mail.from}") String from) {
+		// Hilos virtuales: cada correo espera la red a lo sumo los timeouts de spring.mail (5 s)
+		this(mailSender, from, Executors.newVirtualThreadPerTaskExecutor());
+	}
+
+	MailAccountEmailSender(JavaMailSender mailSender, String from, Executor executor) {
 		this.mailSender = mailSender;
 		this.from = from;
+		this.executor = executor;
 	}
 
 	@Override
@@ -100,7 +124,29 @@ class MailAccountEmailSender implements AccountEmailSender {
 		message.setTo(to);
 		message.setSubject(subject);
 		message.setText(text);
-		mailSender.send(message);
+		Runnable deliver = () -> deliver(message);
+		if (TransactionSynchronizationManager.isSynchronizationActive()) {
+			// Si la transacción se deshace, el correo no sale
+			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+				@Override
+				public void afterCommit() {
+					executor.execute(deliver);
+				}
+			});
+		}
+		else {
+			executor.execute(deliver);
+		}
+	}
+
+	private void deliver(SimpleMailMessage message) {
+		try {
+			mailSender.send(message);
+		}
+		catch (MailException ex) {
+			// Sin el destinatario ni el texto en el log: el texto puede traer un código
+			log.warn("No salió el correo \"{}\": {}", message.getSubject(), ex.getMessage());
+		}
 	}
 
 }
