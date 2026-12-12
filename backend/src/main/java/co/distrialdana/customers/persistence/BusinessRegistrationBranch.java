@@ -49,6 +49,10 @@ public class BusinessRegistrationBranch {
 	@Column(name = "customer_id")
 	private UUID customerId;
 
+	/** Por qué la deshabilitó un administrador; null si está habilitada. La escribe CustomerBranchService. */
+	@Column(name = "disabled_reason", insertable = false, updatable = false)
+	private String disabledReason;
+
 	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
@@ -101,6 +105,10 @@ public class BusinessRegistrationBranch {
 
 	public UUID getCustomerId() {
 		return customerId;
+	}
+
+	public String getDisabledReason() {
+		return disabledReason;
 	}
 
 }

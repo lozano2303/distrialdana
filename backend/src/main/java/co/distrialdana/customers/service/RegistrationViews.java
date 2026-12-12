@@ -16,7 +16,8 @@ public final class RegistrationViews {
 	}
 
 	public record MyBranchView(long branchId, String address, String neighborhood, int municipalityId,
-			BigDecimal latitude, BigDecimal longitude, UUID customerId, Integer agencyId, boolean canReserve) {
+			BigDecimal latitude, BigDecimal longitude, UUID customerId, Integer agencyId, boolean canReserve,
+			boolean disabled, String disabledReason) {
 	}
 
 	public record MyRegistrationView(UUID registrationId, String status, String businessName,
@@ -34,7 +35,8 @@ public final class RegistrationViews {
 
 	/**
 	 * Mientras no esté aprobado, ninguna sucursal puede reservar. Aprobado, cada sucursal trae su cliente, su agencia y
-	 * si ese cliente puede reservar ({@code states}, solo de los registros aprobados).
+	 * si ese cliente puede reservar ({@code states}, solo de los registros aprobados). Una deshabilitada, nunca
+	 * (HU-CUS-007).
 	 */
 	static MyRegistrationView mine(BusinessRegistration registration, Map<UUID, CustomerState> states) {
 		return new MyRegistrationView(registration.getId(), registration.getStatus().name(),
@@ -51,7 +53,8 @@ public final class RegistrationViews {
 	private static MyBranchView mine(BusinessRegistrationBranch branch, CustomerState state) {
 		return new MyBranchView(branch.getId(), branch.getAddress(), branch.getNeighborhood(),
 				branch.getMunicipalityId(), branch.getLatitude(), branch.getLongitude(), branch.getCustomerId(),
-				state == null ? null : state.agencyId(), state != null && state.canReserve());
+				state == null ? null : state.agencyId(), state != null && state.canReserve() && branch.getDisabledReason() == null,
+				branch.getDisabledReason() != null, branch.getDisabledReason());
 	}
 
 }

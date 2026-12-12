@@ -16,6 +16,9 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
+
 import co.distrialdana.customers.service.ReviewViews.PageInfo;
 import co.distrialdana.locations.Municipalities;
 import co.distrialdana.platform.ApiException;
@@ -52,6 +55,20 @@ public class CustomerQueryService {
 			items = List.copyOf(items);
 		}
 
+	}
+
+	/** La sucursal del registro aprobado y si un administrador la deshabilitó (HU-CUS-007). */
+	public record BranchState(long branchId, boolean disabled, String disabledReason) {
+	}
+
+	/** La cuenta de la plataforma y cuántas sucursales tiene, en total y habilitadas; solo para el administrador (HU-CUS-006). */
+	public record AccountRef(UUID userId, int branchCount, int enabledBranchCount) {
+	}
+
+	/** La ficha de un cliente. Sin cuenta, {@code branch} y {@code account} no salen. */
+	public record CustomerDetail(@JsonUnwrapped CustomerView customer,
+			@JsonInclude(JsonInclude.Include.NON_NULL) BranchState branch,
+			@JsonInclude(JsonInclude.Include.NON_NULL) AccountRef account) {
 	}
 
 	/** Los filtros de la búsqueda; los que vienen en null no filtran. */
@@ -135,10 +152,30 @@ public class CustomerQueryService {
 		return new CustomerPage(items, new PageInfo(page, size, total, (total + size - 1) / size));
 	}
 
+	/** La ficha, con su sucursal y, solo si {@code withAccount}, la cuenta a la que pertenece. */
 	@Transactional(readOnly = true)
-	public Optional<CustomerView> find(UUID customerId) {
-		return withMunicipalityNames(jdbc.query(SELECT + " where c.customer_id = :id",
-				new MapSqlParameterSource("id", customerId), (rs, n) -> view(rs))).stream().findFirst();
+	public Optional<CustomerDetail> find(UUID customerId, boolean withAccount) {
+		MapSqlParameterSource params = new MapSqlParameterSource("id", customerId);
+		Optional<CustomerView> customer = withMunicipalityNames(
+				jdbc.query(SELECT + " where c.customer_id = :id", params, (rs, n) -> view(rs)))
+			.stream()
+			.findFirst();
+		return customer.map(found -> jdbc.query("""
+				select b.business_registration_branch_id, b.disabled_reason, r.app_user_id,
+				       (select count(*) from customers.business_registration_branch o
+				        where o.business_registration_id = r.business_registration_id) as branch_count,
+				       (select count(*) from customers.business_registration_branch o
+				        where o.business_registration_id = r.business_registration_id
+				          and o.disabled_at is null) as enabled_branch_count
+				from customers.business_registration_branch b
+				join customers.business_registration r using (business_registration_id)
+				where b.customer_id = :id and r.status = 'approved'""", params, (rs, n) -> {
+			String reason = rs.getString("disabled_reason");
+			return new CustomerDetail(found,
+					new BranchState(rs.getLong("business_registration_branch_id"), reason != null, reason),
+					withAccount ? new AccountRef(rs.getObject("app_user_id", UUID.class), rs.getInt("branch_count"),
+							rs.getInt("enabled_branch_count")) : null);
+		}).stream().findFirst().orElseGet(() -> new CustomerDetail(found, null, null)));
 	}
 
 	/** Los nombres de los municipios los da locations, por su interfaz pública. */

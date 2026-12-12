@@ -20,6 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
+import co.distrialdana.customers.BusinessBranchDisabled;
+import co.distrialdana.customers.BusinessBranchEnabled;
 import co.distrialdana.customers.BusinessRegistrationApproved;
 import co.distrialdana.customers.BusinessRegistrationRejected;
 import co.distrialdana.customers.BusinessRegistrationSubmitted;
@@ -184,6 +186,23 @@ class CustomersNoticesTests {
 			.untilAsserted(() -> assertThat(bodies(user, "business_registration_rejected")).containsExactly(
 					"No pudimos aprobar Tienda de Ejemplo. Motivo: El documento no corresponde al negocio. "
 							+ "Si crees que es un error, escríbenos desde Contacto."));
+	}
+
+	@Test
+	void theOwnerHearsWhyABranchWasDisabledAndWhenItIsBack() {
+		UUID user = customer();
+		tx.executeWithoutResult(t -> {
+			events.publishEvent(BusinessBranchDisabled.of(UUID.randomUUID(), user, UUID.randomUUID(), "Calle 1 # 2-3",
+					"La tienda cerró."));
+			events.publishEvent(BusinessBranchEnabled.of(UUID.randomUUID(), user, UUID.randomUUID(), "Calle 1 # 2-3"));
+		});
+
+		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+			assertThat(bodies(user, "business_branch_disabled")).containsExactly(
+					"Ya no puedes pedir desde Calle 1 # 2-3. Motivo: La tienda cerró. Si crees que es un error, escríbele a tu asesor.");
+			assertThat(bodies(user, "business_branch_enabled"))
+				.containsExactly("Habilitamos Calle 1 # 2-3: ya puedes pedir desde ella.");
+		});
 	}
 
 }
