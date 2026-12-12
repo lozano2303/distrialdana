@@ -1,17 +1,17 @@
-import type { Problem } from "@distrialdana/api-client";
-import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { formatDate } from "../../account/queries";
 import { api, problemOf } from "../../api/api";
-import { Alert, Button, ProblemAlert, SelectField, TextAreaField, TextField } from "../../components/ui";
+import { Alert, Button, ProblemAlert, SelectField, TextField } from "../../components/ui";
 import styles from "../../customers/Business.module.css";
 import { statusBadge } from "../../customers/MyBusinessPage";
-import { useCoverageNames, useRegistration, type ErpCustomer, type RegistrationReview } from "../../customers/queries";
+import { useCoverageNames, useRegistration, type RegistrationReview } from "../../customers/queries";
 import { useSession } from "../../session/SessionProvider";
 import { hasAnyRole } from "../access";
 import { panelStyles } from "../PanelLayout";
+import { CHANGE_TYPE_LABEL, useBusinessChangeList } from "./changeQueries";
+import { ErpCustomerOptions, ErpFacts, RejectPanel, useReviewAction } from "./reviewParts";
 
 const FIELD_LABEL: Record<string, string> = {
   address: "dirección",
@@ -50,7 +50,6 @@ export function RegistrationReviewPage() {
 }
 
 function Review({ review, etag }: { review: RegistrationReview; etag: string }) {
-  const queryClient = useQueryClient();
   const { session } = useSession();
   const names = useCoverageNames();
   const me = session.status === "authenticated" ? session.me : null;
@@ -62,10 +61,7 @@ function Review({ review, etag }: { review: RegistrationReview; etag: string }) 
   );
   const [codes, setCodes] = useState<Record<number, string>>({});
   const [rejecting, setRejecting] = useState(false);
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
-  const [notice, setNotice] = useState<{ tone: "success" | "info"; text: string } | null>(null);
+  const { act, busy, feedback } = useReviewAction("Alguien revisó este registro mientras lo veías. Ya lo recargué: míralo otra vez.");
 
   const erpCustomers = review.erpCustomers ?? [];
   const isNew = review.status === "new_customer";
@@ -76,30 +72,6 @@ function Review({ review, etag }: { review: RegistrationReview; etag: string }) 
     const choice = choices[branch.branchId];
     return choice === NEW ? Boolean(codes[branch.branchId]?.trim()) : Boolean(choice);
   });
-
-  const reload = () => queryClient.invalidateQueries({ queryKey: ["customers"] });
-
-  /** Corre una acción con el If-Match; si alguien más revisó el registro, lo recarga y lo explica. */
-  const act = async (run: () => Promise<{ response: Response; error?: unknown }>, done: string) => {
-    setProblem(null);
-    setNotice(null);
-    setBusy(true);
-    const { response, error } = await run();
-    setBusy(false);
-    if (!response.ok) {
-      const failure = problemOf(error);
-      if (failure.status === 412) {
-        await reload();
-        setNotice({ tone: "info", text: "Alguien revisó este registro mientras lo veías. Ya lo recargué: míralo otra vez." });
-        return;
-      }
-      setProblem(failure);
-      return;
-    }
-    setRejecting(false);
-    setNotice({ tone: "success", text: done });
-    await reload();
-  };
 
   const approve = () =>
     act(
@@ -126,15 +98,17 @@ function Review({ review, etag }: { review: RegistrationReview; etag: string }) 
       "Lo pasamos a cartera para crearlo en el ERP.",
     );
 
-  const reject = () =>
-    act(
+  const reject = async (note: string) => {
+    const done = await act(
       () =>
         api.customers.POST("/business-registrations/{registrationId}/reject", {
           params: { path: { registrationId: review.registrationId }, header: { "If-Match": etag } },
-          body: { note: note.trim() },
+          body: { note },
         }),
       review.status === "approved" ? "Retiramos la aprobación. Al cliente le llegó el motivo." : "Rechazado. Al cliente le llegó el motivo.",
     );
+    if (done) setRejecting(false);
+  };
 
   const municipality = (id: number) => names.data?.municipalities.get(id) ?? `Municipio ${id}`;
 
@@ -152,8 +126,8 @@ function Review({ review, etag }: { review: RegistrationReview; etag: string }) 
           Una sola cuenta por documento: rechaza este registro con el motivo.
         </Alert>
       )}
-      {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
-      <ProblemAlert problem={problem} />
+      {feedback}
+      {review.status === "approved" && <OpenChanges registrationId={review.registrationId} />}
 
       <section className={styles.panel} aria-labelledby="registration-data">
         <h2 id="registration-data">Lo que escribió el cliente</h2>
@@ -213,13 +187,7 @@ function Review({ review, etag }: { review: RegistrationReview; etag: string }) 
                   onChange={(event) => setChoices((current) => ({ ...current, [branch.branchId]: event.target.value }))}
                 >
                   <option value="">Escoge el cliente</option>
-                  {erpCustomers.map((customer) => (
-                    <option key={customer.customerId} value={customer.customerId}>
-                      {customer.erpCode} · {customer.businessName}
-                      {customer.address ? ` · ${customer.address}` : ""}
-                      {customer.active ? "" : " (inactivo)"}
-                    </option>
-                  ))}
+                  <ErpCustomerOptions customers={erpCustomers} />
                   {isNew && <option value={NEW}>Cliente nuevo: escribir el código del ERP</option>}
                 </SelectField>
                 {choice === NEW && (
@@ -257,43 +225,43 @@ function Review({ review, etag }: { review: RegistrationReview; etag: string }) 
       {isNew && !credit && <p className={panelStyles.muted}>Está en cartera: lo aprueba cartera cuando lo cree en el ERP.</p>}
 
       {rejecting && (
-        <section className={styles.panel} aria-labelledby="reject-title">
-          <h2 id="reject-title">{review.status === "approved" ? "Retirar la aprobación" : "Rechazar el registro"}</h2>
-          <TextAreaField
-            label="Motivo"
-            hint="Le llega al cliente tal cual. Máximo 250 caracteres."
-            maxLength={250}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
-          <div className={styles.actions}>
-            <Button onClick={reject} disabled={busy || !note.trim()}>
-              {review.status === "approved" ? "Retirar" : "Rechazar"} con este motivo
-            </Button>
-            <Button variant="ghost" onClick={() => setRejecting(false)}>
-              Cancelar
-            </Button>
-          </div>
-        </section>
+        <RejectPanel
+          title={review.status === "approved" ? "Retirar la aprobación" : "Rechazar el registro"}
+          action={review.status === "approved" ? "Retirar" : "Rechazar"}
+          busy={busy}
+          onReject={reject}
+          onClose={() => setRejecting(false)}
+        />
       )}
     </>
   );
 }
 
-function ErpFacts({ customer, municipality }: { customer: ErpCustomer; municipality: (id: number) => string }) {
+/** Los cambios que pidió después de aprobado. La lista no filtra por registro: se buscan entre los abiertos. */
+function OpenChanges({ registrationId }: { registrationId: string }) {
+  const changes = useBusinessChangeList("", 0, 100);
+  if (!changes.data) return null;
+  const { items, page } = changes.data;
+  const own = items.filter((change) => change.registrationId === registrationId);
+  const more = page.totalElements > items.length;
+  if (own.length === 0 && !more) return null;
   return (
-    <dl className={styles.facts}>
-      <dt>Código</dt>
-      <dd>
-        {customer.erpCode}
-        {customer.active ? "" : " (inactivo)"}
-      </dd>
-      <dt>Dirección</dt>
-      <dd>{customer.address ?? "—"}</dd>
-      <dt>Municipio</dt>
-      <dd>{customer.municipalityId != null ? municipality(customer.municipalityId) : "—"}</dd>
-      <dt>Ubicación</dt>
-      <dd>{customer.latitude != null ? `${customer.latitude}, ${customer.longitude}` : "Sin GPS"}</dd>
-    </dl>
+    <section className={styles.panel} aria-labelledby="open-changes">
+      <h2 id="open-changes">Cambios por revisar</h2>
+      <ul>
+        {own.map((change) => (
+          <li key={change.changeId}>
+            <Link to={`/panel/clientes/registros/cambios/${change.changeId}`}>
+              {CHANGE_TYPE_LABEL[change.changeType]} · {formatDate(change.createdAt)}
+            </Link>
+          </li>
+        ))}
+        {more && (
+          <li>
+            <Link to="/panel/clientes/registros/cambios">Ver todos los cambios por revisar</Link>
+          </li>
+        )}
+      </ul>
+    </section>
   );
 }

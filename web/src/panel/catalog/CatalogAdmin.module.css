@@ -45,33 +45,6 @@
   max-width: 100%;
 }
 
-/* ---- Pestañas del catálogo ---- */
-.tabs {
-  display: flex;
-  gap: var(--space-1);
-  margin-bottom: var(--space-6);
-  border-bottom: 1px solid var(--color-border);
-  overflow-x: auto;
-}
-
-.tab {
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 3px solid transparent;
-  color: var(--color-text-soft);
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.tab:hover {
-  color: var(--color-text);
-}
-
-.tab[aria-current="page"] {
-  border-bottom-color: var(--color-accent);
-  color: var(--color-text);
-}
-
 /* ---- Tarjetas de aliados y categorías ---- */
 .cards {
   display: grid;

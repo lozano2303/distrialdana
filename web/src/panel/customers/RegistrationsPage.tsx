@@ -6,6 +6,7 @@ import { Button, ProblemAlert, SelectField } from "../../components/ui";
 import { statusBadge } from "../../customers/MyBusinessPage";
 import { STATUS_LABEL, useCoverageNames, useRegistrations } from "../../customers/queries";
 import { panelStyles as styles } from "../PanelLayout";
+import { ReviewTabs } from "./reviewParts";
 
 /**
  * HU-CUS-002 CA5: los registros por revisar. Las verificaciones rápidas salen primero y luego los más viejos. Sin filtro,
@@ -31,7 +32,7 @@ export function RegistrationsPage() {
   const info = registrations.data?.page;
   return (
     <>
-      <h1>Registros de clientes</h1>
+      <ReviewTabs />
       <div className={styles.panel}>
         <div className={styles.filters}>
           <SelectField label="Estado" value={status} onChange={(event) => update({ estado: event.target.value })}>

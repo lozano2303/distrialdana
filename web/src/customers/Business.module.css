@@ -70,6 +70,11 @@
   margin: 0 0 var(--space-4);
 }
 
+/* Cada dato con su etiqueta, sin romper las dos columnas */
+.fact {
+  display: contents;
+}
+
 .facts dt {
   color: var(--color-text-muted);
 }
@@ -172,6 +177,11 @@
 
 .rejected p {
   margin-bottom: 0;
+}
+
+/* La tabla de un cambio, separada de la casilla del ERP */
+.changeTable {
+  margin-bottom: var(--space-4);
 }
 
 .changed {
