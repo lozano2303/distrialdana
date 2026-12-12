@@ -10,16 +10,19 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import co.distrialdana.customers.service.BusinessChangeService;
 import co.distrialdana.customers.service.BusinessContactService;
 import co.distrialdana.customers.service.BusinessRegistrationService;
 import co.distrialdana.customers.service.BusinessRegistrationService.BranchInput;
 import co.distrialdana.customers.service.BusinessRegistrationService.RegistrationInput;
+import co.distrialdana.customers.service.ChangeViews.MyChangeView;
 import co.distrialdana.customers.service.RegistrationViews.MyRegistrationView;
 import co.distrialdana.platform.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,9 +40,13 @@ class MyBusinessRegistrationController {
 
 	private final BusinessContactService contact;
 
-	MyBusinessRegistrationController(BusinessRegistrationService registrations, BusinessContactService contact) {
+	private final BusinessChangeService changes;
+
+	MyBusinessRegistrationController(BusinessRegistrationService registrations, BusinessContactService contact,
+			BusinessChangeService changes) {
 		this.registrations = registrations;
 		this.contact = contact;
+		this.changes = changes;
 	}
 
 	@GetMapping
@@ -65,6 +72,18 @@ class MyBusinessRegistrationController {
 	MyRegistrationView updateContact(@AuthenticationPrincipal Jwt jwt,
 			@Valid @RequestBody BusinessContactRequest request, HttpServletRequest http) {
 		return contact.update(userId(jwt), request.phone(), request.email(), InetAddress.ofLiteral(http.getRemoteAddr()));
+	}
+
+	@PostMapping("/changes")
+	ResponseEntity<MyChangeView> requestChange(@AuthenticationPrincipal Jwt jwt,
+			@Valid @RequestBody BusinessChangeRequest request) {
+		return ResponseEntity.created(URI.create(MINE)).body(changes.request(userId(jwt), request.toInput()));
+	}
+
+	@PostMapping("/changes/{changeId}/cancel")
+	ResponseEntity<Void> cancelChange(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID changeId) {
+		changes.cancel(userId(jwt), changeId);
+		return ResponseEntity.noContent().build();
 	}
 
 	@PostMapping("/quick-review")

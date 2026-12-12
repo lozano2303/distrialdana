@@ -10,10 +10,14 @@ const STALE: Record<string, QueryKey[]> = {
   business_registration_rejected: [["customers", "my-registration"]],
   business_branch_disabled: [["customers", "my-registration"]],
   business_branch_enabled: [["customers", "my-registration"]],
+  business_change_approved: [["customers", "my-registration"]],
+  business_change_rejected: [["customers", "my-registration"]],
   // El personal: hay un registro nuevo o que cambió de bandeja
   business_registration_submitted: [["customers", "registrations"], ["customers", "registration"]],
   quick_review_requested: [["customers", "registrations"], ["customers", "registration"]],
   new_customer_sent_to_credit: [["customers", "registrations"], ["customers", "registration"], ["customers", "erp-changes"]],
+  business_change_submitted: [["customers", "business-changes"], ["customers", "business-change"]],
+  business_change_sent_to_credit: [["customers", "business-changes"], ["customers", "business-change"]],
   erp_import_failed: [["erp"]],
   // Los roles también cambian el menú: la sesión se renueva aparte (ver rolesChanged)
   roles_changed: [["account", "me"]],

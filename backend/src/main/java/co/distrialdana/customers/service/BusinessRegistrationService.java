@@ -48,6 +48,8 @@ public class BusinessRegistrationService {
 
 	private final BusinessRegistrationRepository registrations;
 
+	private final BusinessChanges changes;
+
 	private final Municipalities municipalities;
 
 	private final RateLimiter limiter;
@@ -58,10 +60,11 @@ public class BusinessRegistrationService {
 
 	private final Clock clock;
 
-	BusinessRegistrationService(BusinessRegistrationRepository registrations, Municipalities municipalities,
-			RateLimiter limiter, ApplicationEventPublisher events, NamedParameterJdbcTemplate jdbc, Clock clock) {
+	BusinessRegistrationService(BusinessRegistrationRepository registrations, BusinessChanges changes,
+			Municipalities municipalities, RateLimiter limiter, ApplicationEventPublisher events, NamedParameterJdbcTemplate jdbc, Clock clock) {
 		this.jdbc = jdbc;
 		this.registrations = registrations;
+		this.changes = changes;
 		this.municipalities = municipalities;
 		this.limiter = limiter;
 		this.events = events;
@@ -114,15 +117,18 @@ public class BusinessRegistrationService {
 		}
 		events.publishEvent(BusinessRegistrationSubmitted.of(registration.getId(), userId,
 				registration.getBusinessName(), municipalityIds));
-		return RegistrationViews.mine(registration, Map.of());
+		return RegistrationViews.mine(registration, Map.of(), List.of());
 	}
 
 	@Transactional(readOnly = true)
 	public MyRegistrationView mine(UUID userId) {
 		BusinessRegistration registration = latest(userId);
-		return RegistrationViews.mine(registration, registration.getStatus() == RegistrationStatus.approved
-				? states(registration.getBranches().stream().map(BusinessRegistrationBranch::getCustomerId).toList())
-				: Map.of());
+		if (registration.getStatus() != RegistrationStatus.approved) {
+			return RegistrationViews.mine(registration, Map.of(), List.of());
+		}
+		return RegistrationViews.mine(registration,
+				states(registration.getBranches().stream().map(BusinessRegistrationBranch::getCustomerId).toList()),
+				changes.visibleToOwner(registration.getId()).stream().map(ChangeViews::mine).toList());
 	}
 
 	/** La agencia de cada cliente unido y si puede reservar: activo y sin reservas suspendidas (CA10). */

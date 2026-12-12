@@ -17,14 +17,14 @@ export function CatalogHeader({ action }: { action?: ReactNode }) {
         <h1>Catálogo</h1>
         {action}
       </div>
-      <nav aria-label="Secciones del catálogo" className={adminStyles.tabs}>
-        <NavLink to="/panel/catalogo" end className={adminStyles.tab}>
+      <nav aria-label="Secciones del catálogo" className={styles.tabs}>
+        <NavLink to="/panel/catalogo" end className={styles.tab}>
           Productos
         </NavLink>
-        <NavLink to="/panel/catalogo/aliados" className={adminStyles.tab}>
+        <NavLink to="/panel/catalogo/aliados" className={styles.tab}>
           Aliados y marcas
         </NavLink>
-        <NavLink to="/panel/catalogo/clasificacion" className={adminStyles.tab}>
+        <NavLink to="/panel/catalogo/clasificacion" className={styles.tab}>
           Clasificación
         </NavLink>
       </nav>

@@ -34,7 +34,7 @@ export const PANEL_SECTIONS: PanelSection[] = [
   {
     to: "clientes/registros",
     label: "Registros de clientes",
-    description: "Los negocios que se registraron: cruzarlos con el ERP y aprobarlos con un botón, pasarlos a cartera o rechazarlos.",
+    description: "Los negocios que se registraron: cruzarlos con el ERP y aprobarlos con un botón, pasarlos a cartera o rechazarlos. También los cambios que piden después.",
     roles: ["admin", "sales_advisor", "billing"],
   },
   {

@@ -15,11 +15,9 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import co.distrialdana.customers.persistence.ErpChange;
-import co.distrialdana.customers.persistence.ErpChangeRepository;
 import co.distrialdana.customers.persistence.ErpChangeType;
 import co.distrialdana.customers.persistence.RegistrationStatus;
-import co.distrialdana.customers.service.RegistrationReviewService.Change;
+import co.distrialdana.customers.service.ErpChangeLog.Change;
 import co.distrialdana.customers.service.RegistrationViews.MyRegistrationView;
 import co.distrialdana.platform.ApiException;
 import co.distrialdana.platform.RateLimit;
@@ -34,14 +32,14 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class BusinessContactService {
 
-	/** Los cambios de un negocio aprobado por cuenta: alcanza para corregir, no para llenar la lista de cartera. */
+	/** Los cambios de un negocio aprobado por cuenta, con y sin revisión: alcanza para corregir, no para llenar la lista de cartera. */
 	static final RateLimit PER_USER = new RateLimit("business-change-user", 10, Duration.ofHours(1));
 
 	private final NamedParameterJdbcTemplate jdbc;
 
 	private final BusinessRegistrationService registrations;
 
-	private final ErpChangeRepository erpChanges;
+	private final ErpChangeLog erpChanges;
 
 	private final RateLimiter limiter;
 
@@ -52,7 +50,7 @@ public class BusinessContactService {
 	private final Clock clock;
 
 	BusinessContactService(NamedParameterJdbcTemplate jdbc, BusinessRegistrationService registrations,
-			ErpChangeRepository erpChanges, RateLimiter limiter, AuditTrail audit, JsonMapper json, Clock clock) {
+			ErpChangeLog erpChanges, RateLimiter limiter, AuditTrail audit, JsonMapper json, Clock clock) {
 		this.jdbc = jdbc;
 		this.registrations = registrations;
 		this.erpChanges = erpChanges;
@@ -123,11 +121,8 @@ public class BusinessContactService {
 				                      where b.business_registration_id = :id)""", params);
 		for (LinkedCustomer customer : customers) {
 			List<Change> changes = new ArrayList<>();
-			RegistrationReviewService.contactChanges(changes, customer.phone(), customer.email(), phone, email);
-			if (!changes.isEmpty()) {
-				erpChanges.save(new ErpChange(customer.id(), ErpChangeType.data_update,
-						json.writeValueAsString(changes), registration.id()));
-			}
+			CustomerLinker.contactChanges(changes, customer.phone(), customer.email(), phone, email);
+			erpChanges.add(customer.id(), ErpChangeType.data_update, changes, registration.id());
 		}
 	}
 

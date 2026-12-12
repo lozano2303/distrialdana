@@ -26,6 +26,8 @@ import {
   hasAnyRole,
   isCustomer,
 } from "./panel/access";
+import { BusinessChangeReviewPage } from "./panel/customers/BusinessChangeReviewPage";
+import { BusinessChangesPage } from "./panel/customers/BusinessChangesPage";
 import { CustomerPage } from "./panel/customers/CustomerPage";
 import { CustomersPage } from "./panel/customers/CustomersPage";
 import { ErpChangesPage } from "./panel/customers/ErpChangesPage";
@@ -115,6 +117,8 @@ export const routes = [
           { path: "ubicaciones/:agencyId", element: <RequireRole allow={canSeeLocations}><AgencyPage /></RequireRole> },
           { path: "clientes", element: <RequireRole allow={canSeeCustomers}><CustomersPage /></RequireRole> },
           { path: "clientes/registros", element: <RequireRole allow={canReviewRegistrations}><RegistrationsPage /></RequireRole> },
+          { path: "clientes/registros/cambios", element: <RequireRole allow={canReviewRegistrations}><BusinessChangesPage /></RequireRole> },
+          { path: "clientes/registros/cambios/:changeId", element: <RequireRole allow={canReviewRegistrations}><BusinessChangeReviewPage /></RequireRole> },
           { path: "clientes/registros/:registrationId", element: <RequireRole allow={canReviewRegistrations}><RegistrationReviewPage /></RequireRole> },
           { path: "clientes/cambios-erp", element: <RequireRole allow={canExportErpChanges}><ErpChangesPage /></RequireRole> },
           { path: "clientes/:customerId", element: <RequireRole allow={canSeeCustomers}><CustomerPage /></RequireRole> },

@@ -29,7 +29,6 @@ class ContractRoutesTests {
 
 	private static final String ABUSE = "v0.2: incidencias y suspensión de reservas (HU-CUS-003)";
 
-	private static final String BUSINESS_CHANGES = "Cambiar mi negocio, con y sin revisión (HU-CUS-005, v0.2)";
 
 	private static final String ERP_LATER = "Otras tajadas de HU-ERP-001: ventas y aviso de datos viejos en v0.4; webhooks solo si el ERP los tiene (Q-030)";
 
@@ -40,13 +39,6 @@ class ContractRoutesTests {
 			Map.entry("GET /api/v1/customers/customers/{}/incidents", ABUSE),
 			Map.entry("GET /api/v1/customers/customers/{}/reservation-suspensions", ABUSE),
 			Map.entry("POST /api/v1/customers/customers/{}/reservation-suspensions/lift", ABUSE),
-			Map.entry("POST /api/v1/customers/me/business-registration/changes", BUSINESS_CHANGES),
-			Map.entry("POST /api/v1/customers/me/business-registration/changes/{}/cancel", BUSINESS_CHANGES),
-			Map.entry("GET /api/v1/customers/business-changes", BUSINESS_CHANGES),
-			Map.entry("GET /api/v1/customers/business-changes/{}", BUSINESS_CHANGES),
-			Map.entry("POST /api/v1/customers/business-changes/{}/approve", BUSINESS_CHANGES),
-			Map.entry("POST /api/v1/customers/business-changes/{}/send-to-credit", BUSINESS_CHANGES),
-			Map.entry("POST /api/v1/customers/business-changes/{}/reject", BUSINESS_CHANGES),
 			Map.entry("GET /api/v1/notifications/types", NOTICES_PANEL),
 			Map.entry("PATCH /api/v1/notifications/types/{}", NOTICES_PANEL),
 			Map.entry("GET /api/v1/notifications/types/{}/templates/{}", NOTICES_PANEL),

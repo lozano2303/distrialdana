@@ -34,6 +34,7 @@ const ENTITIES = [
   { value: "segment", label: "Segmento" },
   { value: "business_registration", label: "Registro de cliente" },
   { value: "business_registration_branch", label: "Sucursal de cliente" },
+  { value: "business_change_request", label: "Cambio de un negocio" },
   { value: "erp_change", label: "Cambio para el ERP" },
 ];
 // Las acciones que se registran hoy; una nueva se ve con su código hasta que se agregue aquí
@@ -68,6 +69,9 @@ const ACTIONS: Record<string, string> = {
   "business_registration.update_contact": "Cambió el teléfono o el correo del negocio",
   "business_registration_branch.disable": "Deshabilitó la sucursal",
   "business_registration_branch.enable": "Habilitó la sucursal",
+  "business_change.approve": "Aprobó el cambio del negocio",
+  "business_change.reject": "Rechazó el cambio del negocio",
+  "business_change.send_to_credit": "Pasó la sucursal nueva a cartera",
   "erp_change.mark_exported": "Marcó como cargado en el ERP",
 };
 
@@ -377,6 +381,8 @@ function linkTo(entry: AuditEntry): string | null {
       return `/panel/catalogo/productos/${entry.entityId}`;
     case "business_registration":
       return `/panel/clientes/registros/${entry.entityId}`;
+    case "business_change_request":
+      return `/panel/clientes/registros/cambios/${entry.entityId}`;
     default:
       return null;
   }

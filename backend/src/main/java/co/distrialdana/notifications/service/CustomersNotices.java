@@ -10,6 +10,10 @@ import org.springframework.stereotype.Component;
 
 import co.distrialdana.customers.BusinessBranchDisabled;
 import co.distrialdana.customers.BusinessBranchEnabled;
+import co.distrialdana.customers.BusinessChangeApproved;
+import co.distrialdana.customers.BusinessChangeRejected;
+import co.distrialdana.customers.BusinessChangeSentToCredit;
+import co.distrialdana.customers.BusinessChangeSubmitted;
 import co.distrialdana.customers.BusinessRegistrationApproved;
 import co.distrialdana.customers.BusinessRegistrationRejected;
 import co.distrialdana.customers.BusinessRegistrationSubmitted;
@@ -23,8 +27,10 @@ import co.distrialdana.security.Accounts;
 
 /**
  * Convierte los eventos de Clientes en avisos (HU-CUS-002). Al cliente, cuando aprueban o rechazan su registro (CA9 y
- * CA10) y cuando deshabilitan o habilitan una de sus sucursales (HU-CUS-007). Al personal (Q-054): el registro nuevo y la verificación rápida, a los asesores y administradores de la agencia
- * de cada sucursal y a los que no tienen agencia; el cliente nuevo, a todos los de cartera.
+ * CA10), cuando deshabilitan o habilitan una de sus sucursales (HU-CUS-007) y cuando aprueban o rechazan un cambio que
+ * pidió (HU-CUS-005). Al personal (Q-054): el registro nuevo, la verificación rápida y el cambio de un negocio, a los
+ * asesores y administradores de la agencia de cada sucursal y a los que no tienen agencia; el cliente o la sucursal que
+ * no está en el ERP, a todos los de cartera.
  */
 @Component
 class CustomersNotices {
@@ -34,6 +40,8 @@ class CustomersNotices {
 	private static final String BUSINESS_LINK = "/mi-negocio";
 
 	private static final String REVIEW_LINK = "/panel/clientes/registros/";
+
+	private static final String CHANGE_LINK = REVIEW_LINK + "cambios/";
 
 	private static final Set<String> REVIEWERS = Set.of("sales_advisor", "admin");
 
@@ -102,6 +110,41 @@ class CustomersNotices {
 				event.registrationId(), event.eventId());
 	}
 
+	@ApplicationModuleListener
+	void on(BusinessChangeSubmitted event) {
+		toStaff("business_change_submitted", reviewers(event.municipalityIds()), event.businessName(), CHANGE_LINK,
+				event.changeId(), event.eventId());
+	}
+
+	@ApplicationModuleListener
+	void on(BusinessChangeSentToCredit event) {
+		toStaff("business_change_sent_to_credit", accounts.staffWithAnyRole(CREDIT), event.businessName(), CHANGE_LINK,
+				event.changeId(), event.eventId());
+	}
+
+	@ApplicationModuleListener
+	void on(BusinessChangeApproved event) {
+		String summary = switch (event.changeType()) {
+			case "main_info" -> "Ya quedaron la razón social y el nombre que pediste.";
+			case "new_branch" -> "Agregamos tu sucursal " + event.address() + ".";
+			default -> "Actualizamos los datos de tu sucursal " + event.address() + ".";
+		};
+		notifications.send(new Notice("business_change_approved", event.userId(), Map.of("summary", summary),
+				BUSINESS_LINK, MODULE, event.changeId().toString(), event.eventId()));
+	}
+
+	@ApplicationModuleListener
+	void on(BusinessChangeRejected event) {
+		String summary = switch (event.changeType()) {
+			case "main_info" -> "No cambiamos la razón social ni el nombre de tu negocio.";
+			case "new_branch" -> "No agregamos la sucursal " + event.address() + ".";
+			default -> "No cambiamos los datos de tu sucursal a " + event.address() + ".";
+		};
+		notifications.send(new Notice("business_change_rejected", event.userId(),
+				Map.of("summary", summary, "note", withoutFinalPeriod(event.note())), BUSINESS_LINK, MODULE,
+				event.changeId().toString(), event.eventId()));
+	}
+
 	/** Los asesores y administradores de las agencias de esos municipios, y los que no tienen agencia. */
 	private Set<UUID> reviewers(Set<Integer> municipalityIds) {
 		Set<Integer> agencies = Set.copyOf(municipalities.agencies(municipalityIds).values());
@@ -118,9 +161,14 @@ class CustomersNotices {
 	}
 
 	private void toStaff(String type, Set<UUID> recipients, String businessName, UUID registrationId, UUID eventId) {
+		toStaff(type, recipients, businessName, REVIEW_LINK, registrationId, eventId);
+	}
+
+	private void toStaff(String type, Set<UUID> recipients, String businessName, String link, UUID entityId,
+			UUID eventId) {
 		for (UUID recipient : recipients) {
 			notifications.send(new Notice(type, recipient, Map.of("businessName", businessName),
-					REVIEW_LINK + registrationId, MODULE, registrationId.toString(), eventId));
+					link + entityId, MODULE, entityId.toString(), eventId));
 		}
 	}
 

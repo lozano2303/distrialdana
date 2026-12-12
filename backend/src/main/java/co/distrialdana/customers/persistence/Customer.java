@@ -114,6 +114,15 @@ public class Customer {
 		return erpCode;
 	}
 
+	public String getBusinessName() {
+		return businessName;
+	}
+
+	/** Null si el ERP trae un municipio que no está en el catálogo. */
+	public Short getMunicipalityId() {
+		return municipalityId;
+	}
+
 	public String getEmail() {
 		return email;
 	}
