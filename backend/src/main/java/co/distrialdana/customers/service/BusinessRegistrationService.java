@@ -165,8 +165,12 @@ public class BusinessRegistrationService {
 
 	private BusinessRegistration latest(UUID userId) {
 		return registrations.findFirstByUserIdOrderByCreatedAtDesc(userId)
-			.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "registration_not_found",
-					"Todavía no has registrado tu negocio", "Llena los datos de tu negocio en Mi negocio."));
+			.orElseThrow(BusinessRegistrationService::notRegistered);
+	}
+
+	static ApiException notRegistered() {
+		return new ApiException(HttpStatus.NOT_FOUND, "registration_not_found", "Todavía no has registrado tu negocio",
+				"Llena los datos de tu negocio en Mi negocio.");
 	}
 
 	private static ApiException alreadyOpen() {

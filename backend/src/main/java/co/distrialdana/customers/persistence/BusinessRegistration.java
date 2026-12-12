@@ -74,7 +74,7 @@ public class BusinessRegistration {
 	@Column(name = "review_note", length = 250)
 	private String reviewNote;
 
-	/** Cambia con cada revisión: de aquí sale el ETag. La verificación rápida no la cambia. */
+	/** Cambia con cada revisión y con el contacto: de aquí sale el ETag. La verificación rápida no la cambia. */
 	@Version
 	@Column(nullable = false)
 	private int version;

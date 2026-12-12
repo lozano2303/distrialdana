@@ -87,4 +87,28 @@ class BusinessRegistrationRateLimitTests {
 		assertThat(last).hasStatus(HttpStatus.TOO_MANY_REQUESTS).containsHeader(HttpHeaders.RETRY_AFTER);
 	}
 
+	/** Los cambios del negocio aprobado tienen su propio límite: 10 por cuenta cada hora. */
+	@Test
+	void anAccountCannotChangeTheContactTooManyTimes() {
+		clock.set(Instant.now());
+		UUID userId = tx.execute(t -> users.save(new AppUser(statuses.findByCode("active").orElseThrow(),
+				UserType.CUSTOMER, "limite-" + UUID.randomUUID() + "@example.com")).getId());
+		String token = "Bearer " + testSessions.issue(userId, List.of("customer"), clock.instant());
+		jdbc.update("""
+				insert into customers.business_registration (app_user_id, document_type, tax_id, legal_name, business_name,
+				  phone, email, status, reviewed_by, reviewed_at)
+				values (?, 'NIT', '900777999-1', 'Comercializadora de Ejemplo', 'Tienda de Ejemplo', '3000000000',
+				  'tienda@example.com', 'approved', ?, now())""", userId, userId);
+
+		for (int i = 0; i <= 10; i++) {
+			MvcTestResult result = mvc.put()
+				.uri(MINE + "/contact")
+				.header(HttpHeaders.AUTHORIZATION, token)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"phone\": \"31000000%02d\", \"email\": \"tienda@example.com\"}".formatted(i))
+				.exchange();
+			assertThat(result).hasStatus(i < 10 ? HttpStatus.OK : HttpStatus.TOO_MANY_REQUESTS);
+		}
+	}
+
 }

@@ -234,7 +234,7 @@ class BusinessRegistrationReviewTests {
 		JsonNode branch = review.get("branchReviews").get(0);
 		assertThat(branch.get("suggestedCustomerId").asString()).isEqualTo(match.toString());
 		assertThat(branch.get("changedFields").valueStream().map(JsonNode::asString))
-			.containsExactlyInAnyOrder("address", "phone", "email", "latitude", "longitude");
+			.containsExactlyInAnyOrder("address", "neighborhood", "phone", "email", "latitude", "longitude");
 
 		assertThat(review(advisorToken(), UUID.randomUUID().toString())).hasStatus(HttpStatus.NOT_FOUND);
 	}
@@ -265,9 +265,10 @@ class BusinessRegistrationReviewTests {
 		assertThat(approved.get("branches").get(0).get("canReserve").asBoolean()).isTrue();
 		assertThat(approved.get("branches").get(0).get("agencyId").asInt()).isEqualTo(agency);
 		// Los datos del registro mandan en contacto y ubicación; el código y la agencia siguen siendo del ERP
-		assertThat(jdbc.queryForMap("select address, phone, email, latitude, agency_id from customers.customer"
+		assertThat(jdbc.queryForMap("select address, zone, phone, email, latitude, agency_id from customers.customer"
 				+ " where customer_id = ?", match))
 			.containsEntry("address", "Calle 1 # 2-3")
+			.containsEntry("zone", "Centro")
 			.containsEntry("phone", "3000000000")
 			.containsEntry("email", "tienda@example.com")
 			.containsEntry("latitude", new BigDecimal("2.927300"))
@@ -275,7 +276,8 @@ class BusinessRegistrationReviewTests {
 		assertThat(jdbc.queryForObject("""
 				select count(*) from customers.erp_change
 				where customer_id = ? and change_type = 'data_update' and exported_at is null
-				  and changes @> '[{"field": "address", "erpValue": "Carrera 9 # 9-9", "newValue": "Calle 1 # 2-3"}]'""",
+				  and changes @> '[{"field": "address", "erpValue": "Carrera 9 # 9-9", "newValue": "Calle 1 # 2-3"},
+				                  {"field": "neighborhood", "newValue": "Centro"}]'""",
 				Integer.class, match)).isEqualTo(1);
 		assertThat(jdbc.queryForObject("""
 				select count(*) from security.audit_log
@@ -325,6 +327,27 @@ class BusinessRegistrationReviewTests {
 			.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
 	}
 
+	/** El barrio es opcional: sin él, el del ERP se queda como está y no es un cambio. */
+	@Test
+	void withoutANeighborhoodTheErpOneStays() {
+		String taxId = taxId();
+		UUID match = erpCustomer(taxId, "Carrera 9 # 9-9");
+		jdbc.update("update customers.customer set zone = 'Norte' where customer_id = ?", match);
+		String customer = register(taxId);
+		String registrationId = mine(customer).get("registrationId").asString();
+		jdbc.update("update customers.business_registration_branch set neighborhood = null"
+				+ " where business_registration_id = ?::uuid", registrationId);
+		JsonNode branch = read(review(advisorToken(), registrationId)).get("branchReviews").get(0);
+		assertThat(branch.get("changedFields").valueStream().map(JsonNode::asString)).doesNotContain("neighborhood");
+
+		assertThat(post(advisorToken(), "/" + registrationId + "/approve", etag(registrationId),
+				link(branch, "customerId", match.toString())))
+			.hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(jdbc.queryForObject("select zone from customers.customer where customer_id = ?", String.class, match))
+			.isEqualTo("Norte");
+	}
+
 	@Test
 	void aNewBusinessGoesToCreditThatApprovesItWithTheErpCode() {
 		String taxId = taxId();
@@ -353,7 +376,8 @@ class BusinessRegistrationReviewTests {
 				link(branch, "erpCode", erpCode)))
 			.hasStatus(HttpStatus.NO_CONTENT);
 		UUID created = jdbc.queryForObject(
-				"select customer_id from customers.customer where erp_code = ? and agency_id = ? and tax_id = ?",
+				"select customer_id from customers.customer where erp_code = ? and agency_id = ? and tax_id = ?"
+						+ " and zone = 'Centro'",
 				UUID.class, erpCode, agency, taxId);
 		assertThat(mine(customer).get("branches").get(0).get("customerId").asString()).isEqualTo(created.toString());
 		assertThat(jdbc.queryForObject(

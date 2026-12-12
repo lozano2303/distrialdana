@@ -48,6 +48,10 @@ public class Customer {
 	@Column(name = "municipality_id")
 	private Short municipalityId;
 
+	/** Zona o barrio: el del registro aprobado o, si no hay, el del ERP. */
+	@Column(length = 60)
+	private String zone;
+
 	@Column(length = 200)
 	private String address;
 
@@ -77,7 +81,7 @@ public class Customer {
 
 	/** Un cliente que cartera acaba de crear en el ERP, con los datos del registro. */
 	public Customer(String erpCode, String businessName, String taxId, String email, String phone, short agencyId,
-			short municipalityId, String address, BigDecimal latitude, BigDecimal longitude) {
+			short municipalityId, String address, String zone, BigDecimal latitude, BigDecimal longitude) {
 		this.erpCode = erpCode;
 		this.businessName = businessName;
 		this.taxId = taxId;
@@ -86,13 +90,16 @@ public class Customer {
 		this.agencyId = agencyId;
 		this.municipalityId = municipalityId;
 		this.address = address;
+		this.zone = zone;
 		this.latitude = latitude;
 		this.longitude = longitude;
 	}
 
 	/** Lo que manda el registro aprobado. */
-	public void updateContact(String address, String phone, String email, BigDecimal latitude, BigDecimal longitude) {
+	public void updateContact(String address, String zone, String phone, String email, BigDecimal latitude,
+			BigDecimal longitude) {
 		this.address = address;
+		this.zone = zone;
 		this.phone = phone;
 		this.email = email;
 		this.latitude = latitude;
@@ -117,6 +124,10 @@ public class Customer {
 
 	public String getAddress() {
 		return address;
+	}
+
+	public String getZone() {
+		return zone;
 	}
 
 	public BigDecimal getLatitude() {
