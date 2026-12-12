@@ -15,6 +15,7 @@ import { panelStyles } from "../PanelLayout";
 
 const FIELD_LABEL: Record<string, string> = {
   address: "dirección",
+  neighborhood: "barrio",
   phone: "teléfono",
   email: "correo",
   latitude: "ubicación",

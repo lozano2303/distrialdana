@@ -65,6 +65,7 @@ const ACTIONS: Record<string, string> = {
   "business_registration.approve": "Aprobó el registro",
   "business_registration.reject": "Rechazó el registro",
   "business_registration.send_to_credit": "Pasó el registro a cartera",
+  "business_registration.update_contact": "Cambió el teléfono o el correo del negocio",
   "business_registration_branch.disable": "Deshabilitó la sucursal",
   "business_registration_branch.enable": "Habilitó la sucursal",
   "erp_change.mark_exported": "Marcó como cargado en el ERP",

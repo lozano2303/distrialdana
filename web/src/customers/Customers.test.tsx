@@ -21,6 +21,11 @@ const mine = {
   registrationId,
   status: "pending",
   businessName: "Tienda de Ejemplo",
+  documentType: "NIT",
+  taxId: "900111222-3",
+  legalName: "Comercializadora de Ejemplo",
+  phone: "3000000000",
+  email: "tienda@example.com",
   quickReviewRequested: false,
   reviewNote: null,
   branches: [{ branchId: 7, address: "Calle 1 # 2-3", neighborhood: "Centro", municipalityId: 1, latitude: null, longitude: null, customerId: null, agencyId: null, canReserve: false }],
@@ -62,7 +67,7 @@ const review = (status: string, erpCustomers = [erpCustomer]) => ({
       branchId: 7,
       branch: { address: "Calle 1 # 2-3", neighborhood: "Centro", municipalityId: 1, latitude: null, longitude: null },
       suggestedCustomerId: erpCustomers.length ? erpId : null,
-      changedFields: erpCustomers.length ? ["address", "phone"] : [],
+      changedFields: erpCustomers.length ? ["address", "neighborhood", "phone"] : [],
     },
   ],
   createdAt: "2026-12-05T15:00:00Z",
@@ -136,7 +141,7 @@ describe("Mi negocio", () => {
 
     await router.navigate("/mi-negocio");
 
-    expect(await screen.findByText((_, element) => element?.tagName === "LI" && /Calle 1 # 2-3, Centro — Neiva, Huila/.test(element.textContent ?? ""))).toBeInTheDocument();
+    expect(await screen.findByText((_, element) => element?.tagName === "LI" && /Calle 1 # 2-3, Centro · Neiva/.test(element.textContent ?? ""))).toBeInTheDocument();
   });
 
   it("una sucursal deshabilitada va al final, con el motivo", async () => {
@@ -148,11 +153,120 @@ describe("Mi negocio", () => {
     serve((request) => shared(request) ?? (pathOf(request) === `${API}/me/business-registration` ? json(200, { ...mine, status: "approved", branches }) : undefined));
     renderAt("/mi-negocio");
 
-    const items = within((await screen.findByRole("heading", { name: "Sucursales" })).nextElementSibling as HTMLElement).getAllByRole("listitem");
+    const items = within((await screen.findByRole("heading", { name: "Sucursales (2)" })).nextElementSibling as HTMLElement).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("Carrera 5 # 6-7");
     expect(items[1]).toHaveTextContent(/Calle 1 # 2-3.*Deshabilitada.*Motivo: La tienda cerró/);
-    expect(items[1]).not.toHaveTextContent("por ahora no puede reservar");
+    expect(items[1]).not.toHaveTextContent("Por ahora no puede reservar");
     expect(screen.getByText("¿Cerraste una sucursal? Escríbele a tu asesor.")).toBeInTheDocument();
+  });
+
+  const approved = { ...mine, status: "approved", branches: [{ ...mine.branches[0], customerId: erpId, agencyId: 1, canReserve: true, disabled: false, disabledReason: null }] };
+
+  /** Un negocio aprobado que guarda el contacto que le mandan. */
+  function approvedBusiness(contactResponse?: () => Response) {
+    let current = approved;
+    return async (request: Request) => {
+      const path = pathOf(request);
+      if (path === `${API}/me/business-registration/contact`) {
+        if (contactResponse) return contactResponse();
+        current = { ...current, ...(await request.clone().json()) };
+        return json(200, current);
+      }
+      return shared(request) ?? (path === `${API}/me/business-registration` ? json(200, current) : undefined);
+    };
+  }
+
+  it("ve todo lo que registró, con la primera sucursal abierta y las demás cerradas", async () => {
+    const branches = [
+      { ...approved.branches[0], latitude: 2.9273, longitude: -75.2819 },
+      { ...approved.branches[0], branchId: 8, address: "Carrera 5 # 6-7", neighborhood: null },
+    ];
+    serve((request) => shared(request) ?? (pathOf(request) === `${API}/me/business-registration` ? json(200, { ...approved, branches }) : undefined));
+    renderAt("/mi-negocio");
+
+    const info = await screen.findByRole("region", { name: "Información principal" });
+    for (const text of ["NIT 900111222-3", "Comercializadora de Ejemplo", "Tienda de Ejemplo", "3000000000", "tienda@example.com"]) {
+      expect(within(info).getByText(text)).toBeInTheDocument();
+    }
+    const first = screen.getByRole("button", { name: /Calle 1 # 2-3/ });
+    const second = screen.getByRole("button", { name: /Carrera 5 # 6-7/ });
+    expect(first).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Guardada")).toBeInTheDocument();
+    expect(second).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Sin guardar")).not.toBeInTheDocument();
+
+    await userEvent.click(second);
+    expect(second).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Sin guardar")).toBeInTheDocument();
+    await userEvent.click(first);
+    expect(first).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("mientras lo revisan ve lo que envió, pero no lo cambia", async () => {
+    serve((request) => shared(request) ?? (pathOf(request) === `${API}/me/business-registration` ? json(200, mine) : undefined));
+    renderAt("/mi-negocio");
+    const info = await screen.findByRole("region", { name: "Información principal" });
+    expect(within(info).getByText("3000000000")).toBeInTheDocument();
+    expect(within(info).queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();
+  });
+
+  it("cambia el teléfono al instante; el documento no se edita", async () => {
+    const calls = serve(approvedBusiness());
+    renderAt("/mi-negocio");
+
+    const info = await screen.findByRole("region", { name: "Información principal" });
+    await userEvent.click(within(info).getByRole("button", { name: "Editar" }));
+    const phone = within(info).getByLabelText("Teléfono del negocio");
+    expect(phone).toHaveFocus();
+    // CA5: el documento se ve, pero no se escribe
+    expect(within(info).getByText("NIT 900111222-3")).toBeInTheDocument();
+    expect(within(info).getAllByRole("textbox")).toHaveLength(2);
+    expect(within(info).getByText(/Para cambiar el documento, la razón social o el nombre, escríbele a tu asesor/)).toBeInTheDocument();
+
+    await userEvent.clear(phone);
+    await userEvent.type(phone, "123");
+    await userEvent.click(within(info).getByRole("button", { name: "Guardar" }));
+    expect(await within(info).findByText(/El teléfono no es válido/)).toBeInTheDocument();
+
+    await userEvent.clear(phone);
+    await userEvent.type(phone, "310 111 2233");
+    await userEvent.click(within(info).getByRole("button", { name: "Guardar" }));
+
+    expect(await within(info).findByText("Actualizamos tu teléfono.")).toBeInTheDocument();
+    expect(within(info).getByText("310 111 2233")).toBeInTheDocument();
+    expect(within(info).getByRole("button", { name: "Editar" })).toHaveFocus();
+    const puts = calls.filter((request) => request.method === "PUT");
+    expect(puts).toHaveLength(1);
+    expect(await puts[0].json()).toEqual({ phone: "310 111 2233", email: "tienda@example.com" });
+  });
+
+  it("sin cambios no envía nada, y Cancelar deja lo que estaba", async () => {
+    const calls = serve(approvedBusiness());
+    renderAt("/mi-negocio");
+    const info = await screen.findByRole("region", { name: "Información principal" });
+
+    await userEvent.click(within(info).getByRole("button", { name: "Editar" }));
+    await userEvent.click(within(info).getByRole("button", { name: "Guardar" }));
+    expect(await within(info).findByRole("button", { name: "Editar" })).toBeInTheDocument();
+
+    await userEvent.click(within(info).getByRole("button", { name: "Editar" }));
+    await userEvent.type(within(info).getByLabelText("Correo del negocio"), ".co");
+    await userEvent.click(within(info).getByRole("button", { name: "Cancelar" }));
+    expect(within(info).getByText("tienda@example.com")).toBeInTheDocument();
+    expect(calls.some((request) => request.method === "PUT")).toBe(false);
+  });
+
+  it("si la API no lo acepta, muestra por qué y no pierde lo escrito", async () => {
+    serve(approvedBusiness(() => json(429, { code: "too_many_requests", status: 429, title: "Demasiados cambios", detail: "Espera un momento." })));
+    renderAt("/mi-negocio");
+    const info = await screen.findByRole("region", { name: "Información principal" });
+    await userEvent.click(within(info).getByRole("button", { name: "Editar" }));
+    const phone = within(info).getByLabelText("Teléfono del negocio");
+    await userEvent.clear(phone);
+    await userEvent.type(phone, "3101112233");
+    await userEvent.click(within(info).getByRole("button", { name: "Guardar" }));
+    expect(await within(info).findByText("Demasiados cambios")).toBeInTheDocument();
+    expect(phone).toHaveValue("3101112233");
   });
 
   it("con todas las sucursales deshabilitadas no dice que ya puede pedir", async () => {
@@ -227,7 +341,7 @@ describe("Revisión de registros", () => {
     expect(within(row).getByText("Agencia Centro")).toBeInTheDocument();
     await userEvent.click(within(row).getByRole("link", { name: "Tienda de Ejemplo" }));
 
-    expect(await screen.findByText("Cambia: dirección, teléfono.")).toBeInTheDocument();
+    expect(await screen.findByText("Cambia: dirección, barrio, teléfono.")).toBeInTheDocument();
     expect(screen.getByLabelText("Cliente del ERP de la sucursal 1")).toHaveValue(erpId);
     await userEvent.click(screen.getByRole("button", { name: "Aprobar" }));
 
