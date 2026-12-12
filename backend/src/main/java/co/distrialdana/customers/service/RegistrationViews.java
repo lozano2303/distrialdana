@@ -20,7 +20,8 @@ public final class RegistrationViews {
 			boolean disabled, String disabledReason) {
 	}
 
-	public record MyRegistrationView(UUID registrationId, String status, String businessName,
+	public record MyRegistrationView(UUID registrationId, String status, String businessName, String documentType,
+			String taxId, String legalName, String phone, String email,
 			boolean quickReviewRequested, String reviewNote, List<MyBranchView> branches, Instant createdAt) {
 
 		public MyRegistrationView {
@@ -40,7 +41,9 @@ public final class RegistrationViews {
 	 */
 	static MyRegistrationView mine(BusinessRegistration registration, Map<UUID, CustomerState> states) {
 		return new MyRegistrationView(registration.getId(), registration.getStatus().name(),
-				registration.getBusinessName(), registration.getQuickReviewRequestedAt() != null,
+				registration.getBusinessName(), registration.getDocumentType(), registration.getTaxId(),
+				registration.getLegalName(), registration.getPhone(), registration.getEmail(),
+				registration.getQuickReviewRequestedAt() != null,
 				registration.getReviewNote(),
 				registration.getBranches()
 					.stream()

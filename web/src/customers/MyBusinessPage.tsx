@@ -13,7 +13,10 @@ import { Alert, Button, ProblemAlert, SelectField, TextField } from "../componen
 import { MunicipalitySearch, municipalityLabel } from "../panel/locations/MunicipalitySearch";
 import { panelStyles } from "../panel/PanelLayout";
 import styles from "./Business.module.css";
-import { customerKeys, STATUS_LABEL, useCoverageNames, useMyRegistration, type MyRegistration, type RegistrationStatus } from "./queries";
+import { BusinessBranches } from "./BusinessBranches";
+import { BusinessInfo } from "./BusinessInfo";
+import { contactFields } from "./contactSchema";
+import { customerKeys, STATUS_LABEL, useMyRegistration, type MyRegistration, type RegistrationStatus } from "./queries";
 
 const branchSchema = z.object({
   address: z.string().trim().min(1, "Escribe la dirección.").max(200, "Máximo 200 caracteres."),
@@ -34,11 +37,7 @@ const schema = z.object({
     .regex(/^[0-9A-Za-z.\- ]+$/, "Solo números, puntos y guion."),
   legalName: z.string().trim().min(1, "Escribe la razón social o tu nombre completo.").max(150, "Máximo 150 caracteres."),
   businessName: z.string().trim().min(1, "Escribe el nombre del negocio.").max(150, "Máximo 150 caracteres."),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?[0-9 ()-]{7,30}$/, "El teléfono no es válido."),
-  email: z.email("El correo no es válido.").max(254, "Máximo 254 caracteres."),
+  ...contactFields,
   branches: z.array(branchSchema).min(1, "Agrega al menos una sucursal."),
 });
 type Values = z.infer<typeof schema>;
@@ -61,7 +60,8 @@ export function statusBadge(status: RegistrationStatus) {
 
 /**
  * HU-CUS-002 CA1 a CA4 y CA10: el cliente registra su negocio desde cero. Nunca ve nada del ERP: escribir un NIT no
- * dice si existe ni si ya tiene cuenta. Mientras lo revisan puede pedir la verificación rápida.
+ * dice si existe ni si ya tiene cuenta. Mientras lo revisan puede pedir la verificación rápida. Aprobado o en
+ * revisión, ve todo lo que registró (HU-CUS-005 CA1).
  */
 export function MyBusinessPage() {
   const registration = useMyRegistration();
@@ -86,6 +86,8 @@ export function MyBusinessPage() {
       {registration.data && (
         <>
           <RegistrationStatusPanel registration={registration.data} />
+          {!closed && <BusinessInfo registration={registration.data} />}
+          <BusinessBranches registration={registration.data} />
           {closed && !editing && (
             <Button onClick={() => setEditing(true)}>Registrar mi negocio otra vez</Button>
           )}
@@ -98,7 +100,6 @@ export function MyBusinessPage() {
 
 function RegistrationStatusPanel({ registration }: { registration: MyRegistration }) {
   const queryClient = useQueryClient();
-  const names = useCoverageNames();
   const [problem, setProblem] = useState<Problem | null>(null);
   const [asking, setAsking] = useState(false);
   const waiting = registration.status === "pending" || registration.status === "new_customer";
@@ -157,29 +158,6 @@ function RegistrationStatusPanel({ registration }: { registration: MyRegistratio
         </Alert>
       )}
       <ProblemAlert problem={problem} />
-
-      <h3>Sucursales</h3>
-      <ul>
-        {/* Las deshabilitadas, al final */}
-        {[...registration.branches].sort((a, b) => Number(a.disabled ?? false) - Number(b.disabled ?? false)).map((branch) => (
-          <li key={branch.branchId} className={branch.disabled ? panelStyles.muted : undefined}>
-            {branch.address}
-            {branch.neighborhood ? `, ${branch.neighborhood}` : ""} —{" "}
-            {names.data?.municipalities.get(branch.municipalityId) ?? `Municipio ${branch.municipalityId}`}
-            {branch.disabled && (
-              <>
-                {" "}
-                <span className={`${panelStyles.badge} ${panelStyles.neutral}`}>Deshabilitada</span>
-                <span> Motivo: {branch.disabledReason}</span>
-              </>
-            )}
-            {registration.status === "approved" && !branch.canReserve && !branch.disabled && (
-              <span className={panelStyles.muted}> (por ahora no puede reservar; pregúntale a tu asesor)</span>
-            )}
-          </li>
-        ))}
-      </ul>
-      {registration.status === "approved" && <p className={panelStyles.muted}>¿Cerraste una sucursal? Escríbele a tu asesor.</p>}
     </section>
   );
 }

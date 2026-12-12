@@ -40,7 +40,6 @@ class ContractRoutesTests {
 			Map.entry("GET /api/v1/customers/customers/{}/incidents", ABUSE),
 			Map.entry("GET /api/v1/customers/customers/{}/reservation-suspensions", ABUSE),
 			Map.entry("POST /api/v1/customers/customers/{}/reservation-suspensions/lift", ABUSE),
-			Map.entry("PUT /api/v1/customers/me/business-registration/contact", BUSINESS_CHANGES),
 			Map.entry("POST /api/v1/customers/me/business-registration/changes", BUSINESS_CHANGES),
 			Map.entry("POST /api/v1/customers/me/business-registration/changes/{}/cancel", BUSINESS_CHANGES),
 			Map.entry("GET /api/v1/customers/business-changes", BUSINESS_CHANGES),

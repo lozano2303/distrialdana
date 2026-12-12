@@ -59,7 +59,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <li>Un registro pendiente lo revisa un asesor comercial o un administrador; uno en cartera, cartera
  * ({@code billing}) o un administrador.</li>
  * <li>Un documento tiene una sola cuenta aprobada, y un cliente del ERP es de una sola cuenta.</li>
- * <li>Al aprobar, los datos del registro mandan en dirección, teléfono, correo y ubicación; lo que cambió queda en la
+ * <li>Al aprobar, los datos del registro mandan en dirección, barrio, teléfono, correo y ubicación; lo que cambió queda en la
  * lista de cambios para el ERP. El código, el estado y la agencia siguen siendo del ERP.</li>
  * </ul>
  */
@@ -291,12 +291,14 @@ public class RegistrationReviewService {
 			throw new ApiException(HttpStatus.CONFLICT, "customer_has_account", "Ese cliente ya tiene cuenta",
 					"El cliente del ERP ya está unido a otra cuenta aprobada.");
 		}
-		List<Change> changes = changes(registration, branch, customer.getAddress(), customer.getPhone(),
-				customer.getEmail(), customer.getLatitude(), customer.getLongitude());
+		List<Change> changes = changes(registration, branch, customer.getAddress(), customer.getZone(),
+				customer.getPhone(), customer.getEmail(), customer.getLatitude(), customer.getLongitude());
 		if (!changes.isEmpty()) {
 			erpChanges.save(new ErpChange(customerId, ErpChangeType.data_update, toJson(changes),
 					registration.getId()));
-			customer.updateContact(branch.getAddress(), registration.getPhone(), registration.getEmail(),
+			customer.updateContact(branch.getAddress(),
+					branch.getNeighborhood() != null ? branch.getNeighborhood() : customer.getZone(),
+					registration.getPhone(), registration.getEmail(),
 					branch.getLatitude() != null ? branch.getLatitude() : customer.getLatitude(),
 					branch.getLongitude() != null ? branch.getLongitude() : customer.getLongitude());
 		}
@@ -317,7 +319,8 @@ public class RegistrationReviewService {
 		}
 		Customer customer = customers.save(new Customer(erpCode, registration.getBusinessName(),
 				registration.getTaxId(), registration.getEmail(), registration.getPhone(), agencyId.shortValue(),
-				branch.getMunicipalityId(), branch.getAddress(), branch.getLatitude(), branch.getLongitude()));
+				branch.getMunicipalityId(), branch.getAddress(), branch.getNeighborhood(), branch.getLatitude(),
+				branch.getLongitude()));
 		List<Change> changes = new ArrayList<>();
 		changes.add(new Change("erpCode", null, erpCode));
 		changes.add(new Change("documentType", null, registration.getDocumentType()));
@@ -486,23 +489,22 @@ public class RegistrationReviewService {
 
 	private static List<Change> changes(BusinessRegistration registration, BusinessRegistrationBranch branch,
 			ErpCustomer customer) {
-		return changes(registration, branch, customer.view().address(), customer.phone(), customer.email(),
-				customer.view().latitude(), customer.view().longitude());
+		return changes(registration, branch, customer.view().address(), customer.view().zone(), customer.phone(),
+				customer.email(), customer.view().latitude(), customer.view().longitude());
 	}
 
-	/** Lo que manda el registro y es distinto en el ERP: dirección, teléfono, correo y ubicación. */
+	/** Lo que manda el registro y es distinto en el ERP: dirección, barrio, teléfono, correo y ubicación. */
 	private static List<Change> changes(BusinessRegistration registration, BusinessRegistrationBranch branch,
-			String address, String phone, String email, BigDecimal latitude, BigDecimal longitude) {
+			String address, String zone, String phone, String email, BigDecimal latitude, BigDecimal longitude) {
 		List<Change> changes = new ArrayList<>();
 		if (!sameText(address, branch.getAddress())) {
 			changes.add(new Change("address", address, branch.getAddress()));
 		}
-		if (!Objects.equals(digits(phone), digits(registration.getPhone()))) {
-			changes.add(new Change("phone", phone, registration.getPhone()));
+		// El barrio es opcional: sin él, se queda el del ERP
+		if (branch.getNeighborhood() != null && !sameText(zone, branch.getNeighborhood())) {
+			changes.add(new Change("neighborhood", zone, branch.getNeighborhood()));
 		}
-		if (!sameText(email, registration.getEmail())) {
-			changes.add(new Change("email", email, registration.getEmail()));
-		}
+		contactChanges(changes, phone, email, registration.getPhone(), registration.getEmail());
 		if (branch.getLatitude() != null && !sameNumber(latitude, branch.getLatitude())) {
 			changes.add(new Change("latitude", plain(latitude), plain(branch.getLatitude())));
 		}
@@ -510,6 +512,16 @@ public class RegistrationReviewService {
 			changes.add(new Change("longitude", plain(longitude), plain(branch.getLongitude())));
 		}
 		return changes;
+	}
+
+	/** El teléfono se compara por sus dígitos y el correo sin mayúsculas: escribirlos distinto no es un cambio. */
+	static void contactChanges(List<Change> changes, String phone, String email, String newPhone, String newEmail) {
+		if (!Objects.equals(digits(phone), digits(newPhone))) {
+			changes.add(new Change("phone", phone, newPhone));
+		}
+		if (!sameText(email, newEmail)) {
+			changes.add(new Change("email", email, newEmail));
+		}
 	}
 
 	private static BranchView view(BusinessRegistrationBranch branch) {

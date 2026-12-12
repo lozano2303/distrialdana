@@ -1,5 +1,6 @@
 package co.distrialdana.customers.web;
 
+import java.net.InetAddress;
 import java.net.URI;
 import java.util.UUID;
 
@@ -10,18 +11,21 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import co.distrialdana.customers.service.BusinessContactService;
 import co.distrialdana.customers.service.BusinessRegistrationService;
 import co.distrialdana.customers.service.BusinessRegistrationService.BranchInput;
 import co.distrialdana.customers.service.BusinessRegistrationService.RegistrationInput;
 import co.distrialdana.customers.service.RegistrationViews.MyRegistrationView;
 import co.distrialdana.platform.ApiException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
-/** El registro del negocio, del lado del cliente (contracts/06-customers.yaml, HU-CUS-002). */
+/** El registro del negocio, del lado del cliente (contracts/06-customers.yaml, HU-CUS-002 y HU-CUS-005). */
 @RestController
 @RequestMapping(MyBusinessRegistrationController.MINE)
 @PreAuthorize("hasRole('customer')")
@@ -31,8 +35,11 @@ class MyBusinessRegistrationController {
 
 	private final BusinessRegistrationService registrations;
 
-	MyBusinessRegistrationController(BusinessRegistrationService registrations) {
+	private final BusinessContactService contact;
+
+	MyBusinessRegistrationController(BusinessRegistrationService registrations, BusinessContactService contact) {
 		this.registrations = registrations;
+		this.contact = contact;
 	}
 
 	@GetMapping
@@ -52,6 +59,12 @@ class MyBusinessRegistrationController {
 									branch.municipalityId(), branch.latitude(), branch.longitude()))
 							.toList()));
 		return ResponseEntity.created(URI.create(MINE)).body(created);
+	}
+
+	@PutMapping("/contact")
+	MyRegistrationView updateContact(@AuthenticationPrincipal Jwt jwt,
+			@Valid @RequestBody BusinessContactRequest request, HttpServletRequest http) {
+		return contact.update(userId(jwt), request.phone(), request.email(), InetAddress.ofLiteral(http.getRemoteAddr()));
 	}
 
 	@PostMapping("/quick-review")
