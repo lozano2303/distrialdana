@@ -17,9 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import co.distrialdana.customers.BusinessBranchDisabled;
 import co.distrialdana.customers.BusinessBranchEnabled;
-import co.distrialdana.customers.persistence.ErpChange;
-import co.distrialdana.customers.persistence.ErpChangeRepository;
 import co.distrialdana.customers.persistence.ErpChangeType;
+import co.distrialdana.customers.service.ErpChangeLog.Change;
 import co.distrialdana.platform.ApiException;
 import co.distrialdana.security.AuditTrail;
 import tools.jackson.databind.json.JsonMapper;
@@ -38,7 +37,9 @@ public class CustomerBranchService {
 
 	private final NamedParameterJdbcTemplate jdbc;
 
-	private final ErpChangeRepository erpChanges;
+	private final ErpChangeLog erpChanges;
+
+	private final BusinessChanges changes;
 
 	private final AuditTrail audit;
 
@@ -48,10 +49,11 @@ public class CustomerBranchService {
 
 	private final Clock clock;
 
-	CustomerBranchService(NamedParameterJdbcTemplate jdbc, ErpChangeRepository erpChanges, AuditTrail audit,
-			ApplicationEventPublisher events, JsonMapper json, Clock clock) {
+	CustomerBranchService(NamedParameterJdbcTemplate jdbc, ErpChangeLog erpChanges, BusinessChanges changes,
+			AuditTrail audit, ApplicationEventPublisher events, JsonMapper json, Clock clock) {
 		this.jdbc = jdbc;
 		this.erpChanges = erpChanges;
+		this.changes = changes;
 		this.audit = audit;
 		this.events = events;
 		this.json = json;
@@ -80,6 +82,7 @@ public class CustomerBranchService {
 				set disabled_at = :now, disabled_by = :adminId, disabled_reason = :reason, updated_at = :now
 				where business_registration_branch_id = :id""", params(branch).addValue("adminId", adminId)
 			.addValue("reason", note));
+		changes.cancelOpenOfBranch(branch.id());
 		record(branch, customerId, adminId, "disable", note, syncErp, ip);
 		events.publishEvent(
 				BusinessBranchDisabled.of(branch.registrationId(), branch.userId(), adminId, branch.address(), note));
@@ -102,6 +105,12 @@ public class CustomerBranchService {
 
 	/** Con la fila bloqueada: dos administradores a la vez no dejan dos avisos ni pierden el primer motivo. */
 	private Branch lock(UUID customerId) {
+		// Primero el registro, como los cambios del negocio: así ninguno espera al otro para siempre
+		jdbc.query("""
+				select 1 from customers.business_registration where status = 'approved' and business_registration_id in (
+				  select business_registration_id from customers.business_registration_branch
+				  where customer_id = :customerId)
+				for update""", new MapSqlParameterSource("customerId", customerId), (rs, n) -> 1);
 		List<Branch> branches = jdbc.query("""
 				select b.business_registration_branch_id, b.business_registration_id, r.app_user_id, b.address,
 				       b.disabled_reason, c.is_active
@@ -130,35 +139,17 @@ public class CustomerBranchService {
 		return new MapSqlParameterSource("id", branch.id()).addValue("now", Timestamp.from(clock.instant()));
 	}
 
-	/**
-	 * Cómo está o va a quedar en el ERP: manda la última línea de la lista si falta cargarla o si no ha llegado una
-	 * importación después de ella; si no, lo que trajo la importación.
-	 */
-	private boolean activeInErp(Branch branch, UUID customerId) {
-		return jdbc.queryForList("""
-				select change ->> 'newValue' = 'true'
-				from customers.erp_change e
-				join customers.customer c using (customer_id)
-				cross join lateral jsonb_array_elements(e.changes) change
-				where e.customer_id = :customerId and change ->> 'field' = 'active'
-				  and (e.exported_at is null or c.synced_at is null or e.exported_at > c.synced_at)
-				order by e.erp_change_id desc limit 1""", new MapSqlParameterSource("customerId", customerId),
-				Boolean.class)
-			.stream()
-			.findFirst()
-			.orElse(branch.customerActive());
-	}
-
 	/** La línea para el ERP, si se pidió y cambia algo allá, y la auditoría. */
 	private void record(Branch branch, UUID customerId, UUID adminId, String action, String reason, boolean syncErp,
 			InetAddress ip) {
 		boolean enabled = action.equals("enable");
-		boolean inErp = activeInErp(branch, customerId);
+		boolean inErp = erpChanges.pendingValue(customerId, "active")
+			.map(Boolean::valueOf)
+			.orElse(branch.customerActive());
 		if (syncErp && inErp != enabled) {
-			erpChanges.save(new ErpChange(customerId, ErpChangeType.data_update,
-					json.writeValueAsString(List.of(Map.of("field", "active", "erpValue",
-							String.valueOf(inErp), "newValue", String.valueOf(enabled)))),
-					branch.registrationId()));
+			erpChanges.add(customerId, ErpChangeType.data_update,
+					List.of(new Change("active", String.valueOf(inErp), String.valueOf(enabled))),
+					branch.registrationId());
 		}
 		Map<String, Object> after = new LinkedHashMap<>();
 		after.put("disabled", !enabled);

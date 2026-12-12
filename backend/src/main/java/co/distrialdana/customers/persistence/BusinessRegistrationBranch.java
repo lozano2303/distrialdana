@@ -49,6 +49,10 @@ public class BusinessRegistrationBranch {
 	@Column(name = "customer_id")
 	private UUID customerId;
 
+	/** El revisor decidió no llevar sus datos al ERP: la importación no vuelve a pedir el cambio (HU-CUS-005 CA7). */
+	@Column(name = "erp_sync_declined", nullable = false)
+	private boolean erpSyncDeclined;
+
 	/** Por qué la deshabilitó un administrador; null si está habilitada. La escribe CustomerBranchService. */
 	@Column(name = "disabled_reason", insertable = false, updatable = false)
 	private String disabledReason;
@@ -77,6 +81,21 @@ public class BusinessRegistrationBranch {
 	/** Al aprobar: el cliente del ERP de esta sucursal. */
 	public void linkTo(UUID customer) {
 		customerId = customer;
+	}
+
+	/** Se aprobó el cambio que pidió el cliente; {@code syncErp} es lo que decidió el revisor. */
+	public void update(String newAddress, String newNeighborhood, short newMunicipalityId, BigDecimal newLatitude,
+			BigDecimal newLongitude, boolean syncErp) {
+		address = newAddress;
+		neighborhood = newNeighborhood;
+		municipalityId = newMunicipalityId;
+		latitude = newLatitude;
+		longitude = newLongitude;
+		erpSyncDeclined = !syncErp;
+	}
+
+	public boolean isErpSyncDeclined() {
+		return erpSyncDeclined;
 	}
 
 	public Long getId() {

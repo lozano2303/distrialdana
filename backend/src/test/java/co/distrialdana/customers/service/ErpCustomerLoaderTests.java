@@ -26,7 +26,7 @@ class ErpCustomerLoaderTests {
 
 	private static Existing platform(String address, String latitude, String longitude) {
 		return new Existing(CUSTOMER, address, latitude == null ? null : new BigDecimal(latitude),
-				longitude == null ? null : new BigDecimal(longitude), REGISTRATION, false);
+				longitude == null ? null : new BigDecimal(longitude), REGISTRATION, false, false);
 	}
 
 	@Test

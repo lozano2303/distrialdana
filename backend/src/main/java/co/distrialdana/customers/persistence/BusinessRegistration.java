@@ -105,9 +105,18 @@ public class BusinessRegistration {
 		this.email = email;
 	}
 
-	public void addBranch(String address, String neighborhood, short municipalityId, BigDecimal latitude,
-			BigDecimal longitude) {
-		branches.add(new BusinessRegistrationBranch(this, address, neighborhood, municipalityId, latitude, longitude));
+	public BusinessRegistrationBranch addBranch(String address, String neighborhood, short municipalityId,
+			BigDecimal latitude, BigDecimal longitude) {
+		BusinessRegistrationBranch branch = new BusinessRegistrationBranch(this, address, neighborhood, municipalityId,
+				latitude, longitude);
+		branches.add(branch);
+		return branch;
+	}
+
+	/** Se aprobó el cambio de la información principal (HU-CUS-005). */
+	public void rename(String newLegalName, String newBusinessName) {
+		legalName = newLegalName;
+		businessName = newBusinessName;
 	}
 
 	/** Cada sucursal quedó unida a su cliente del ERP. */

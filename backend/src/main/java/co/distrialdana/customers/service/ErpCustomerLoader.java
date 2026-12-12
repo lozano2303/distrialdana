@@ -51,9 +51,9 @@ public class ErpCustomerLoader {
 		this.json = json;
 	}
 
-	/** Lo que ya hay de un cliente: si está unido a un registro aprobado y si tiene un cambio pendiente. */
+	/** Lo que ya hay de un cliente: si está unido a un registro aprobado, si tiene un cambio pendiente y si no va al ERP. */
 	record Existing(UUID customerId, String address, BigDecimal latitude, BigDecimal longitude,
-			UUID registrationId, boolean pendingChange) {
+			UUID registrationId, boolean pendingChange, boolean syncDeclined) {
 	}
 
 	/** Un campo que el ERP tiene distinto a la plataforma, como lo guarda la lista de cambios. */
@@ -82,7 +82,7 @@ public class ErpCustomerLoader {
 			else {
 				registered.add(params);
 				List<Change> changes = changes(customer, current);
-				if (!changes.isEmpty() && !current.pendingChange()) {
+				if (!changes.isEmpty() && !current.pendingChange() && !current.syncDeclined()) {
 					jdbc.update("""
 							insert into customers.erp_change (customer_id, change_type, changes, business_registration_id,
 							  created_at)
@@ -155,12 +155,13 @@ public class ErpCustomerLoader {
 		Map<String, Existing> existing = new HashMap<>();
 		jdbc.query("""
 				select c.customer_id, c.erp_code, c.address, c.latitude, c.longitude, r.business_registration_id,
+				       coalesce(r.erp_sync_declined, false) as sync_declined,
 				       exists (select 1 from customers.erp_change e
 				               where e.customer_id = c.customer_id and e.change_type = 'data_update'
 				                 and e.exported_at is null) as pending
 				from customers.customer c
 				left join lateral (
-				  select b.business_registration_id from customers.business_registration_branch b
+				  select b.business_registration_id, b.erp_sync_declined from customers.business_registration_branch b
 				  join customers.business_registration g using (business_registration_id)
 				  where b.customer_id = c.customer_id and g.status = 'approved' limit 1) r on true
 				where c.erp_code = any(cast(:codes as text[]))""", new MapSqlParameterSource("codes", codes(customers)),
@@ -168,7 +169,8 @@ public class ErpCustomerLoader {
 					existing.put(row.getString("erp_code"),
 							new Existing(row.getObject("customer_id", UUID.class), row.getString("address"),
 									row.getBigDecimal("latitude"), row.getBigDecimal("longitude"),
-									row.getObject("business_registration_id", UUID.class), row.getBoolean("pending")));
+									row.getObject("business_registration_id", UUID.class), row.getBoolean("pending"),
+									row.getBoolean("sync_declined")));
 				});
 		return existing;
 	}

@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import co.distrialdana.customers.persistence.BusinessRegistration;
 import co.distrialdana.customers.persistence.BusinessRegistrationBranch;
+import co.distrialdana.customers.service.ChangeViews.MyChangeView;
 
 /** Lo que ve el cliente de su registro (contracts/06-customers.yaml, MyBusinessRegistration). Nada del ERP. */
 public final class RegistrationViews {
@@ -20,12 +21,15 @@ public final class RegistrationViews {
 			boolean disabled, String disabledReason) {
 	}
 
+	/** {@code changes}: los que están en revisión y el último rechazado de cada sección (HU-CUS-005). */
 	public record MyRegistrationView(UUID registrationId, String status, String businessName, String documentType,
 			String taxId, String legalName, String phone, String email,
-			boolean quickReviewRequested, String reviewNote, List<MyBranchView> branches, Instant createdAt) {
+			boolean quickReviewRequested, String reviewNote, List<MyBranchView> branches,
+			List<MyChangeView> changes, Instant createdAt) {
 
 		public MyRegistrationView {
 			branches = List.copyOf(branches);
+			changes = List.copyOf(changes);
 		}
 
 	}
@@ -39,7 +43,8 @@ public final class RegistrationViews {
 	 * si ese cliente puede reservar ({@code states}, solo de los registros aprobados). Una deshabilitada, nunca
 	 * (HU-CUS-007).
 	 */
-	static MyRegistrationView mine(BusinessRegistration registration, Map<UUID, CustomerState> states) {
+	static MyRegistrationView mine(BusinessRegistration registration, Map<UUID, CustomerState> states,
+			List<MyChangeView> changes) {
 		return new MyRegistrationView(registration.getId(), registration.getStatus().name(),
 				registration.getBusinessName(), registration.getDocumentType(), registration.getTaxId(),
 				registration.getLegalName(), registration.getPhone(), registration.getEmail(),
@@ -50,7 +55,7 @@ public final class RegistrationViews {
 					.map(branch -> mine(branch,
 							branch.getCustomerId() == null ? null : states.get(branch.getCustomerId())))
 					.toList(),
-				registration.getCreatedAt());
+				changes, registration.getCreatedAt());
 	}
 
 	private static MyBranchView mine(BusinessRegistrationBranch branch, CustomerState state) {

@@ -330,6 +330,34 @@ class ErpImportTests {
 				customerId)).isEqualTo(1);
 	}
 
+	/** El revisor decidió no llevar esa dirección al ERP: la diferencia es a propósito (HU-CUS-005 CA7). */
+	@Test
+	void whatTheReviewerKeptOutOfTheErpIsNotAskedAgain() {
+		String code = "D-" + tag;
+		importFile(excel(HEADERS, List.of(row(code, "Negocio Registrado", "Activo", 2.9273, -75.2819))));
+		UUID customerId = (UUID) customer(code).get("customer_id");
+		UUID registration = jdbc.queryForObject("""
+				insert into customers.business_registration (app_user_id, document_type, tax_id, legal_name,
+				  business_name, phone, email, status, reviewed_by, reviewed_at)
+				values (?, 'NIT', ?, 'Negocio Registrado SAS', 'Negocio Registrado', '3000000000',
+				  'registro@example.com', 'approved', ?, now()) returning business_registration_id""", UUID.class,
+				user(), "7" + Math.abs(tag.hashCode() % 100_000_000), adminUser);
+		jdbc.update("""
+				insert into customers.business_registration_branch (business_registration_id, address, municipality_id,
+				  customer_id, erp_sync_declined) values (?, 'Avenida Nueva 5 # 6-7', ?, ?, true)""", registration,
+				municipalityId, customerId);
+		jdbc.update("update customers.customer set address = 'Avenida Nueva 5 # 6-7' where customer_id = ?", customerId);
+
+		String id = importFile(excel(HEADERS, List.of(row(code, "Negocio Registrado Dos", "Activo", 2.9273, -75.2819))));
+
+		assertThat(customer(code).get("address")).isEqualTo("Avenida Nueva 5 # 6-7");
+		assertThat(customer(code).get("business_name")).isEqualTo("Negocio Registrado Dos");
+		assertThat(jdbc.queryForObject("select count(*) from customers.erp_change where customer_id = ?", Integer.class,
+				customerId)).isZero();
+		assertThat(get(IMPORTS + "/" + id + "/issues").get("items").valueStream()
+			.map(issue -> issue.get("field").asString())).doesNotContain("Dirección");
+	}
+
 	@Test
 	void aReportWithoutTheColumnsIsRejectedAndTheUploaderIsNotified() {
 		String before = jdbc.queryForObject("select count(*)::text from customers.customer", String.class);

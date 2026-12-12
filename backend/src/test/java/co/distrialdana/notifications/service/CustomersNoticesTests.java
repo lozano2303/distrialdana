@@ -22,6 +22,10 @@ import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.customers.BusinessBranchDisabled;
 import co.distrialdana.customers.BusinessBranchEnabled;
+import co.distrialdana.customers.BusinessChangeApproved;
+import co.distrialdana.customers.BusinessChangeRejected;
+import co.distrialdana.customers.BusinessChangeSentToCredit;
+import co.distrialdana.customers.BusinessChangeSubmitted;
 import co.distrialdana.customers.BusinessRegistrationApproved;
 import co.distrialdana.customers.BusinessRegistrationRejected;
 import co.distrialdana.customers.BusinessRegistrationSubmitted;
@@ -202,6 +206,63 @@ class CustomersNoticesTests {
 					"Ya no puedes pedir desde Calle 1 # 2-3. Motivo: La tienda cerró. Si crees que es un error, escríbele a tu asesor.");
 			assertThat(bodies(user, "business_branch_enabled"))
 				.containsExactly("Habilitamos Calle 1 # 2-3: ya puedes pedir desde ella.");
+		});
+	}
+
+	@Test
+	void theStaffHearsAboutABusinessChange() {
+		int[] mine = agencyWithMunicipality();
+		UUID advisor = staff("sales_advisor");
+		assign(advisor, mine[0]);
+		UUID otherAdvisor = staff("sales_advisor");
+		assign(otherAdvisor, agencyWithMunicipality()[0]);
+		UUID credit = staff("billing");
+		UUID change = UUID.randomUUID();
+
+		tx.executeWithoutResult(t -> {
+			events.publishEvent(BusinessChangeSubmitted.of(change, UUID.randomUUID(), customer(), "Tienda de Ejemplo",
+					Set.of(mine[1])));
+			events.publishEvent(BusinessChangeSentToCredit.of(change, UUID.randomUUID(), customer(), "Tienda de Ejemplo",
+					advisor));
+		});
+
+		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+			assertThat(bodies(advisor, "business_change_submitted"))
+				.containsExactly("Tienda de Ejemplo pidió un cambio de su negocio y espera la revisión.");
+			assertThat(bodies(credit, "business_change_sent_to_credit")).contains(
+					"Tienda de Ejemplo agregó una sucursal que no está en el ERP: créala allá, anota el código y apruébala.");
+		});
+		assertThat(bodies(otherAdvisor, "business_change_submitted")).isEmpty();
+		assertThat(bodies(advisor, "business_change_sent_to_credit")).isEmpty();
+		assertThat(jdbc.queryForObject("""
+				select link_path from notifications.notification n
+				join notifications.notification_type t using (notification_type_id)
+				where n.recipient_app_user_id = ? and t.code = 'business_change_submitted'""", String.class, advisor))
+			.isEqualTo("/panel/clientes/registros/cambios/" + change);
+	}
+
+	@Test
+	void theOwnerHearsWhatHappenedToTheChange() {
+		UUID user = customer();
+		tx.executeWithoutResult(t -> {
+			events.publishEvent(BusinessChangeApproved.of(UUID.randomUUID(), UUID.randomUUID(), user, UUID.randomUUID(),
+					"main_info", null));
+			events.publishEvent(BusinessChangeApproved.of(UUID.randomUUID(), UUID.randomUUID(), user, UUID.randomUUID(),
+					"branch_update", "Calle 4 # 5-6"));
+			events.publishEvent(BusinessChangeApproved.of(UUID.randomUUID(), UUID.randomUUID(), user, UUID.randomUUID(),
+					"new_branch", "Calle 10 # 1-1"));
+			events.publishEvent(BusinessChangeRejected.of(UUID.randomUUID(), UUID.randomUUID(), user, UUID.randomUUID(),
+					"branch_update", "Calle 7 # 8-9", "Esa dirección no existe."));
+		});
+
+		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+			assertThat(bodies(user, "business_change_approved")).containsExactlyInAnyOrder(
+					"Ya quedaron la razón social y el nombre que pediste.",
+					"Actualizamos los datos de tu sucursal Calle 4 # 5-6.",
+					"Agregamos tu sucursal Calle 10 # 1-1.");
+			assertThat(bodies(user, "business_change_rejected")).containsExactly(
+					"No cambiamos los datos de tu sucursal a Calle 7 # 8-9. Motivo: Esa dirección no existe. "
+							+ "Si crees que es un error, escríbele a tu asesor.");
 		});
 	}
 

@@ -1,16 +1,12 @@
 package co.distrialdana.customers.service;
 
-import java.math.BigDecimal;
 import java.net.InetAddress;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -35,14 +31,11 @@ import co.distrialdana.customers.persistence.BusinessRegistration;
 import co.distrialdana.customers.persistence.BusinessRegistrationBranch;
 import co.distrialdana.customers.persistence.BusinessRegistrationRepository;
 import co.distrialdana.customers.persistence.Customer;
-import co.distrialdana.customers.persistence.CustomerRepository;
-import co.distrialdana.customers.persistence.ErpChange;
-import co.distrialdana.customers.persistence.ErpChangeRepository;
-import co.distrialdana.customers.persistence.ErpChangeType;
 import co.distrialdana.customers.persistence.RegistrationStatus;
+import co.distrialdana.customers.service.CustomerLinker.ErpCustomer;
+import co.distrialdana.customers.service.ErpChangeLog.Change;
 import co.distrialdana.customers.service.ReviewViews.BranchReviewView;
 import co.distrialdana.customers.service.ReviewViews.BranchView;
-import co.distrialdana.customers.service.ReviewViews.CustomerView;
 import co.distrialdana.customers.service.ReviewViews.PageInfo;
 import co.distrialdana.customers.service.ReviewViews.RegistrationPage;
 import co.distrialdana.customers.service.ReviewViews.RegistrationSummaryView;
@@ -76,9 +69,9 @@ public class RegistrationReviewService {
 
 	private final BusinessRegistrationRepository registrations;
 
-	private final CustomerRepository customers;
+	private final CustomerLinker linker;
 
-	private final ErpChangeRepository erpChanges;
+	private final BusinessChanges changes;
 
 	private final NamedParameterJdbcTemplate jdbc;
 
@@ -92,12 +85,12 @@ public class RegistrationReviewService {
 
 	private final Clock clock;
 
-	RegistrationReviewService(BusinessRegistrationRepository registrations, CustomerRepository customers,
-			ErpChangeRepository erpChanges, NamedParameterJdbcTemplate jdbc, Municipalities municipalities,
+	RegistrationReviewService(BusinessRegistrationRepository registrations, CustomerLinker linker,
+			BusinessChanges changes, NamedParameterJdbcTemplate jdbc, Municipalities municipalities,
 			AuditTrail audit, ApplicationEventPublisher events, JsonMapper json, Clock clock) {
 		this.registrations = registrations;
-		this.customers = customers;
-		this.erpChanges = erpChanges;
+		this.linker = linker;
+		this.changes = changes;
 		this.jdbc = jdbc;
 		this.municipalities = municipalities;
 		this.audit = audit;
@@ -108,14 +101,6 @@ public class RegistrationReviewService {
 
 	/** Cómo une el revisor una sucursal: con un cliente que ya está en el ERP o con el código que le dio cartera. */
 	public record BranchLink(long branchId, UUID customerId, String erpCode) {
-	}
-
-	/** Un dato que cambió frente al ERP; {@code erpValue} es null para un cliente nuevo. */
-	record Change(String field, String erpValue, String newValue) {
-	}
-
-	/** Lo que la plataforma compara de un cliente del ERP. */
-	private record ErpCustomer(CustomerView view, String phone, String email) {
 	}
 
 	// ----- Lista -----
@@ -194,13 +179,16 @@ public class RegistrationReviewService {
 	@Transactional(readOnly = true)
 	public ReviewView review(UUID registrationId) {
 		BusinessRegistration registration = find(registrationId);
-		List<ErpCustomer> erp = erpCustomers(registration.getTaxId());
+		List<ErpCustomer> erp = linker.erpCustomers(registration.getTaxId());
 		List<BranchReviewView> branchReviews = registration.getBranches().stream().map(branch -> {
-			ErpCustomer suggested = suggest(branch, erp);
+			ErpCustomer suggested = CustomerLinker.suggest(view(branch), erp);
 			return new BranchReviewView(branch.getId(), view(branch),
 					suggested == null ? null : suggested.view().customerId(),
 					suggested == null ? List.of()
-							: changes(registration, branch, suggested).stream().map(Change::field).toList());
+							: CustomerLinker.changes(registration, view(branch), suggested)
+								.stream()
+								.map(Change::field)
+								.toList());
 		}).toList();
 		return new ReviewView(registration.getId(), registration.getStatus().name(), registration.getVersion(),
 				registration.getDocumentType(), registration.getTaxId(), registration.getLegalName(),
@@ -231,21 +219,21 @@ public class RegistrationReviewService {
 			.collect(Collectors.toMap(BusinessRegistrationBranch::getId, Function.identity()));
 		Set<Long> linked = links.stream().map(BranchLink::branchId).collect(Collectors.toSet());
 		if (linked.size() != links.size() || !linked.equals(branches.keySet())) {
-			throw unprocessable("branches_mismatch", "Faltan sucursales o sobran",
+			throw CustomerLinker.unprocessable("branches_mismatch", "Faltan sucursales o sobran",
 					"Une cada sucursal del registro a un cliente, una sola vez.");
 		}
 		Set<UUID> customerIds = new HashSet<>();
 		for (BranchLink link : links) {
 			if ((link.customerId() == null) == (link.erpCode() == null || link.erpCode().isBlank())) {
-				throw unprocessable("invalid_branch_link", "Escoge un cliente o un código",
+				throw CustomerLinker.unprocessable("invalid_branch_link", "Escoge un cliente o un código",
 						"Cada sucursal lleva el cliente del ERP o el código que le dio cartera, no los dos.");
 			}
 			if (link.erpCode() != null && before != RegistrationStatus.new_customer) {
-				throw unprocessable("erp_code_not_allowed", "Primero pásalo a cartera",
+				throw CustomerLinker.unprocessable("erp_code_not_allowed", "Primero pásalo a cartera",
 						"El código del ERP lo anota cartera, para un cliente nuevo.");
 			}
 			if (link.customerId() != null && !customerIds.add(link.customerId())) {
-				throw unprocessable("duplicate_customer", "Un cliente repetido",
+				throw CustomerLinker.unprocessable("duplicate_customer", "Un cliente repetido",
 						"Cada sucursal es un cliente distinto del ERP.");
 			}
 		}
@@ -256,8 +244,8 @@ public class RegistrationReviewService {
 		List<Map<String, Object>> auditBranches = new ArrayList<>();
 		for (BranchLink link : links) {
 			BusinessRegistrationBranch branch = branches.get(link.branchId());
-			Customer customer = link.customerId() != null ? existing(registration, branch, link.customerId())
-					: created(registration, branch, link.erpCode().strip());
+			Customer customer = link.customerId() != null ? linker.existing(registration, view(branch), link.customerId())
+					: linker.created(registration, view(branch), link.erpCode().strip());
 			branch.linkTo(customer.getId());
 			Map<String, Object> entry = new LinkedHashMap<>();
 			entry.put("branchId", branch.getId());
@@ -280,63 +268,6 @@ public class RegistrationReviewService {
 				toJson(Map.of("status", RegistrationStatus.approved.name(), "branches", auditBranches)), ip);
 		events.publishEvent(BusinessRegistrationApproved.of(registrationId, registration.getUserId(), reviewerId,
 				registration.getBusinessName()));
-	}
-
-	/** Un cliente que ya está en el ERP: lo que cambió pasa a la lista para el ERP y aquí manda el registro. */
-	private Customer existing(BusinessRegistration registration, BusinessRegistrationBranch branch, UUID customerId) {
-		Customer customer = customers.findById(customerId)
-			.orElseThrow(() -> unprocessable("unknown_customer", "Ese cliente no existe",
-					"No hay un cliente del ERP con ese identificador."));
-		if (customerHasOtherAccount(customerId, registration.getId())) {
-			throw new ApiException(HttpStatus.CONFLICT, "customer_has_account", "Ese cliente ya tiene cuenta",
-					"El cliente del ERP ya está unido a otra cuenta aprobada.");
-		}
-		List<Change> changes = changes(registration, branch, customer.getAddress(), customer.getZone(),
-				customer.getPhone(), customer.getEmail(), customer.getLatitude(), customer.getLongitude());
-		if (!changes.isEmpty()) {
-			erpChanges.save(new ErpChange(customerId, ErpChangeType.data_update, toJson(changes),
-					registration.getId()));
-			customer.updateContact(branch.getAddress(),
-					branch.getNeighborhood() != null ? branch.getNeighborhood() : customer.getZone(),
-					registration.getPhone(), registration.getEmail(),
-					branch.getLatitude() != null ? branch.getLatitude() : customer.getLatitude(),
-					branch.getLongitude() != null ? branch.getLongitude() : customer.getLongitude());
-		}
-		return customer;
-	}
-
-	/** Un cliente que cartera acaba de crear en el ERP: entra con los datos del registro y va completo a la lista. */
-	private Customer created(BusinessRegistration registration, BusinessRegistrationBranch branch, String erpCode) {
-		if (customers.existsByErpCode(erpCode)) {
-			throw new ApiException(HttpStatus.CONFLICT, "erp_code_taken", "Ese código ya existe",
-					"Ya hay un cliente con el código " + erpCode + ".");
-		}
-		Integer agencyId = municipalities.agencies(List.of((int) branch.getMunicipalityId()))
-			.get((int) branch.getMunicipalityId());
-		if (agencyId == null) {
-			throw unprocessable("municipality_not_covered", "Ninguna agencia atiende ese municipio",
-					"Asigna el municipio a una agencia antes de aprobar el cliente nuevo.");
-		}
-		Customer customer = customers.save(new Customer(erpCode, registration.getBusinessName(),
-				registration.getTaxId(), registration.getEmail(), registration.getPhone(), agencyId.shortValue(),
-				branch.getMunicipalityId(), branch.getAddress(), branch.getNeighborhood(), branch.getLatitude(),
-				branch.getLongitude()));
-		List<Change> changes = new ArrayList<>();
-		changes.add(new Change("erpCode", null, erpCode));
-		changes.add(new Change("documentType", null, registration.getDocumentType()));
-		changes.add(new Change("taxId", null, registration.getTaxId()));
-		changes.add(new Change("legalName", null, registration.getLegalName()));
-		changes.add(new Change("businessName", null, registration.getBusinessName()));
-		changes.add(new Change("phone", null, registration.getPhone()));
-		changes.add(new Change("email", null, registration.getEmail()));
-		changes.add(new Change("address", null, branch.getAddress()));
-		changes.add(new Change("neighborhood", null, branch.getNeighborhood()));
-		changes.add(new Change("municipalityId", null, String.valueOf(branch.getMunicipalityId())));
-		changes.add(new Change("latitude", null, plain(branch.getLatitude())));
-		changes.add(new Change("longitude", null, plain(branch.getLongitude())));
-		erpChanges.save(new ErpChange(customer.getId(), ErpChangeType.new_customer, toJson(changes),
-				registration.getId()));
-		return customer;
 	}
 
 	// ----- Cartera y rechazo -----
@@ -369,6 +300,8 @@ public class RegistrationReviewService {
 		}
 		registration.reject(reviewerId, clock.instant(), note.strip());
 		flush(registration);
+		// El update de arriba ya bloqueó el registro: ningún cambio nuevo se cuela
+		changes.cancelOpen(registrationId);
 		audit.record(reviewerId, MODULE, ENTITY + ".reject", ENTITY, registrationId.toString(),
 				toJson(Map.of("status", before.name())),
 				toJson(Map.of("status", registration.getStatus().name(), "note", note.strip())), ip);
@@ -430,131 +363,13 @@ public class RegistrationReviewService {
 				Boolean.class));
 	}
 
-	private boolean customerHasOtherAccount(UUID customerId, UUID registrationId) {
-		return Boolean.TRUE.equals(jdbc.queryForObject("""
-				select exists (select 1 from customers.business_registration_branch b
-				               join customers.business_registration r using (business_registration_id)
-				               where b.customer_id = :customerId and r.status = 'approved'
-				                 and r.business_registration_id <> :id)""",
-				new MapSqlParameterSource("customerId", customerId).addValue("id", registrationId), Boolean.class));
-	}
-
-	private List<ErpCustomer> erpCustomers(String taxId) {
-		return jdbc.query("""
-				select c.customer_id, c.erp_code, c.business_name, c.tax_id, c.agency_id, c.municipality_id, c.zone,
-				       c.address, c.latitude, c.longitude, s.code as sales_channel, c.is_active, c.synced_at,
-				       c.phone, c.email,
-				       (select count(*) from customers.customer_incident i
-				        where i.customer_id = c.customer_id and i.incident_type = 'delivery_rejection') as rejections,
-				       (select count(*) from customers.customer_incident i
-				        where i.customer_id = c.customer_id and i.incident_type = 'false_order') as false_orders,
-				       exists (select 1 from customers.customer_reservation_suspension x
-				               where x.customer_id = c.customer_id and x.lifted_at is null) as suspended
-				from customers.customer c
-				left join customers.sales_channel s using (sales_channel_id)
-				where customers.document_key(c.tax_id) = customers.document_key(:taxId)
-				order by c.is_active desc, c.erp_code""", new MapSqlParameterSource("taxId", taxId),
-				(rs, n) -> new ErpCustomer(customerView(rs), rs.getString("phone"), rs.getString("email")));
-	}
-
-	private static CustomerView customerView(ResultSet rs) throws SQLException {
-		var synced = rs.getTimestamp("synced_at");
-		return new CustomerView(rs.getObject("customer_id", UUID.class), rs.getString("erp_code"),
-				rs.getString("business_name"), rs.getString("tax_id"), rs.getInt("agency_id"),
-				rs.getObject("municipality_id", Integer.class), rs.getString("zone"), rs.getString("address"),
-				rs.getBigDecimal("latitude"), rs.getBigDecimal("longitude"), rs.getString("sales_channel"),
-				rs.getBoolean("is_active"), rs.getInt("rejections"), rs.getInt("false_orders"),
-				rs.getBoolean("suspended"), synced == null ? null : synced.toInstant());
-	}
-
-	/**
-	 * La coincidencia que la plataforma ya escoge: el cliente activo del mismo municipio con la misma dirección; si no,
-	 * el único de ese municipio; si no, el único con ese documento. Si hay dudas, ninguno: escoge el revisor.
-	 */
-	private static ErpCustomer suggest(BusinessRegistrationBranch branch, List<ErpCustomer> erp) {
-		List<ErpCustomer> sameMunicipality = erp.stream()
-			.filter(customer -> Objects.equals(customer.view().municipalityId(), (int) branch.getMunicipalityId()))
-			.toList();
-		List<ErpCustomer> sameAddress = sameMunicipality.stream()
-			.filter(customer -> sameText(customer.view().address(), branch.getAddress()))
-			.toList();
-		if (sameAddress.size() == 1) {
-			return sameAddress.getFirst();
-		}
-		if (sameMunicipality.size() == 1) {
-			return sameMunicipality.getFirst();
-		}
-		return erp.size() == 1 ? erp.getFirst() : null;
-	}
-
-	private static List<Change> changes(BusinessRegistration registration, BusinessRegistrationBranch branch,
-			ErpCustomer customer) {
-		return changes(registration, branch, customer.view().address(), customer.view().zone(), customer.phone(),
-				customer.email(), customer.view().latitude(), customer.view().longitude());
-	}
-
-	/** Lo que manda el registro y es distinto en el ERP: dirección, barrio, teléfono, correo y ubicación. */
-	private static List<Change> changes(BusinessRegistration registration, BusinessRegistrationBranch branch,
-			String address, String zone, String phone, String email, BigDecimal latitude, BigDecimal longitude) {
-		List<Change> changes = new ArrayList<>();
-		if (!sameText(address, branch.getAddress())) {
-			changes.add(new Change("address", address, branch.getAddress()));
-		}
-		// El barrio es opcional: sin él, se queda el del ERP
-		if (branch.getNeighborhood() != null && !sameText(zone, branch.getNeighborhood())) {
-			changes.add(new Change("neighborhood", zone, branch.getNeighborhood()));
-		}
-		contactChanges(changes, phone, email, registration.getPhone(), registration.getEmail());
-		if (branch.getLatitude() != null && !sameNumber(latitude, branch.getLatitude())) {
-			changes.add(new Change("latitude", plain(latitude), plain(branch.getLatitude())));
-		}
-		if (branch.getLongitude() != null && !sameNumber(longitude, branch.getLongitude())) {
-			changes.add(new Change("longitude", plain(longitude), plain(branch.getLongitude())));
-		}
-		return changes;
-	}
-
-	/** El teléfono se compara por sus dígitos y el correo sin mayúsculas: escribirlos distinto no es un cambio. */
-	static void contactChanges(List<Change> changes, String phone, String email, String newPhone, String newEmail) {
-		if (!Objects.equals(digits(phone), digits(newPhone))) {
-			changes.add(new Change("phone", phone, newPhone));
-		}
-		if (!sameText(email, newEmail)) {
-			changes.add(new Change("email", email, newEmail));
-		}
-	}
-
 	private static BranchView view(BusinessRegistrationBranch branch) {
 		return new BranchView(branch.getAddress(), branch.getNeighborhood(), branch.getMunicipalityId(),
 				branch.getLatitude(), branch.getLongitude());
 	}
 
-	private static boolean sameText(String a, String b) {
-		return Objects.equals(normalize(a), normalize(b));
-	}
-
-	private static String normalize(String value) {
-		return value == null ? null : value.strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
-	}
-
-	private static String digits(String value) {
-		return value == null ? null : value.replaceAll("\\D", "");
-	}
-
-	private static boolean sameNumber(BigDecimal a, BigDecimal b) {
-		return a != null && b != null && a.compareTo(b) == 0;
-	}
-
-	private static String plain(BigDecimal value) {
-		return value == null ? null : value.stripTrailingZeros().toPlainString();
-	}
-
 	private String toJson(Object value) {
 		return json.writeValueAsString(value);
-	}
-
-	private static ApiException unprocessable(String code, String title, String detail) {
-		return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, code, title, detail);
 	}
 
 	private static ApiException notPending() {
