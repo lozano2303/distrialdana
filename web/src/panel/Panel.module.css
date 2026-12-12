@@ -176,6 +176,10 @@
   margin: 0;
 }
 
+.facts:not(:last-child) {
+  margin-bottom: var(--space-4);
+}
+
 .facts dt {
   font-weight: 600;
 }

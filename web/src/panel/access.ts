@@ -76,6 +76,11 @@ export function canSeeCustomers(me: Me): boolean {
   return hasAnyRole(me, ["admin", "sales_advisor"]);
 }
 
+/** Suspender la cuenta de un cliente o deshabilitar su sucursal desde Clientes: el administrador (HU-CUS-006 y 007). */
+export function canManageAccounts(me: Me): boolean {
+  return hasAnyRole(me, ["admin"]);
+}
+
 /** Revisar los registros del negocio: asesores, cartera y el administrador (HU-CUS-002). */
 export function canReviewRegistrations(me: Me): boolean {
   return hasAnyRole(me, ["admin", "sales_advisor", "billing"]);

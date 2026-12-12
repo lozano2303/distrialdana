@@ -4,14 +4,22 @@ import { formatDate } from "../../account/queries";
 import { problemOf } from "../../api/api";
 import { Alert, ProblemAlert } from "../../components/ui";
 import { useCoverageNames, useCustomer } from "../../customers/queries";
+import { useSession } from "../../session/SessionProvider";
+import { canManageAccounts } from "../access";
 import { panelStyles as styles } from "../PanelLayout";
+import { AccountPanel, BranchPanel } from "./CustomerControls";
 import { activeBadge, placeOf } from "./CustomersPage";
 
-/** HU-CUS-001: un cliente con su agencia, su estado y sus incidencias. Solo lectura (CA3). */
+/**
+ * HU-CUS-001: un cliente con su agencia, su estado y sus incidencias. Los datos son solo lectura (CA3). El administrador
+ * además suspende la cuenta (HU-CUS-006) y deshabilita la sucursal (HU-CUS-007).
+ */
 export function CustomerPage() {
   const { customerId = "" } = useParams();
   const customer = useCustomer(customerId);
   const names = useCoverageNames();
+  const { session } = useSession();
+  const isAdmin = session.status === "authenticated" && canManageAccounts(session.me);
   const data = customer.data;
 
   return (
@@ -57,6 +65,9 @@ export function CustomerPage() {
               <dd>{data.syncedAt ? formatDate(data.syncedAt) : "—"}</dd>
             </dl>
           </section>
+
+          {data.branch && <BranchPanel customer={data} branch={data.branch} />}
+          {isAdmin && <AccountPanel account={data.account} />}
 
           <section className={styles.panel} aria-labelledby="customer-incidents">
             <h2 id="customer-incidents">Incidencias</h2>

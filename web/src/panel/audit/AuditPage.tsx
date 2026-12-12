@@ -33,6 +33,7 @@ const ENTITIES = [
   { value: "category", label: "Categoría" },
   { value: "segment", label: "Segmento" },
   { value: "business_registration", label: "Registro de cliente" },
+  { value: "business_registration_branch", label: "Sucursal de cliente" },
   { value: "erp_change", label: "Cambio para el ERP" },
 ];
 // Las acciones que se registran hoy; una nueva se ve con su código hasta que se agregue aquí
@@ -64,6 +65,8 @@ const ACTIONS: Record<string, string> = {
   "business_registration.approve": "Aprobó el registro",
   "business_registration.reject": "Rechazó el registro",
   "business_registration.send_to_credit": "Pasó el registro a cartera",
+  "business_registration_branch.disable": "Deshabilitó la sucursal",
+  "business_registration_branch.enable": "Habilitó la sucursal",
   "erp_change.mark_exported": "Marcó como cargado en el ERP",
 };
 
