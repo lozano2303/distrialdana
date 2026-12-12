@@ -28,7 +28,13 @@ const FIELD_LABEL: Record<string, string> = {
   municipalityId: "Municipio",
   latitude: "Latitud",
   longitude: "Longitud",
+  active: "Estado",
 };
+
+/** El estado viaja como true o false; lo demás se muestra tal cual. */
+function valueOf(field: string, value: string): string {
+  return field === "active" ? (value === "true" ? "Activo" : "Inactivo") : value;
+}
 
 /** El nombre del archivo que manda la API en Content-Disposition, o uno por defecto. */
 function fileName(response: Response): string {
@@ -148,8 +154,8 @@ export function ErpChangesPage() {
                         <ul style={{ margin: 0, paddingLeft: "1.25rem" }}>
                           {item.changes.map((change) => (
                             <li key={change.field}>
-                              {FIELD_LABEL[change.field] ?? change.field}: {change.erpValue ? `${change.erpValue} → ` : ""}
-                              {change.newValue ?? "—"}
+                              {FIELD_LABEL[change.field] ?? change.field}: {change.erpValue ? `${valueOf(change.field, change.erpValue)} → ` : ""}
+                              {change.newValue ? valueOf(change.field, change.newValue) : "—"}
                             </li>
                           ))}
                         </ul>

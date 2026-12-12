@@ -168,7 +168,7 @@ export interface paths {
         put?: never;
         /**
          * Cambiar la contraseña con el código
-         * @description Cierra todas las sesiones.
+         * @description Cierra todas las sesiones. Primero se revisa el código (invalid_code) y solo si es correcto, que la contraseña no se repita (password_recently_used, que no gasta el código).
          */
         post: operations["confirmPasswordReset"];
         delete?: never;

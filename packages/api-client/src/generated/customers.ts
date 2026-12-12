@@ -30,7 +30,7 @@ export interface paths {
         };
         /**
          * Ver un cliente
-         * @description Solo lectura. El coordinador de mercadeo entra cuando exista su rol (Q-002). Errores. 404 customer_not_found.
+         * @description Trae la sucursal del registro y, solo al administrador, la cuenta. El coordinador de mercadeo entra cuando exista su rol (Q-002). Errores. 404 customer_not_found.
          */
         get: operations["getCustomer"];
         put?: never;
@@ -50,7 +50,7 @@ export interface paths {
         };
         /**
          * El registro de mi negocio
-         * @description Mi registro con sus sucursales y su estado. Cuando está aprobado, cada sucursal trae su
+         * @description Todo lo que registré, con mis sucursales, mi estado y los cambios que pedí. Cuando está aprobado, cada sucursal trae su
          *     cliente y si puede reservar. 404 si todavía no lo he enviado.
          */
         get: operations["getMyBusinessRegistration"];
@@ -62,6 +62,72 @@ export interface paths {
          *     tiene un registro pendiente, en cartera o aprobado. 422 si un municipio no existe.
          */
         post: operations["submitBusinessRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/business-registration/contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cambiar el teléfono y el correo de mi negocio
+         * @description Quedan al instante en el registro y en los clientes de todas sus sucursales, y pasan a la lista de
+         *     cambios para el ERP. Si no cambia nada, no hace nada. 404 registration_not_found.
+         *     409 registration_not_approved.
+         */
+        put: operations["updateMyBusinessContact"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/business-registration/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pedir un cambio de mi negocio
+         * @description La razón social y el nombre, los datos de una sucursal o una sucursal nueva. Queda en revisión y
+         *     mientras tanto mandan los datos anteriores. La respuesta nunca dice nada del ERP.
+         *     404 registration_not_found o branch_not_found (también si la sucursal es de otra cuenta).
+         *     409 registration_not_approved, change_already_open o branch_disabled.
+         *     422 nothing_to_change o unknown_municipality.
+         */
+        post: operations["requestBusinessChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/business-registration/changes/{changeId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancelar un cambio que pedí
+         * @description 404 change_not_found, también si es de otra cuenta. 409 change_not_open si ya lo revisaron.
+         */
+        post: operations["cancelBusinessChange"];
         delete?: never;
         options?: never;
         head?: never;
@@ -197,6 +263,115 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/business-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cambios por revisar
+         * @description Los que piden los clientes de su negocio aprobado, los más viejos primero. Por defecto, los abiertos; a
+         *     quien solo es de cartera, las sucursales nuevas que esperan su código del ERP.
+         */
+        get: operations["listBusinessChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/business-changes/{changeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Revisar un cambio
+         * @description Lo que hay hoy al lado de lo que pide. En una sucursal nueva, los clientes del ERP con el mismo
+         *     documento y la coincidencia sugerida. Solo para el personal. 404 change_not_found.
+         */
+        get: operations["getBusinessChange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/business-changes/{changeId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aprobar un cambio
+         * @description Aplica los datos nuevos. En main_info y branch_update lleva `syncErp`: con false, el cambio queda solo en la
+         *     plataforma y la importación no lo vuelve a pedir. Un new_branch se une a un cliente, con `customerId` si ya está
+         *     en el ERP o con `erpCode` si cartera lo acaba de crear (solo en new_customer). Uno pendiente lo aprueba un asesor
+         *     o un administrador; uno en cartera, cartera o un administrador. Queda en la auditoría.
+         *     404 change_not_found. 409 change_not_open, customer_has_account o erp_code_taken.
+         *     422 erp_sync_required (cambia el municipio y llega syncErp false), invalid_branch_link, duplicate_customer,
+         *     unknown_customer, erp_code_not_allowed o municipality_not_covered.
+         */
+        post: operations["approveBusinessChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/business-changes/{changeId}/send-to-credit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pasar una sucursal nueva a cartera
+         * @description La sucursal no está en el ERP. Solo para un new_branch pendiente: si no, 409 change_not_open o
+         *     422 not_a_new_branch. Le llega el aviso a cartera.
+         */
+        post: operations["sendBusinessChangeToCredit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/business-changes/{changeId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rechazar un cambio
+         * @description No cambia ningún dato. Al cliente le llega el motivo. 409 change_not_open.
+         */
+        post: operations["rejectBusinessChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/erp-changes": {
         parameters: {
             query?: never;
@@ -256,6 +431,52 @@ export interface paths {
          * @description Los que ya estaban cargados se dejan como están. 422 si un cambio no existe. Queda en la auditoría.
          */
         post: operations["markErpChangesExported"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customers/{customerId}/branch/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deshabilitar la sucursal de un cliente
+         * @description El cliente no puede pedir desde ella; su cuenta y sus otras sucursales siguen igual. Cancela su cambio
+         *     abierto, si tiene, y al cliente le llega el motivo. Con `syncErp`, la inactivación pasa a la lista de cambios
+         *     para el ERP.
+         *     Queda en la auditoría. 404 customer_not_found o branch_not_found (el cliente no tiene cuenta).
+         *     409 branch_status_unchanged si ya estaba así.
+         */
+        post: operations["disableCustomerBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/customers/{customerId}/branch/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Habilitar otra vez la sucursal de un cliente
+         * @description El cliente puede volver a pedir desde ella. Con `syncErp`, la activación pasa a la lista de cambios para el ERP.
+         *     Queda en la auditoría. 404 customer_not_found o branch_not_found (el cliente no tiene cuenta).
+         *     409 branch_status_unchanged si ya estaba así.
+         */
+        post: operations["enableCustomerBranch"];
         delete?: never;
         options?: never;
         head?: never;
@@ -351,6 +572,20 @@ export interface components {
             /** @description Cotizaciones que le cancelaron por posible orden falsa, desde siempre (el límite va en Q-018). */
             falseOrders: number;
             reservationsSuspended: boolean;
+            /** @description Su sucursal en el registro aprobado (HU-CUS-007). Solo al ver un cliente; no viene si no tiene cuenta. */
+            branch?: {
+                branchId: number;
+                disabled: boolean;
+                disabledReason?: string | null;
+            };
+            /** @description La cuenta de la plataforma (HU-CUS-006). Solo al ver un cliente y solo para el administrador; no viene si no tiene cuenta. */
+            account?: {
+                userId: components["schemas"]["Uuid"];
+                /** @description Sucursales de la cuenta. */
+                branchCount: number;
+                /** @description Cuántas siguen habilitadas, para avisar antes de deshabilitar la última. */
+                enabledBranchCount: number;
+            };
             syncedAt?: components["schemas"]["Timestamp"] | null;
         };
         /** @enum {string} */
@@ -383,18 +618,112 @@ export interface components {
             branchId: number;
             customerId?: components["schemas"]["Uuid"] | null;
             agencyId?: number | null;
-            /** @description false si no está aprobado, si el cliente está inactivo o si tiene las reservas suspendidas. */
+            /** @description false si no está aprobado, si está deshabilitada, si el cliente está inactivo o si tiene las reservas suspendidas. */
             canReserve: boolean;
+            /** @description La deshabilitó un administrador (HU-CUS-007). */
+            disabled?: boolean;
+            disabledReason?: string | null;
         };
         MyBusinessRegistration: {
             registrationId: components["schemas"]["Uuid"];
             status: components["schemas"]["RegistrationStatus"];
             businessName: string;
+            /** @description De aquí a changes, lo que registró el cliente; nunca datos del ERP (HU-CUS-005). */
+            documentType?: string;
+            taxId?: string;
+            legalName?: string;
+            phone?: string;
+            email?: string;
+            /** @description Los cambios en revisión y, en cada sección sin uno en revisión, el último si se rechazó. */
+            changes?: components["schemas"]["MyBusinessChange"][];
             quickReviewRequested: boolean;
             /** @description Motivo si se rechazó o se retiró. */
             reviewNote?: string | null;
             branches: components["schemas"]["MyBranch"][];
             createdAt: components["schemas"]["Timestamp"];
+        };
+        BusinessContactInput: {
+            /** @example 3000000000 */
+            phone: string;
+            /** Format: email */
+            email: string;
+        };
+        /** @enum {string} */
+        BusinessChangeType: "main_info" | "branch_update" | "new_branch";
+        /** @enum {string} */
+        BusinessChangeStatus: "pending" | "new_customer" | "approved" | "rejected" | "cancelled";
+        MainInfoInput: {
+            /** @example Comercializadora de Ejemplo */
+            legalName: string;
+            /** @example Tienda de Ejemplo */
+            businessName: string;
+        };
+        /** @description mainInfo en main_info; branchId y branch en branch_update; branch en new_branch. */
+        BusinessChangeInput: {
+            changeType: components["schemas"]["BusinessChangeType"];
+            mainInfo?: components["schemas"]["MainInfoInput"];
+            branchId?: number;
+            branch?: components["schemas"]["BranchInput"];
+        };
+        /** @description Para el cliente está en revisión, aplicado, rechazado o cancelado. Que pasó a cartera no se le dice. */
+        MyBusinessChange: {
+            changeId: components["schemas"]["Uuid"];
+            changeType: components["schemas"]["BusinessChangeType"];
+            /** @enum {string} */
+            status: "in_review" | "approved" | "rejected" | "cancelled";
+            mainInfo?: components["schemas"]["MainInfoInput"];
+            branchId?: number;
+            branch?: components["schemas"]["BranchInput"];
+            /** @description Motivo si se rechazó. */
+            reviewNote?: string | null;
+            createdAt: components["schemas"]["Timestamp"];
+        };
+        BusinessChangeSummary: {
+            changeId: components["schemas"]["Uuid"];
+            registrationId: components["schemas"]["Uuid"];
+            changeType: components["schemas"]["BusinessChangeType"];
+            status: components["schemas"]["BusinessChangeStatus"];
+            businessName: string;
+            /** @description La agencia de la sucursal; en main_info, las de todas sus sucursales. */
+            agencyIds: number[];
+            createdAt: components["schemas"]["Timestamp"];
+        };
+        BusinessChangeReview: components["schemas"]["BusinessChangeSummary"] & {
+            version: number;
+            currentMainInfo?: components["schemas"]["MainInfoInput"];
+            mainInfo?: components["schemas"]["MainInfoInput"];
+            branchId?: number;
+            customerId?: components["schemas"]["Uuid"];
+            currentBranch?: components["schemas"]["BranchInput"];
+            branch?: components["schemas"]["BranchInput"];
+            /** @description Lo que cambia frente a lo de hoy. Vacío en una sucursal nueva. */
+            changedFields: string[];
+            /** @description Si cambia el municipio. */
+            erpSyncRequired?: boolean;
+            /** @description Si el municipio nuevo es de otra agencia. */
+            agencyChanges?: boolean;
+            /** @description Solo en una sucursal nueva. Clientes del ERP con el mismo documento que no están unidos a una cuenta. */
+            erpCustomers?: components["schemas"]["Customer"][];
+            suggestedCustomerId?: components["schemas"]["Uuid"] | null;
+        };
+        /** @description syncErp en main_info y branch_update; customerId o erpCode, uno solo, en new_branch. */
+        BusinessChangeApproval: {
+            syncErp?: boolean;
+            customerId?: components["schemas"]["Uuid"];
+            /** @example C-00123 */
+            erpCode?: string;
+        };
+        ReasonInput: {
+            note: string;
+        };
+        BranchStatusInput: {
+            /**
+             * @description El cliente lo lee.
+             * @example La tienda cerró
+             */
+            reason: string;
+            /** @description Si pasa también a la lista de cambios para el ERP. Si allá ya está así, no se agrega nada. */
+            syncErp: boolean;
         };
         BusinessRegistrationSummary: {
             registrationId: components["schemas"]["Uuid"];
@@ -599,6 +928,7 @@ export interface components {
     parameters: {
         CustomerId: components["schemas"]["Uuid"];
         RegistrationId: components["schemas"]["Uuid"];
+        ChangeId: components["schemas"]["Uuid"];
         Page: number;
         Size: number;
         /** @description La versión que se leyó en el ETag. Si cambió, la respuesta es 412. */
@@ -728,6 +1058,91 @@ export interface operations {
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    updateMyBusinessContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessContactInput"];
+            };
+        };
+        responses: {
+            /** @description Mi registro, con los datos nuevos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyBusinessRegistration"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    requestBusinessChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessChangeInput"];
+            };
+        };
+        responses: {
+            /** @description Cambio enviado; queda en revisión. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyBusinessChange"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    cancelBusinessChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                changeId: components["parameters"]["ChangeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cambio cancelado. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     requestQuickReview: {
@@ -911,6 +1326,157 @@ export interface operations {
             428: components["responses"]["PreconditionRequired"];
         };
     };
+    listBusinessChanges: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["BusinessChangeStatus"];
+                agencyId?: number;
+                page?: components["parameters"]["Page"];
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cambios. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["BusinessChangeSummary"][];
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    getBusinessChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                changeId: components["parameters"]["ChangeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description El cambio para revisar. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessChangeReview"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    approveBusinessChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description La versión que se leyó en el ETag. Si cambió, la respuesta es 412. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                changeId: components["parameters"]["ChangeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessChangeApproval"];
+            };
+        };
+        responses: {
+            /** @description Cambio aplicado. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["UnprocessableEntity"];
+            428: components["responses"]["PreconditionRequired"];
+        };
+    };
+    sendBusinessChangeToCredit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description La versión que se leyó en el ETag. Si cambió, la respuesta es 412. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                changeId: components["parameters"]["ChangeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enviada a cartera. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["UnprocessableEntity"];
+            428: components["responses"]["PreconditionRequired"];
+        };
+    };
+    rejectBusinessChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description La versión que se leyó en el ETag. Si cambió, la respuesta es 412. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                changeId: components["parameters"]["ChangeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonInput"];
+            };
+        };
+        responses: {
+            /** @description Cambio rechazado. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            428: components["responses"]["PreconditionRequired"];
+        };
+    };
     listErpChanges: {
         parameters: {
             query?: {
@@ -988,6 +1554,62 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    disableCustomerBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: components["parameters"]["CustomerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchStatusInput"];
+            };
+        };
+        responses: {
+            /** @description Sucursal deshabilitada. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    enableCustomerBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                customerId: components["parameters"]["CustomerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BranchStatusInput"];
+            };
+        };
+        responses: {
+            /** @description Sucursal habilitada. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listCustomerIncidents: {

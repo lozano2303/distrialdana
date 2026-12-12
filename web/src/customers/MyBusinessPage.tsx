@@ -141,7 +141,12 @@ function RegistrationStatusPanel({ registration }: { registration: MyRegistratio
           )}
         </>
       )}
-      {registration.status === "approved" && (
+      {registration.status === "approved" && registration.branches.every((branch) => branch.disabled) && (
+        <Alert tone="info" title="No tienes sucursales habilitadas">
+          Por ahora no puedes pedir. Escríbele a tu asesor.
+        </Alert>
+      )}
+      {registration.status === "approved" && registration.branches.some((branch) => !branch.disabled) && (
         <Alert tone="success" title="Tu negocio está aprobado">
           Ya puedes armar tu carrito y pedir cotizaciones desde el <Link to="/catalogo">catálogo</Link>.
         </Alert>
@@ -155,17 +160,26 @@ function RegistrationStatusPanel({ registration }: { registration: MyRegistratio
 
       <h3>Sucursales</h3>
       <ul>
-        {registration.branches.map((branch) => (
-          <li key={branch.branchId}>
+        {/* Las deshabilitadas, al final */}
+        {[...registration.branches].sort((a, b) => Number(a.disabled ?? false) - Number(b.disabled ?? false)).map((branch) => (
+          <li key={branch.branchId} className={branch.disabled ? panelStyles.muted : undefined}>
             {branch.address}
             {branch.neighborhood ? `, ${branch.neighborhood}` : ""} —{" "}
             {names.data?.municipalities.get(branch.municipalityId) ?? `Municipio ${branch.municipalityId}`}
-            {registration.status === "approved" && !branch.canReserve && (
+            {branch.disabled && (
+              <>
+                {" "}
+                <span className={`${panelStyles.badge} ${panelStyles.neutral}`}>Deshabilitada</span>
+                <span> Motivo: {branch.disabledReason}</span>
+              </>
+            )}
+            {registration.status === "approved" && !branch.canReserve && !branch.disabled && (
               <span className={panelStyles.muted}> (por ahora no puede reservar; pregúntale a tu asesor)</span>
             )}
           </li>
         ))}
       </ul>
+      {registration.status === "approved" && <p className={panelStyles.muted}>¿Cerraste una sucursal? Escríbele a tu asesor.</p>}
     </section>
   );
 }

@@ -8,6 +8,8 @@ const STALE: Record<string, QueryKey[]> = {
   // El cliente: su negocio cambió de estado
   business_registration_approved: [["customers", "my-registration"]],
   business_registration_rejected: [["customers", "my-registration"]],
+  business_branch_disabled: [["customers", "my-registration"]],
+  business_branch_enabled: [["customers", "my-registration"]],
   // El personal: hay un registro nuevo o que cambió de bandeja
   business_registration_submitted: [["customers", "registrations"], ["customers", "registration"]],
   quick_review_requested: [["customers", "registrations"], ["customers", "registration"]],

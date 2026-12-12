@@ -8,6 +8,8 @@ import java.util.stream.Collectors;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
+import co.distrialdana.customers.BusinessBranchDisabled;
+import co.distrialdana.customers.BusinessBranchEnabled;
 import co.distrialdana.customers.BusinessRegistrationApproved;
 import co.distrialdana.customers.BusinessRegistrationRejected;
 import co.distrialdana.customers.BusinessRegistrationSubmitted;
@@ -21,7 +23,7 @@ import co.distrialdana.security.Accounts;
 
 /**
  * Convierte los eventos de Clientes en avisos (HU-CUS-002). Al cliente, cuando aprueban o rechazan su registro (CA9 y
- * CA10). Al personal (Q-054): el registro nuevo y la verificación rápida, a los asesores y administradores de la agencia
+ * CA10) y cuando deshabilitan o habilitan una de sus sucursales (HU-CUS-007). Al personal (Q-054): el registro nuevo y la verificación rápida, a los asesores y administradores de la agencia
  * de cada sucursal y a los que no tienen agencia; el cliente nuevo, a todos los de cartera.
  */
 @Component
@@ -65,8 +67,21 @@ class CustomersNotices {
 		String summary = event.revoked() ? "Retiramos la aprobación de " + event.businessName() + "."
 				: "No pudimos aprobar " + event.businessName() + ".";
 		notifications.send(new Notice("business_registration_rejected", event.userId(),
-				Map.of("summary", summary, "note", event.note().replaceAll("[.\\s]+$", "")), BUSINESS_LINK, MODULE,
+				Map.of("summary", summary, "note", withoutFinalPeriod(event.note())), BUSINESS_LINK, MODULE,
 				event.registrationId().toString(), event.eventId()));
+	}
+
+	@ApplicationModuleListener
+	void on(BusinessBranchDisabled event) {
+		notifications.send(new Notice("business_branch_disabled", event.userId(),
+				Map.of("address", event.address(), "reason", withoutFinalPeriod(event.reason())), BUSINESS_LINK, MODULE,
+				event.registrationId().toString(), event.eventId()));
+	}
+
+	@ApplicationModuleListener
+	void on(BusinessBranchEnabled event) {
+		notifications.send(new Notice("business_branch_enabled", event.userId(), Map.of("address", event.address()),
+				BUSINESS_LINK, MODULE, event.registrationId().toString(), event.eventId()));
 	}
 
 	@ApplicationModuleListener
@@ -95,6 +110,11 @@ class CustomersNotices {
 		return candidates.stream()
 			.filter(userId -> !assigned.containsKey(userId) || agencies.contains(assigned.get(userId)))
 			.collect(Collectors.toSet());
+	}
+
+	/** La plantilla ya pone el punto después del motivo. */
+	private static String withoutFinalPeriod(String reason) {
+		return reason.replaceAll("[.\\s]+$", "");
 	}
 
 	private void toStaff(String type, Set<UUID> recipients, String businessName, UUID registrationId, UUID eventId) {

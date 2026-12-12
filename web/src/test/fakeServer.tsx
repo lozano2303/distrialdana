@@ -37,7 +37,7 @@ export const admin: Me = {
   roles: ["admin"],
 };
 
-type Handler = (request: Request) => Response | Promise<Response> | undefined;
+type Handler = (request: Request) => Response | Promise<Response | undefined> | undefined;
 
 /** Un servidor falso: refresh y /me responden con la sesión de {@code me}; cada prueba agrega sus rutas. */
 export function serve(handler: Handler = () => undefined, { signedIn = true, me = customer }: { signedIn?: boolean; me?: Me } = {}) {
