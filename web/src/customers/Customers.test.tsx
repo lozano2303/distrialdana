@@ -153,7 +153,7 @@ describe("Mi negocio", () => {
     serve((request) => shared(request) ?? (pathOf(request) === `${API}/me/business-registration` ? json(200, { ...mine, status: "approved", branches }) : undefined));
     renderAt("/mi-negocio");
 
-    const items = within((await screen.findByRole("heading", { name: "Sucursales (2)" })).nextElementSibling as HTMLElement).getAllByRole("listitem");
+    const items = within(await screen.findByRole("region", { name: "Sucursales (2)" })).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("Carrera 5 # 6-7");
     expect(items[1]).toHaveTextContent(/Calle 1 # 2-3.*Deshabilitada.*Motivo: La tienda cerró/);
     expect(items[1]).not.toHaveTextContent("Por ahora no puede reservar");
@@ -188,8 +188,8 @@ describe("Mi negocio", () => {
     for (const text of ["NIT 900111222-3", "Comercializadora de Ejemplo", "Tienda de Ejemplo", "3000000000", "tienda@example.com"]) {
       expect(within(info).getByText(text)).toBeInTheDocument();
     }
-    const first = screen.getByRole("button", { name: /Calle 1 # 2-3/ });
-    const second = screen.getByRole("button", { name: /Carrera 5 # 6-7/ });
+    const first = screen.getByRole("button", { name: /^Calle 1 # 2-3/ });
+    const second = screen.getByRole("button", { name: /^Carrera 5 # 6-7/ });
     expect(first).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("Guardada")).toBeInTheDocument();
     expect(second).toHaveAttribute("aria-expanded", "false");
@@ -217,11 +217,11 @@ describe("Mi negocio", () => {
     const info = await screen.findByRole("region", { name: "Información principal" });
     await userEvent.click(within(info).getByRole("button", { name: "Editar" }));
     const phone = within(info).getByLabelText("Teléfono del negocio");
-    expect(phone).toHaveFocus();
+    expect(within(info).getByLabelText("Razón social")).toHaveFocus();
     // CA5: el documento se ve, pero no se escribe
     expect(within(info).getByText("NIT 900111222-3")).toBeInTheDocument();
-    expect(within(info).getAllByRole("textbox")).toHaveLength(2);
-    expect(within(info).getByText(/Para cambiar el documento, la razón social o el nombre, escríbele a tu asesor/)).toBeInTheDocument();
+    expect(within(info).getAllByRole("textbox")).toHaveLength(4);
+    expect(within(info).getByText(/El documento no se cambia aquí. Si está mal, escríbele a tu asesor/)).toBeInTheDocument();
 
     await userEvent.clear(phone);
     await userEvent.type(phone, "123");

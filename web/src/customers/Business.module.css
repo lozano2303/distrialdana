@@ -97,6 +97,11 @@
   font-weight: 600;
 }
 
+/* El formulario de una sucursal, separado de la lista que sigue */
+.branchForm {
+  margin-bottom: var(--space-6);
+}
+
 .branches {
   margin: 0 0 var(--space-4);
   padding: 0;
@@ -135,9 +140,38 @@
   overflow-wrap: anywhere;
 }
 
-.branchNote,
-.branchFacts {
+.branchNote {
   margin: 0 0 var(--space-3) calc(1rem + var(--space-3));
+}
+
+.requestedHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-3) 0 var(--space-3) calc(1rem + var(--space-3));
+  font-weight: 600;
+}
+
+/* Lo que pidió el cliente: en revisión o rechazado */
+.change {
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+
+.change p {
+  margin: var(--space-1) 0 var(--space-3);
+}
+
+.rejected {
+  border-color: var(--color-error);
+}
+
+.rejected p {
+  margin-bottom: 0;
 }
 
 .changed {

@@ -9,5 +9,11 @@ export const contactFields = {
   email: z.email("El correo no es válido.").max(254, "Máximo 254 caracteres."),
 };
 
-export const contactSchema = z.object(contactFields);
-export type ContactValues = z.infer<typeof contactSchema>;
+/** La razón social y el nombre del negocio, también iguales en las dos partes. */
+export const nameFields = {
+  legalName: z.string().trim().min(1, "Escribe la razón social o tu nombre completo.").max(150, "Máximo 150 caracteres."),
+  businessName: z.string().trim().min(1, "Escribe el nombre del negocio.").max(150, "Máximo 150 caracteres."),
+};
+
+export const businessInfoSchema = z.object({ ...nameFields, ...contactFields });
+export type BusinessInfoValues = z.infer<typeof businessInfoSchema>;

@@ -10,22 +10,14 @@ import { formatDate } from "../account/queries";
 import { api, problemOf } from "../api/api";
 import { applyProblem } from "../components/forms";
 import { Alert, Button, ProblemAlert, SelectField, TextField } from "../components/ui";
-import { MunicipalitySearch, municipalityLabel } from "../panel/locations/MunicipalitySearch";
 import { panelStyles } from "../panel/PanelLayout";
+import { BranchFields } from "./BranchFields";
+import { branchInput, branchSchema, emptyBranch } from "./branchSchema";
 import styles from "./Business.module.css";
 import { BusinessBranches } from "./BusinessBranches";
 import { BusinessInfo } from "./BusinessInfo";
-import { contactFields } from "./contactSchema";
+import { contactFields, nameFields } from "./contactSchema";
 import { customerKeys, STATUS_LABEL, useMyRegistration, type MyRegistration, type RegistrationStatus } from "./queries";
-
-const branchSchema = z.object({
-  address: z.string().trim().min(1, "Escribe la dirección.").max(200, "Máximo 200 caracteres."),
-  neighborhood: z.string().trim().max(60, "Máximo 60 caracteres."),
-  municipalityId: z.number({ message: "Busca y elige el municipio." }).int().positive("Busca y elige el municipio."),
-  municipalityName: z.string(),
-  latitude: z.number().nullable(),
-  longitude: z.number().nullable(),
-});
 
 const schema = z.object({
   documentType: z.enum(["NIT", "CC", "CE"]),
@@ -35,23 +27,13 @@ const schema = z.object({
     .min(5, "Escribe el número completo.")
     .max(20, "Máximo 20 caracteres.")
     .regex(/^[0-9A-Za-z.\- ]+$/, "Solo números, puntos y guion."),
-  legalName: z.string().trim().min(1, "Escribe la razón social o tu nombre completo.").max(150, "Máximo 150 caracteres."),
-  businessName: z.string().trim().min(1, "Escribe el nombre del negocio.").max(150, "Máximo 150 caracteres."),
+  ...nameFields,
   ...contactFields,
   branches: z.array(branchSchema).min(1, "Agrega al menos una sucursal."),
 });
 type Values = z.infer<typeof schema>;
 
 const FIELDS = ["documentType", "taxId", "legalName", "businessName", "phone", "email"] as const;
-
-const emptyBranch = (): Values["branches"][number] => ({
-  address: "",
-  neighborhood: "",
-  municipalityId: 0,
-  municipalityName: "",
-  latitude: null,
-  longitude: null,
-});
 
 export function statusBadge(status: RegistrationStatus) {
   const tone = status === "approved" ? panelStyles.active : status === "rejected" || status === "revoked" ? panelStyles.warn : panelStyles.neutral;
@@ -61,7 +43,7 @@ export function statusBadge(status: RegistrationStatus) {
 /**
  * HU-CUS-002 CA1 a CA4 y CA10: el cliente registra su negocio desde cero. Nunca ve nada del ERP: escribir un NIT no
  * dice si existe ni si ya tiene cuenta. Mientras lo revisan puede pedir la verificación rápida. Aprobado o en
- * revisión, ve todo lo que registró (HU-CUS-005 CA1).
+ * revisión, ve todo lo que registró; aprobado, pide los cambios (HU-CUS-005).
  */
 export function MyBusinessPage() {
   const registration = useMyRegistration();
@@ -189,13 +171,7 @@ function RegistrationForm() {
         businessName: values.businessName,
         phone: values.phone,
         email: values.email,
-        branches: values.branches.map((branch) => ({
-          address: branch.address,
-          neighborhood: branch.neighborhood || null,
-          municipalityId: branch.municipalityId,
-          latitude: branch.latitude,
-          longitude: branch.longitude,
-        })),
+        branches: values.branches.map(branchInput),
       },
     });
     if (!data) {
@@ -233,8 +209,10 @@ function RegistrationForm() {
       {branches.fields.map((field, index) => (
         <BranchFields
           key={field.id}
-          index={index}
-          register={register}
+          legend={`Sucursal ${index + 1}`}
+          municipalitySearchLabel={`Municipio de la sucursal ${index + 1}`}
+          address={register(`branches.${index}.address`)}
+          neighborhood={register(`branches.${index}.neighborhood`)}
           errors={errors.branches?.[index]}
           municipalityName={watch(`branches.${index}.municipalityName`)}
           latitude={watch(`branches.${index}.latitude`)}
@@ -258,89 +236,5 @@ function RegistrationForm() {
         </Button>
       </div>
     </form>
-  );
-}
-
-type BranchProps = {
-  index: number;
-  register: ReturnType<typeof useForm<Values>>["register"];
-  errors?: { address?: { message?: string }; neighborhood?: { message?: string }; municipalityId?: { message?: string } };
-  municipalityName: string;
-  latitude: number | null;
-  onMunicipality: (id: number, name: string) => void;
-  onLocation: (latitude: number, longitude: number) => void;
-  onRemove?: () => void;
-};
-
-/** Una sucursal: dirección, municipio y, si está en el negocio con el celular, la ubicación del GPS (CA3). */
-function BranchFields({ index, register, errors, municipalityName, latitude, onMunicipality, onLocation, onRemove }: BranchProps) {
-  const [gps, setGps] = useState<string | null>(null);
-
-  const locate = () => {
-    if (!("geolocation" in navigator)) {
-      setGps("Este equipo no tiene ubicación.");
-      return;
-    }
-    setGps("Buscando la ubicación…");
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        onLocation(Number(position.coords.latitude.toFixed(6)), Number(position.coords.longitude.toFixed(6)));
-        setGps("Guardamos la ubicación de este punto.");
-      },
-      () => setGps("No pudimos tomar la ubicación. Revisa el permiso del navegador o sigue sin ella."),
-      { enableHighAccuracy: true, timeout: 15_000 },
-    );
-  };
-
-  return (
-    <fieldset className={styles.branch}>
-      <legend>Sucursal {index + 1}</legend>
-      <TextField label="Dirección" autoComplete="street-address" error={errors?.address?.message} {...register(`branches.${index}.address`)} />
-      <TextField label="Barrio" hint="Opcional." error={errors?.neighborhood?.message} {...register(`branches.${index}.neighborhood`)} />
-      {municipalityName ? (
-        <div className={styles.chosen}>
-          <span>
-            Municipio: <strong>{municipalityName}</strong>
-          </span>
-          <Button variant="ghost" onClick={() => onMunicipality(0, "")}>
-            Cambiar
-          </Button>
-        </div>
-      ) : (
-        <>
-          <MunicipalitySearch
-            label={`Municipio de la sucursal ${index + 1}`}
-            renderItem={(municipality) => (
-              <div className={panelStyles.resultRow}>
-                <span>{municipalityLabel(municipality)}</span>
-                <Button
-                  variant="secondary"
-                  aria-label={`Elegir ${municipalityLabel(municipality)}`}
-                  onClick={() => onMunicipality(municipality.municipalityId, municipalityLabel(municipality))}
-                >
-                  Elegir
-                </Button>
-              </div>
-            )}
-          />
-          {errors?.municipalityId?.message && <p className={styles.fieldError}>{errors.municipalityId.message}</p>}
-        </>
-      )}
-      <div className={styles.actions}>
-        <Button variant="secondary" onClick={locate}>
-          {latitude === null ? "Usar la ubicación de este celular" : "Tomar la ubicación otra vez"}
-        </Button>
-        {onRemove && (
-          <Button variant="ghost" onClick={onRemove}>
-            Quitar esta sucursal
-          </Button>
-        )}
-      </div>
-      {gps && (
-        <p className={panelStyles.muted} role="status">
-          {gps}
-        </p>
-      )}
-    </fieldset>
   );
 }
