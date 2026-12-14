@@ -638,19 +638,53 @@ class MyCartTests {
 	/** Si otra transacción tiene el stock bloqueado, se espera poco y se responde 409, no un error del servidor. */
 	@Test
 	void aLongLockAnswersWithAConflict() throws Exception {
+		whileLocked(oats, () -> assertProblem(put(single, oats, 1), HttpStatus.CONFLICT, "conflict"));
+		assertThat(put(single, oats, 1)).hasStatusOk();
+	}
+
+	/** Lo agotado no hace fila: con muchos clientes detrás de la última caja, la fila dejaba a la API sin conexiones. */
+	@Test
+	void aSoldOutProductIsRejectedWithoutWaiting() throws Exception {
+		put(shopper(NORTH), oats, 10);
+
+		whileLocked(oats, () -> {
+			MvcTestResult rejected = put(single, oats, 1);
+			assertProblem(rejected, HttpStatus.CONFLICT, "stock_not_available");
+			assertThat(rejected).bodyJson().extractingPath("$.availableBoxes").isEqualTo(0);
+		});
+		assertThat(read(get(single)).get("items").size()).isZero();
+	}
+
+	/** Al volver a reservar, un producto agotado no frena a los que sí tienen cajas. */
+	@Test
+	void reservingAgainDoesNotWaitForWhatIsSoldOut() throws Exception {
+		put(single, oats, 2);
+		put(single, soap, 2);
+		clock.advance(Duration.ofMinutes(6));
+		put(shopper(NORTH), oats, 10);
+
+		whileLocked(oats, () -> {
+			JsonNode cart = read(change(HttpMethod.POST, "/reserve", single, null));
+			assertThat(item(cart, oats).get("status").asString()).isEqualTo("sold_out");
+			assertThat(item(cart, soap).get("status").asString()).isEqualTo("reserved");
+		});
+		assertThat(reserved(oats, NORTH)).isEqualTo(10);
+	}
+
+	/** Corre algo mientras otra transacción tiene bloqueado el stock de esa presentación. */
+	private void whileLocked(UUID presentation, Runnable action) throws Exception {
 		try (Connection connection = dataSource.getConnection()) {
 			connection.setAutoCommit(false);
 			try (PreparedStatement lock = connection
 				.prepareStatement("select 1 from catalog.presentation_stock where presentation_id = ? for update")) {
-				lock.setObject(1, oats);
+				lock.setObject(1, presentation);
 				lock.execute();
-				assertProblem(put(single, oats, 1), HttpStatus.CONFLICT, "conflict");
+				action.run();
 			}
 			finally {
 				connection.rollback();
 			}
 		}
-		assertThat(put(single, oats, 1)).hasStatusOk();
 	}
 
 	private static List<MvcTestResult> atTheSameTime(List<Callable<MvcTestResult>> calls) throws Exception {
