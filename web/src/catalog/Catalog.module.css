@@ -786,18 +786,6 @@ a.thumbnail:focus-visible {
   font-size: 0.92rem;
 }
 
-.signInHint {
-  margin: 0 0 var(--space-6);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--color-info-bg);
-}
-
-.signInHint a {
-  color: var(--color-info);
-  font-weight: 600;
-}
-
 .description {
   margin: 0;
   line-height: 1.6;
