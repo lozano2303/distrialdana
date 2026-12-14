@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.jmolecules.architecture.hexagonal.PrimaryPort;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -65,14 +66,15 @@ public class CartReservations {
 		Set<UUID> visible = store.visible(request.wanted().keySet());
 		Set<UUID> allocate = held.toAllocate(request.agencyId(), visible, request.changed(), clock.instant());
 
-		store.lockStock(request.agencyId(), allocate);
+		Set<UUID> inStock = inStock(request, held, allocate);
+		store.lockStock(request.agencyId(), inStock);
 		// La hora se mira después de bloquear: una reserva ajena que venció durante la espera ya no cuenta
 		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
 		boolean partial = allocate.size() < visible.size();
 		if (partial && !held.isStillSafe(now)) {
 			throw new PessimisticLockingFailureException("La reserva está por vencer después de esperar el stock");
 		}
-		Map<UUID, Integer> available = store.availableFor(request.cartId(), request.agencyId(), allocate, now);
+		Map<UUID, Integer> available = store.availableFor(request.cartId(), request.agencyId(), inStock, now);
 		Map<UUID, Integer> granted = CartHold.allocate(allocate, request.wanted(),
 				held.orOwn(available, request.agencyId(), now));
 
@@ -87,6 +89,18 @@ public class CartReservations {
 		store.replace(request.cartId(), request.userId(), renewed, now);
 		watchers.changed(held.changesTo(renewed, now));
 		return Map.copyOf(granted);
+	}
+
+	/**
+	 * Las que todavía tienen cajas, mirando sin bloquear. Lo agotado no hace fila: cuando muchos piden la última caja,
+	 * cada uno en la fila ocupa una conexión a la base y la API se queda sin ellas. Aquí no se aparta nada; lo que sí
+	 * tiene se vuelve a revisar con el stock bloqueado.
+	 */
+	private Set<UUID> inStock(Request request, CartHold held, Set<UUID> presentations) {
+		Instant now = clock.instant();
+		Map<UUID, Integer> seen = held.orOwn(
+				store.availableFor(request.cartId(), request.agencyId(), presentations, now), request.agencyId(), now);
+		return presentations.stream().filter(id -> seen.getOrDefault(id, 0) > 0).collect(Collectors.toSet());
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
