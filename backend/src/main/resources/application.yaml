@@ -93,6 +93,8 @@ distrialdana:
   realtime:
     # De dónde se aceptan conexiones a /ws. En producción, el dominio de la web (por confirmar)
     allowed-origins: ${DISTRIALDANA_REALTIME_ALLOWED_ORIGINS:http://localhost:[*]}
+    # A cuántos destinos se puede suscribir una conexión (por confirmar)
+    max-subscriptions: 120
   cart:
     # Reglas del carrito (distrialdana-docs, 12-ux-ui/cart.md). Los dos topes están por confirmar (Q-015)
     reservation: 5m

@@ -13,6 +13,7 @@ import { BranchLine } from "./Branch";
 import styles from "./Cart.module.css";
 import { useCart } from "./CartProvider";
 import { accessOf, adjustmentText, boxesText, type CartItem, type CartState } from "./queries";
+import { useLiveStock } from "./useLiveStock";
 
 const LAST_MINUTE = 60;
 
@@ -227,6 +228,12 @@ function CartRow({ item, onRemove }: { item: CartItem; onRemove: () => Promise<v
   const { text, step, type, done } = useBoxesDraft(item);
   const [removing, setRemoving] = useState(false);
   const status = STATUS[item.status];
+  const { state, refresh } = useCart();
+  // Lo apartado no se escucha: nadie se lo puede quitar. Lo demás, por si vuelve a haber o si otro se lo lleva
+  const loose = item.status === "sold_out" || item.status === "not_reserved";
+  useLiveStock(loose ? state?.cart.branch?.agencyId : undefined, item.presentationId, (boxes) => {
+    if ((boxes === 0) !== (item.status === "sold_out")) refresh();
+  });
   return (
     <li aria-labelledby={id} className={styles.item}>
       <span className={styles.itemImage}>{item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <PlaceholderImage />}</span>

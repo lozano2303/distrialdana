@@ -1,5 +1,5 @@
 import type { CatalogSchemas } from "@distrialdana/api-client";
-import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, problemOf } from "../api/api";
 
@@ -119,6 +119,28 @@ export const productPageQuery = (slug: string, signedIn: boolean, agencyId?: num
     },
   });
 
+/**
+ * Con agencia, al abrirla se vuelve a pedir aunque sea reciente: mientras no se veía, nadie escuchaba sus cajas
+ * (useProductStock).
+ */
 export function useProductPage(slug: string, signedIn: boolean, agencyId: number | undefined, enabled: boolean) {
-  return useQuery({ ...productPageQuery(slug, signedIn, agencyId), enabled });
+  return useQuery({ ...productPageQuery(slug, signedIn, agencyId), enabled, ...(agencyId === undefined ? {} : { staleTime: 0 }) });
+}
+
+/** Pone en el detalle las cajas que llegan en vivo, sin volver a pedirlo (12-ux-ui/cart.md#en-vivo). */
+export function useProductStock(slug: string, signedIn: boolean, agencyId: number | undefined) {
+  const queryClient = useQueryClient();
+  return (presentationId: string, availableBoxes: number) => {
+    const { queryKey } = productPageQuery(slug, signedIn, agencyId);
+    queryClient.setQueryData(queryKey, (product) =>
+      product && {
+        ...product,
+        presentations: product.presentations.map((presentation) =>
+          presentation.presentationId === presentationId ? { ...presentation, availableBoxes, soldOut: availableBoxes === 0 } : presentation,
+        ),
+      },
+    );
+    // Una consulta que venía en camino pudo leer las cajas de antes
+    if (queryClient.isFetching({ queryKey }) > 0) void queryClient.invalidateQueries({ queryKey });
+  };
 }

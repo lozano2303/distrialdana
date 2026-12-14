@@ -5,12 +5,13 @@ import { useLocation, useNavigate } from "react-router";
 import { api, problemOf } from "../api/api";
 import { catalogKeys, productPageQuery } from "../catalog/queries";
 import { customerKeys, myRegistrationQuery } from "../customers/queries";
+import { live } from "../notifications/liveTopics";
 import { isCustomer } from "../panel/access";
 import { useSession } from "../session/SessionProvider";
 import { BlockedDialog } from "./Blocked";
 import { BranchDialog } from "./Branch";
 import { CartNotice, type Notice } from "./CartNotice";
-import { accessOf, adjustmentText, cartQuery, cartState, heldBoxes, problemText, type Adjustment, type Cart, type CartProblem, type CartState } from "./queries";
+import { accessOf, adjustmentText, cartQuery, cartState, heldBoxes, problemText, versionOf, type Adjustment, type Cart, type CartProblem, type CartState } from "./queries";
 
 /** Lo que se agrega. La tarjeta no siempre sabe cuál es su única presentación: en ese caso va null y se busca. */
 export interface ToAdd {
@@ -38,6 +39,8 @@ interface CartApi {
   remove(presentationId: string, productName: string): Promise<boolean>;
   clear(): Promise<boolean>;
   reserve(): Promise<boolean>;
+  /** Vuelve a pedirlo, si algo en vivo dice que cambió. */
+  refresh(): void;
   /** Devuelve por qué no se pudo: la ventana taparía el aviso de abajo. */
   chooseBranch(customerId: string): Promise<string | null>;
   askBranch(): void;
@@ -82,6 +85,24 @@ export function CartProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [expiresAt, userId, queryClient]);
 
+  // El carrito en las demás pestañas y equipos. Va detrás de los cambios de esta, que ya saben su versión
+  useEffect(() => {
+    if (userId === null) return;
+    const { queryKey } = cartQuery(userId);
+    return live.listen<{ version: number }>(
+      "/user/queue/cart",
+      ({ version }) =>
+        void queue.current.then(() => {
+          const known = queryClient.getQueryData(queryKey);
+          if (known && versionOf(known) < version) void queryClient.invalidateQueries({ queryKey });
+        }),
+      () => {
+        void queryClient.invalidateQueries({ queryKey });
+        void queryClient.invalidateQueries({ queryKey: catalogKeys.productPages });
+      },
+    );
+  }, [userId, queryClient]);
+
   const change = useCallback(
     (send: (current: CartState, ifMatch: { "If-Match": string }) => Answer): Promise<CartState> => {
       const options = cartQuery(userId ?? "");
@@ -96,7 +117,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
             const next = cartState(data, response);
             queryClient.setQueryData(options.queryKey, next);
             setAdjustments(data.adjustments);
-            void queryClient.invalidateQueries({ queryKey: catalogKeys.productPages });
+            // Con la conexión en vivo, las cajas nuevas del producto que está viendo llegan solas
+            if (!live.online) void queryClient.invalidateQueries({ queryKey: catalogKeys.productPages });
             // Las listas traen muchas páginas: se vuelven a pedir cuando se abran, no con cada caja
             void queryClient.invalidateQueries({ queryKey: catalogKeys.productLists, refetchType: "none" });
             return next;
@@ -220,6 +242,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return null;
       },
       askBranch: () => setOpen({ kind: "branch" }),
+      refresh: () => void queryClient.invalidateQueries({ queryKey: cartQuery(userId ?? "").queryKey }),
     };
   }, [adjustments, change, navigate, open, pathname, query.data, query.error, query.isPending, queryClient, session.status, state, userId]);
 

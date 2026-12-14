@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { tokens } from "../api/api";
 import { useSession } from "../session/SessionProvider";
 import { refreshFor, rolesChanged } from "./liveRefresh";
+import { live } from "./liveTopics";
 import { keys, receive, type Notice } from "./queries";
 
 export type RealtimeStatus = "off" | "connecting" | "online";
@@ -28,6 +29,7 @@ interface NotificationCreated {
  * con {@link SESSION_CLOSED} y la sesión ya no se puede renovar, se cerró en otro lado: no reconecta y queda sin sesión,
  * con el aviso; si se puede, la cerrada era una anterior de esta pestaña y solo se reconecta. Cada aviso
  * vuelve a pedir los datos que cambió (liveRefresh); si cambiaron los roles, renueva el token, que es donde van.
+ * Lo demás que escucha cada pantalla (cajas, carrito) va por esta misma conexión, con {@link live}.
  */
 export function useRealtime(enabled: boolean, onSessionEnded?: () => void): RealtimeStatus {
   const queryClient = useQueryClient();
@@ -68,8 +70,10 @@ export function useRealtime(enabled: boolean, onSessionEnded?: () => void): Real
           }
         });
         void queryClient.invalidateQueries({ queryKey: keys.all });
+        live.connected(client);
       },
       onWebSocketClose: (event: CloseEvent | undefined) => {
+        live.disconnected();
         const end = () => {
           void client.deactivate();
           queryClient.clear();
@@ -90,6 +94,7 @@ export function useRealtime(enabled: boolean, onSessionEnded?: () => void): Real
     });
     client.activate();
     return () => {
+      live.reset();
       void client.deactivate();
       setStatus("off");
     };

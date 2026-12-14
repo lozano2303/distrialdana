@@ -3,10 +3,13 @@ package co.distrialdana.catalog.domain;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Lo que un carrito tiene apartado en una agencia hasta {@code expiresAt} (12-ux-ui/cart.md). Todas las reservas de un
@@ -48,6 +51,25 @@ public record CartHold(int agencyId, Instant expiresAt, Map<UUID, Integer> boxes
 			boxes.forEach((id, own) -> most.merge(id, own, Math::max));
 		}
 		return most;
+	}
+
+	/**
+	 * De qué presentaciones cambian las cajas apartadas al pasar de esta reserva a {@code next}: es lo que hay que avisar
+	 * a quien las mira. Renovar con las mismas cajas no cambia nada. Una vencida cambia completa, porque el worker ya no
+	 * la encuentra para avisar que se liberó.
+	 */
+	public Set<StockItem> changesTo(CartHold next, Instant now) {
+		Set<StockItem> changes = new HashSet<>(items());
+		changes.addAll(next.items());
+		if (agencyId == next.agencyId && expiresAt.isAfter(now)) {
+			changes.removeIf(item -> Objects.equals(boxes.get(item.presentationId()),
+					next.boxes.get(item.presentationId())));
+		}
+		return changes;
+	}
+
+	private Set<StockItem> items() {
+		return boxes.keySet().stream().map(id -> new StockItem(agencyId, id)).collect(Collectors.toSet());
 	}
 
 	/**

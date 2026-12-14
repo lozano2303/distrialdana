@@ -6,13 +6,14 @@ import { AddPresentation } from "../cart/AddToCart";
 import { BranchLine } from "../cart/Branch";
 import { useCart } from "../cart/CartProvider";
 import { availableText, heldBoxes } from "../cart/queries";
+import { useLiveStock } from "../cart/useLiveStock";
 import { ProblemAlert } from "../components/ui";
 import { usePageMeta } from "../layout/usePageMeta";
 import { useSession } from "../session/SessionProvider";
 import styles from "./Catalog.module.css";
 import { Breadcrumbs, PlaceholderImage } from "./CatalogParts";
 import { lineSlug } from "./lines";
-import { useLines, usePartners, useProductPage, type Presentation, type Product, type ProductImage } from "./queries";
+import { useLines, usePartners, useProductPage, useProductStock, type Presentation, type Product, type ProductImage } from "./queries";
 
 /**
  * HU-CAT-002: el detalle de un producto y sus presentaciones (/producto/{slug}). Sin sesión solo se ve lo agotado;
@@ -24,6 +25,7 @@ export function ProductPage() {
   const signedIn = session.status === "authenticated";
   const { agency, canShop } = useCart();
   const product = useProductPage(slug, signedIn, agency.id, agency.ready);
+  const setStock = useProductStock(slug, signedIn, agency.id);
   // El detalle trae la marca; el aliado y su línea salen de las listas, que ya suelen estar en caché
   const partners = usePartners();
   const lines = useLines();
@@ -89,6 +91,7 @@ export function ProductPage() {
                 presentation={presentation}
                 selected={presentation === selected}
                 onSelect={() => choose(presentation)}
+                onBoxes={(boxes) => setStock(presentation.presentationId, boxes)}
               />
             ))}
           </ul>
@@ -110,15 +113,19 @@ function PresentationItem({
   presentation,
   selected,
   onSelect,
+  onBoxes,
 }: {
   presentation: Presentation;
   selected: boolean;
   onSelect: () => void;
+  /** Cambiaron sus cajas mientras la mira. */
+  onBoxes: (availableBoxes: number) => void;
 }) {
   const id = `presentation-${presentation.presentationId}`;
   // Llega según quién mira y qué sucursal escogió; si no llega, no se dice ningún número
   const boxes = presentation.availableBoxes;
-  const { state } = useCart();
+  const { state, agency } = useCart();
+  useLiveStock(agency.id, presentation.presentationId, onBoxes);
   const allYours = presentation.soldOut && heldBoxes(state?.cart, presentation.presentationId) > 0;
   return (
     <li aria-labelledby={id}>

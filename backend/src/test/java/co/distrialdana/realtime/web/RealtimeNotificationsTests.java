@@ -2,9 +2,10 @@ package co.distrialdana.realtime.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static co.distrialdana.realtime.StompTestClient.settle;
+import static co.distrialdana.realtime.StompTestClient.subscribe;
 import static org.awaitility.Awaitility.await;
 
-import java.lang.reflect.Type;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -23,24 +24,19 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.messaging.converter.JacksonJsonMessageConverter;
-import org.springframework.messaging.simp.stomp.StompFrameHandler;
-import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
-import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
-import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
-import org.springframework.web.socket.messaging.WebSocketStompClient;
 
 import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.realtime.RealtimeSignals;
+import co.distrialdana.realtime.StompTestClient;
 import co.distrialdana.security.AccountLocked;
 import co.distrialdana.security.SecurityTestSupport;
 import co.distrialdana.security.TestSessions;
@@ -93,13 +89,12 @@ class RealtimeNotificationsTests {
 	@Autowired
 	private MutableClock clock;
 
-	private WebSocketStompClient client;
+	private StompTestClient client;
 
 	@BeforeEach
 	void setUp() {
 		clock.set(Instant.now());
-		client = new WebSocketStompClient(new StandardWebSocketClient());
-		client.setMessageConverter(new JacksonJsonMessageConverter());
+		client = new StompTestClient(port);
 		await().atMost(WAIT)
 			.until(() -> jdbc.queryForObject(
 					"select count(*) from pg_stat_activity where query ilike 'LISTEN " + RealtimeSignals.CHANNEL + "%'",
@@ -108,7 +103,7 @@ class RealtimeNotificationsTests {
 
 	@AfterEach
 	void tearDown() {
-		client.stop();
+		client.close();
 	}
 
 	private UUID user() {
@@ -118,43 +113,11 @@ class RealtimeNotificationsTests {
 	}
 
 	private StompSession connect(String token) throws Exception {
-		StompHeaders connect = new StompHeaders();
-		if (token != null) {
-			connect.add("Authorization", "Bearer " + token);
-		}
-		return client
-			.connectAsync("ws://localhost:" + port + "/ws", new WebSocketHttpHeaders(), connect,
-					new StompSessionHandlerAdapter() {
-					})
-			.get(5, TimeUnit.SECONDS);
+		return client.connect(token);
 	}
 
 	private StompSession connectAs(UUID userId) throws Exception {
 		return connect(testSessions.issue(userId, List.of("billing"), Instant.now()));
-	}
-
-	@SuppressWarnings("unchecked")
-	private static BlockingQueue<Map<String, Object>> subscribe(StompSession session, String destination) {
-		BlockingQueue<Map<String, Object>> received = new LinkedBlockingQueue<>();
-		session.subscribe(destination, new StompFrameHandler() {
-
-			@Override
-			public Type getPayloadType(StompHeaders headers) {
-				return Map.class;
-			}
-
-			@Override
-			public void handleFrame(StompHeaders headers, Object payload) {
-				received.add((Map<String, Object>) payload);
-			}
-
-		});
-		return received;
-	}
-
-	/** Espera a que el servidor tenga la suscripción: un recibo de STOMP no llega con el intermediario simple. */
-	private static void settle() throws InterruptedException {
-		Thread.sleep(300);
 	}
 
 	@Test

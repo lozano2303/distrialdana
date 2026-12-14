@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { tokens } from "../api/api";
+import { live } from "./liveTopics";
 import { ACCOUNT_DISABLED, SESSION_CLOSED, useRealtime } from "./useRealtime";
 
 // Un cliente STOMP falso: guarda la configuración para simular lo que hace el servidor
@@ -11,6 +12,7 @@ const stomp = vi.hoisted(() => ({
   config: null as null | { onWebSocketClose: (event?: { code: number }) => void; onConnect: () => void },
   deactivate: vi.fn(async () => undefined),
   onMessage: null as null | ((frame: { body: string }) => void),
+  destinations: [] as string[],
 }));
 
 const session = vi.hoisted(() => ({ refreshMe: vi.fn(async () => undefined) }));
@@ -24,8 +26,10 @@ vi.mock("@stomp/stompjs", () => ({
     }
     activate() {}
     deactivate = stomp.deactivate;
-    subscribe(_destination: string, handler: (frame: { body: string }) => void) {
-      stomp.onMessage = handler;
+    subscribe(destination: string, handler: (frame: { body: string }) => void) {
+      stomp.destinations.push(destination);
+      if (destination === "/user/queue/notifications") stomp.onMessage = handler;
+      return { unsubscribe: () => undefined };
     }
   },
 }));
@@ -109,6 +113,24 @@ describe("useRealtime", () => {
 
     expect(stomp.deactivate).not.toHaveBeenCalled();
     expect(tokens.current).toBe("actual");
+  });
+
+  it("los demás temas van por la misma conexión y vuelven al reconectarse", () => {
+    const again = vi.fn();
+    const stop = live.listen("/topic/prueba", () => undefined, again);
+    const { unmount } = renderHook(() => useRealtime(true), { wrapper: wrapper(new QueryClient()) });
+    stomp.destinations = [];
+    stomp.config!.onConnect();
+    expect(stomp.destinations).toContain("/topic/prueba");
+    expect(again).not.toHaveBeenCalled();
+
+    stomp.config!.onWebSocketClose({ code: 4001 });
+    stomp.destinations = [];
+    stomp.config!.onConnect();
+    expect(stomp.destinations).toContain("/topic/prueba");
+    expect(again).toHaveBeenCalledTimes(1);
+    unmount();
+    stop();
   });
 
   it("un aviso de negocio aprobado vuelve a pedir Mi negocio", () => {

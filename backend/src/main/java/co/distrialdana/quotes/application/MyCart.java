@@ -48,6 +48,8 @@ public class MyCart {
 
 	private final Stock stock;
 
+	private final CartWatchers watchers;
+
 	private final RateLimiter limiter;
 
 	private final Clock clock;
@@ -56,13 +58,15 @@ public class MyCart {
 
 	private final Duration reservation;
 
-	MyCart(CartStore carts, CustomerBranches branches, Stock stock, RateLimiter limiter, Clock clock,
+	MyCart(CartStore carts, CustomerBranches branches, Stock stock, CartWatchers watchers, RateLimiter limiter,
+			Clock clock,
 			@Value("${distrialdana.cart.max-boxes-per-presentation}") int maxBoxes,
 			@Value("${distrialdana.cart.max-products}") int maxProducts,
 			@Value("${distrialdana.cart.reservation}") Duration reservation) {
 		this.carts = carts;
 		this.branches = branches;
 		this.stock = stock;
+		this.watchers = watchers;
 		this.limiter = limiter;
 		this.clock = clock;
 		this.limits = new CartLimits(maxBoxes, maxProducts);
@@ -96,7 +100,7 @@ public class MyCart {
 		if (available < boxes) {
 			throw notEnough(available);
 		}
-		return save(cart, branch, granted);
+		return save(userId, cart, branch, granted);
 	}
 
 	/** Se puede quitar aunque la sucursal ya no pueda pedir; en ese caso, lo demás no se renueva. */
@@ -112,9 +116,9 @@ public class MyCart {
 		Optional<Branch> branch = cart.branch(branches.of(userId));
 		stock.release(cart.cartId(), presentationId);
 		if (cart.isEmpty() || branch.isEmpty() || !branch.get().canReserve()) {
-			return save(cart, branch, List.of());
+			return save(userId, cart, branch, List.of());
 		}
-		return save(cart, branch.get(), reserve(userId, cart, branch.get(), Set.of()));
+		return save(userId, cart, branch.get(), reserve(userId, cart, branch.get(), Set.of()));
 	}
 
 	@Transactional
@@ -122,7 +126,7 @@ public class MyCart {
 		Cart cart = open(userId, ifMatch);
 		cart.clear();
 		stock.release(cart.cartId());
-		return save(cart, cart.branch(branches.of(userId)), List.of());
+		return save(userId, cart, cart.branch(branches.of(userId)), List.of());
 	}
 
 	/** Si la nueva es de otra agencia, las cajas se sueltan en una y se apartan en la otra, en un solo paso. */
@@ -137,7 +141,7 @@ public class MyCart {
 			.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "branch_not_found", "La sucursal no existe",
 					"Esa sucursal no es de tu negocio.")));
 		Branch branch = branchThatCanReserve(cart, all);
-		return save(cart, branch, reserve(userId, cart, branch, Set.of()));
+		return save(userId, cart, branch, reserve(userId, cart, branch, Set.of()));
 	}
 
 	/** Aparta otra vez lo que haya de cada producto, también lo que antes no alcanzó. */
@@ -145,7 +149,7 @@ public class MyCart {
 	public CartView reserveAgain(UUID userId, String ifMatch) {
 		Cart cart = open(userId, ifMatch);
 		Branch branch = branchThatCanReserve(cart, branches.of(userId));
-		return save(cart, branch, reserve(userId, cart, branch, cart.items().keySet()));
+		return save(userId, cart, branch, reserve(userId, cart, branch, cart.items().keySet()));
 	}
 
 	/** El carrito bloqueado, si quien lo cambia vio la última versión. */
@@ -221,15 +225,17 @@ public class MyCart {
 		return stock.reserve(cart.cartId(), userId, branch.agencyId(), cart.items(), changed, reservation);
 	}
 
-	private CartView save(Cart cart, Branch branch, Map<UUID, Integer> granted) {
-		return save(cart, Optional.of(branch), cart.adjustTo(granted));
+	private CartView save(UUID userId, Cart cart, Branch branch, Map<UUID, Integer> granted) {
+		return save(userId, cart, Optional.of(branch), cart.adjustTo(granted));
 	}
 
-	private CartView save(Cart cart, Optional<Branch> branch, List<Adjustment> adjustments) {
+	private CartView save(UUID userId, Cart cart, Optional<Branch> branch, List<Adjustment> adjustments) {
 		// La única que podía pedir queda escogida: si después le aprueban otra, el carrito no pierde la suya
 		branch.ifPresent(cart::choose);
 		carts.save(cart, clock.instant());
-		return view(cart, branch, adjustments, cart.version() + 1);
+		long version = cart.version() + 1;
+		watchers.changed(userId, version);
+		return view(cart, branch, adjustments, version);
 	}
 
 	private CartView view(Cart cart, Optional<Branch> branch, List<Adjustment> adjustments, long version) {

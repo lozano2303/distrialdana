@@ -19,10 +19,13 @@ public class RealtimeMessenger {
 
 	private final SimpMessagingTemplate template;
 
+	private final RealtimeAudience audience;
+
 	private final Clock clock;
 
-	RealtimeMessenger(SimpMessagingTemplate template, Clock clock) {
+	RealtimeMessenger(SimpMessagingTemplate template, RealtimeAudience audience, Clock clock) {
 		this.template = template;
+		this.audience = audience;
 		this.clock = clock;
 	}
 
@@ -34,7 +37,17 @@ public class RealtimeMessenger {
 		template.convertAndSendToUser(userId.toString(), destination, envelope(type, data));
 	}
 
-	Map<String, Object> envelope(String type, Object data) {
+	/** A todas las conexiones suscritas a ese destino, por ejemplo {@code /topic/…}. */
+	public void toTopic(String destination, String type, Object data) {
+		template.convertAndSend(destination, envelope(type, data));
+	}
+
+	/** Si alguien en este proceso está suscrito a ese {@code /topic/…}. */
+	public boolean isWatched(String destination) {
+		return audience.isWatched(destination);
+	}
+
+	private Object envelope(String type, Object data) {
 		Map<String, Object> message = new LinkedHashMap<>();
 		message.put("type", type);
 		message.put("occurredAt", clock.instant().toString());

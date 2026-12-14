@@ -15,6 +15,7 @@ import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
+import co.distrialdana.realtime.RealtimeDestination;
 import co.distrialdana.realtime.RealtimeMessenger;
 import co.distrialdana.security.AccessTokenVerifier;
 
@@ -37,10 +38,12 @@ final class WebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 
 	private final String[] allowedOrigins;
 
-	WebSocketConfiguration(AccessTokenVerifier verifier, ObjectProvider<RealtimeMessenger> messenger, Clock clock,
+	WebSocketConfiguration(AccessTokenVerifier verifier, ObjectProvider<RealtimeDestination> destinations,
+			ObjectProvider<RealtimeMessenger> messenger, Clock clock,
+			@Value("${distrialdana.realtime.max-subscriptions}") int maxSubscriptions,
 			@Value("${distrialdana.realtime.allowed-origins}") String[] allowedOrigins) {
-		this.sessions = new RealtimeSessions(clock);
-		this.auth = new StompAuthInterceptor(verifier, sessions, messenger);
+		this.sessions = new RealtimeSessions(clock, maxSubscriptions);
+		this.auth = new StompAuthInterceptor(verifier, sessions, destinations, messenger);
 		this.allowedOrigins = allowedOrigins.clone();
 		this.scheduler = new ThreadPoolTaskScheduler();
 		this.scheduler.setPoolSize(2);
@@ -72,6 +75,8 @@ final class WebSocketConfiguration implements WebSocketMessageBrokerConfigurer {
 		// Nada llega a la aplicación por STOMP: se escribe por REST
 		registry.setApplicationDestinationPrefixes("/app");
 		registry.setUserDestinationPrefix("/user");
+		// Dos cambios seguidos de las mismas cajas llegan en ese orden: el último número es el que queda
+		registry.setPreservePublishOrder(true);
 	}
 
 	@Override

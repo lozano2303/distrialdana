@@ -1,7 +1,9 @@
 package co.distrialdana.security;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -28,8 +30,13 @@ public class AccessTokenVerifier {
 		this.openSessions = openSessions;
 	}
 
-	/** A quién pertenece un token válido y hasta cuándo sirve. */
-	public record VerifiedToken(UUID userId, UUID sessionId, Instant expiresAt) {
+	/** A quién pertenece un token válido, con qué roles y hasta cuándo sirve. */
+	public record VerifiedToken(UUID userId, UUID sessionId, Set<String> roles, Instant expiresAt) {
+
+		public VerifiedToken {
+			roles = Set.copyOf(roles);
+		}
+
 	}
 
 	/** Vacío si el token no es válido, ya venció o su sesión se cerró. */
@@ -49,7 +56,9 @@ public class AccessTokenVerifier {
 			if (!openSessions.isOpen(sessionId)) {
 				return Optional.empty();
 			}
-			return Optional.of(new VerifiedToken(UUID.fromString(subject), sessionId, expiresAt));
+			List<String> roles = jwt.getClaimAsStringList(AccessTokens.ROLES_CLAIM);
+			return Optional.of(new VerifiedToken(UUID.fromString(subject), sessionId,
+					roles == null ? Set.of() : Set.copyOf(roles), expiresAt));
 		}
 		catch (JwtException | IllegalArgumentException ex) {
 			return Optional.empty();
