@@ -90,7 +90,7 @@ public final class CatalogViews {
 
 	}
 
-	/** {@code availableBoxes} solo llega con sesión; sin sesión no se incluye en el JSON. */
+	/** {@code availableBoxes} solo llega a quien puede ver las cajas ({@link StockScope}); si no, no va en el JSON. */
 	public record PresentationView(UUID presentationId, String reference, String shortName, String packaging,
 			int unitsPerBox, int sortOrder, boolean soldOut,
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer availableBoxes, boolean isActive) {

@@ -107,12 +107,14 @@ class CatalogControllerTests {
 				insert into catalog.presentation (product_id, reference, short_name, packaging, units_per_box, sort_order)
 				values (?, ?, ?, 'Paquete de 6 unidades', 24, ?) returning presentation_id
 				""", UUID.class, productId, reference + "-" + tag.substring(2, 8), shortName, sortOrder);
-		jdbc.update("insert into catalog.presentation_stock (presentation_id, boxes_in_stock) values (?, ?)", id, boxes);
+		jdbc.update("insert into catalog.presentation_stock (presentation_id, agency_id, boxes_in_stock) values (?, 1, ?)", id,
+				boxes);
 		return id;
 	}
 
+	/** Personal interno: sin escoger agencia ve la suma de las cajas. Lo del cliente está en {@link AgencyStockTests}. */
 	private String token() {
-		return "Bearer " + testSessions.issue(UUID.randomUUID(), List.of("customer"),
+		return "Bearer " + testSessions.issue(UUID.randomUUID(), List.of("sales_advisor"),
 				clock.instant());
 	}
 
@@ -394,7 +396,7 @@ class CatalogControllerTests {
 	}
 
 	@Test
-	void withASessionTheDetailBringsTheAvailableBoxes() {
+	void theStaffSeesTheAvailableBoxesInTheDetail() {
 		UUID productId = product("Galletas de avena " + tag, "galletas-de-avena");
 		UUID presentationId = presentation(productId, "REF-A", "GALL AVENA X6", 7, 1);
 		reserve(presentationId, 2, "in_cart", clock.instant().plusSeconds(300));
@@ -445,8 +447,8 @@ class CatalogControllerTests {
 		boolean inCart = status.equals("in_cart");
 		jdbc.update("""
 				insert into catalog.stock_reservation
-				  (presentation_id, status, cart_id, quote_id, app_user_id, boxes, expires_at, in_review_since)
-				values (?, cast(? as catalog.reservation_status_enum), ?, ?, ?, ?, ?, ?)
+				  (presentation_id, agency_id, status, cart_id, quote_id, app_user_id, boxes, expires_at, in_review_since)
+				values (?, 1, cast(? as catalog.reservation_status_enum), ?, ?, ?, ?, ?, ?)
 				""", presentationId, status, inCart ? UUID.randomUUID() : null, inCart ? null : UUID.randomUUID(),
 				UUID.randomUUID(), boxes, expiresAt == null ? null : java.sql.Timestamp.from(expiresAt),
 				inCart ? null : java.sql.Timestamp.from(clock.instant()));

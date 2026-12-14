@@ -325,7 +325,7 @@ public class CatalogAdminService {
 			.addValue("slug", slug)
 			.addValue("description", blankToNull(description))
 			.addValue("userId", actor.userId()), UUID.class);
-		Tagged created = catalog.product(id, true, true);
+		Tagged created = catalog.product(id, StockScope.ALL_AGENCIES, true);
 		record(actor, "product.create", "product", id.toString(), null, product(lockProduct(id)));
 		return created;
 	}
@@ -360,7 +360,7 @@ public class CatalogAdminService {
 		bump(productId, actor);
 		record(actor, "product.update", "product", productId.toString(), product(current),
 				product(lockProduct(productId)));
-		return catalog.product(productId, true, true);
+		return catalog.product(productId, StockScope.ALL_AGENCIES, true);
 	}
 
 	/** Activa o desactiva el producto y devuelve su ETag nuevo. Si ya estaba así, no cambia nada. */
