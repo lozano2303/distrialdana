@@ -15,7 +15,7 @@ const ALL_YOURS = "Ya llevas todas las cajas disponibles";
  * está agotada pero las tiene él, se dice en tono neutro.
  */
 export function AddPresentation({ presentation, slug }: { presentation: Presentation; slug: string }) {
-  const { canShop, state, add } = useCart();
+  const { canShop, state, add, rejectBoxes } = useCart();
   const [text, setText] = useState("1");
   if (!canShop) return null;
   const { presentationId, shortName, soldOut, availableBoxes } = presentation;
@@ -31,10 +31,10 @@ export function AddPresentation({ presentation, slug }: { presentation: Presenta
       ) : (
         <BoxStepper name={shortName} text={text} max={availableBoxes ?? undefined} onStep={(next) => setText(String(next))} onType={setText}>
           <Button
-            disabled={boxes === null}
             onClick={() => {
+              if (boxes === null) return rejectBoxes();
               setText("1");
-              if (boxes !== null) void add({ presentationId, slug, boxes });
+              void add({ presentationId, slug, boxes });
             }}
           >
             {boxes === null ? "Agregar" : `Agregar ${boxesText(boxes)}`}
