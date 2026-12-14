@@ -2,6 +2,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 
 import { problemOf } from "../api/api";
 import { ProblemAlert } from "../components/ui";
+import { useCart } from "../cart/CartProvider";
 import { usePageMeta } from "../layout/usePageMeta";
 import { NotFoundPage } from "../pages/HomePage";
 import styles from "./Catalog.module.css";
@@ -32,7 +33,8 @@ export function PartnerPage() {
   const partners = usePartners();
   const allLines = useLines();
   const lines = useLines(valid ? partnerId : undefined);
-  const products = useProducts({ partnerId, categoryId, segmentId, brandId }, valid);
+  const { agency } = useCart();
+  const products = useProducts({ partnerId, categoryId, segmentId, brandId, agencyId: agency.id }, valid && agency.ready);
 
   const partner = partners.data?.find((p) => p.partnerId === partnerId);
   const missing = !valid || Boolean(partners.data && !partner);

@@ -177,7 +177,7 @@ describe("Catálogo público (HU-CAT-001 a 003)", () => {
     expect(Object.fromEntries(last.searchParams)).toMatchObject({ partnerId: "7", categoryId: "10", segmentId: "101" });
   });
 
-  it("sin sesión, el detalle solo dice lo agotado", async () => {
+  it("sin sesión, el detalle solo dice lo agotado e invita a ingresar", async () => {
     serve(catalog(), { signedIn: false });
     renderAt("/producto/galletas-de-avena");
 
@@ -187,7 +187,7 @@ describe("Catálogo público (HU-CAT-001 a 003)", () => {
     expect(within(first).getByText("Caja × 12 · Paquete de 12 unidades")).toBeInTheDocument();
     expect(within(first).queryByText(/disponibles/)).not.toBeInTheDocument();
     expect(within(screen.getByRole("listitem", { name: /GALL AVENA X24/ })).getByText("Agotado")).toBeInTheDocument();
-    expect(screen.queryByText(/cuántas cajas hay/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ingresa para ver cuántas cajas hay" })).toHaveAttribute("href", "/ingresar");
     expect(within(screen.getByRole("main")).getByRole("link", { name: "Aliado Dulcero" })).toHaveAttribute("href", "/aliados/7");
   });
 

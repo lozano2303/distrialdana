@@ -1,5 +1,5 @@
 import type { CatalogSchemas } from "@distrialdana/api-client";
-import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { api, problemOf } from "../api/api";
 
@@ -18,6 +18,8 @@ export interface ProductFilter {
   categoryId?: number;
   segmentId?: number;
   brandId?: number;
+  /** Para que "agotado" sea de esa agencia: la de la sucursal que escogió el cliente. */
+  agencyId?: number;
 }
 
 const PAGE_SIZE = 20;
@@ -28,9 +30,20 @@ const SLOW = 5 * 60_000;
 export const catalogKeys = {
   lines: (partnerId?: number) => ["catalog", "lines", partnerId ?? null] as const,
   partners: (lineId?: number) => ["catalog", "partners", lineId ?? null] as const,
+  productLists: ["catalog", "products"] as const,
   products: (filter: ProductFilter) => ["catalog", "products", filter] as const,
-  productPage: (slug: string, signedIn: boolean) => ["catalog", "product-page", slug, signedIn] as const,
+  productPages: ["catalog", "product-page"] as const,
+  productPage: (slug: string, signedIn: boolean, agencyId?: number) => ["catalog", "product-page", slug, signedIn, agencyId ?? null] as const,
 };
+
+/**
+ * Pregunta con la agencia del cliente y, si ya no lo atiende (403: le cambiaron la sucursal o se la deshabilitaron),
+ * otra vez sin ella: el catálogo se sigue viendo, sin el número de cajas.
+ */
+async function forAgency<T extends { response: Response }>(agencyId: number | undefined, ask: (agencyId?: number) => Promise<T>): Promise<T> {
+  const answer = await ask(agencyId);
+  return agencyId !== undefined && answer.response.status === 403 ? ask() : answer;
+}
 
 /** Las líneas con sus categorías y segmentos; con {@code partnerId}, solo donde ese aliado tiene productos. */
 export function useLines(partnerId?: number) {
@@ -76,7 +89,9 @@ export function useProducts(filter: ProductFilter, enabled = true) {
   return useInfiniteQuery({
     queryKey: catalogKeys.products(filter),
     queryFn: async ({ pageParam }) => {
-      const { data, error } = await api.catalog.GET("/products", { params: { query: { ...filter, page: pageParam, size: PAGE_SIZE } } });
+      const { data, error } = await forAgency(filter.agencyId, (agencyId) =>
+        api.catalog.GET("/products", { params: { query: { ...filter, agencyId, page: pageParam, size: PAGE_SIZE } } }),
+      );
       if (!data) throw problemOf(error);
       return data;
     },
@@ -88,17 +103,22 @@ export function useProducts(filter: ProductFilter, enabled = true) {
 }
 
 /**
- * El detalle por su URL pública. Con sesión trae las cajas disponibles: la llave cambia con la sesión para no mostrar
- * lo que se pidió sin ella. Un 404 da {@code null}.
+ * El detalle por su URL pública. Con la agencia trae las cajas disponibles: la llave cambia con ella y con la sesión
+ * para no mostrar lo que se pidió de otra forma. Un 404 da {@code null}.
  */
-export function useProductPage(slug: string, signedIn: boolean) {
-  return useQuery({
-    queryKey: catalogKeys.productPage(slug, signedIn),
+export const productPageQuery = (slug: string, signedIn: boolean, agencyId?: number) =>
+  queryOptions({
+    queryKey: catalogKeys.productPage(slug, signedIn, agencyId),
     queryFn: async () => {
-      const { data, error, response } = await api.catalog.GET("/product-pages/{slug}", { params: { path: { slug } } });
+      const { data, error, response } = await forAgency(agencyId, (agency) =>
+        api.catalog.GET("/product-pages/{slug}", { params: { path: { slug }, query: { agencyId: agency } } }),
+      );
       if (response.status === 404) return null;
       if (!data) throw problemOf(error);
       return data;
     },
   });
+
+export function useProductPage(slug: string, signedIn: boolean, agencyId: number | undefined, enabled: boolean) {
+  return useQuery({ ...productPageQuery(slug, signedIn, agencyId), enabled });
 }

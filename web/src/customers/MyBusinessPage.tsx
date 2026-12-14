@@ -17,6 +17,7 @@ import styles from "./Business.module.css";
 import { BusinessBranches } from "./BusinessBranches";
 import { BusinessInfo } from "./BusinessInfo";
 import { contactFields, nameFields } from "./contactSchema";
+import { QuickReview } from "./QuickReview";
 import { customerKeys, STATUS_LABEL, useMyRegistration, type MyRegistration, type RegistrationStatus } from "./queries";
 
 const schema = z.object({
@@ -81,22 +82,7 @@ export function MyBusinessPage() {
 }
 
 function RegistrationStatusPanel({ registration }: { registration: MyRegistration }) {
-  const queryClient = useQueryClient();
-  const [problem, setProblem] = useState<Problem | null>(null);
-  const [asking, setAsking] = useState(false);
   const waiting = registration.status === "pending" || registration.status === "new_customer";
-
-  const askQuickReview = async () => {
-    setProblem(null);
-    setAsking(true);
-    const { error, response } = await api.customers.POST("/me/business-registration/quick-review");
-    setAsking(false);
-    if (!response.ok) {
-      setProblem(problemOf(error));
-      return;
-    }
-    await queryClient.invalidateQueries({ queryKey: customerKeys.mine });
-  };
 
   return (
     <section className={styles.panel} aria-labelledby="business-status">
@@ -112,16 +98,7 @@ function RegistrationStatusPanel({ registration }: { registration: MyRegistratio
             Estamos revisando tu negocio. Mientras tanto puedes ver el <Link to="/catalogo">catálogo</Link>; armar el
             carrito se habilita cuando lo aprobemos.
           </p>
-          {registration.quickReviewRequested ? (
-            <Alert tone="info">Pediste la verificación rápida: tu solicitud pasó de primera en la lista.</Alert>
-          ) : (
-            <div className={styles.actions}>
-              <Button onClick={askQuickReview} disabled={asking}>
-                {asking ? "Pidiendo…" : "Pedir verificación rápida"}
-              </Button>
-              <span className={panelStyles.muted}>Úsala si necesitas comprar ya: tu solicitud pasa de primera.</span>
-            </div>
-          )}
+          <QuickReview registration={registration} />
         </>
       )}
       {registration.status === "approved" && registration.branches.every((branch) => branch.disabled) && (
@@ -139,7 +116,6 @@ function RegistrationStatusPanel({ registration }: { registration: MyRegistratio
           {registration.reviewNote}
         </Alert>
       )}
-      <ProblemAlert problem={problem} />
     </section>
   );
 }

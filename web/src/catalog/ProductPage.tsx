@@ -2,6 +2,10 @@ import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import { problemOf } from "../api/api";
+import { AddPresentation } from "../cart/AddToCart";
+import { BranchLine } from "../cart/Branch";
+import { useCart } from "../cart/CartProvider";
+import { availableText, heldBoxes } from "../cart/queries";
 import { ProblemAlert } from "../components/ui";
 import { usePageMeta } from "../layout/usePageMeta";
 import { useSession } from "../session/SessionProvider";
@@ -12,13 +16,14 @@ import { useLines, usePartners, useProductPage, type Presentation, type Product,
 
 /**
  * HU-CAT-002: el detalle de un producto y sus presentaciones (/producto/{slug}). Sin sesión solo se ve lo agotado;
- * con sesión, las cajas disponibles. Todavía sin "Agregar": el carrito llega con la v0.2.
+ * el cliente ve las cajas de la agencia de su sucursal y agrega al carrito la presentación escogida (HU-QUO-001).
  */
 export function ProductPage() {
   const slug = useParams().slug ?? "";
   const { session } = useSession();
   const signedIn = session.status === "authenticated";
-  const product = useProductPage(slug, signedIn);
+  const { agency, canShop } = useCart();
+  const product = useProductPage(slug, signedIn, agency.id, agency.ready);
   // El detalle trae la marca; el aliado y su línea salen de las listas, que ya suelen estar en caché
   const partners = usePartners();
   const lines = useLines();
@@ -39,6 +44,8 @@ export function ProductPage() {
   // ?presentacion= trae la referencia; desde la tarjeta llega el id, y también sirve
   const wanted = params.get("presentacion");
   const selected = p.presentations.find((candidate) => candidate.reference === wanted || candidate.presentationId === wanted);
+  // Con una sola no hay nada que escoger
+  const toAdd = selected ?? (p.presentations.length === 1 ? p.presentations[0] : undefined);
   const choose = (presentation: Presentation, image?: number) => {
     setImageId(image);
     const next = new URLSearchParams(params);
@@ -73,6 +80,7 @@ export function ProductPage() {
           <h1 className={styles.detailTitle}>{p.name}</h1>
           <p className={styles.detailBrand}>{partner ? `${partner.name} · ${p.brand.name}` : p.brand.name}</p>
 
+          <BranchLine />
           <h2 className={styles.detailSubtitle}>Presentaciones</h2>
           <ul className={styles.presentations}>
             {p.presentations.map((presentation) => (
@@ -84,6 +92,11 @@ export function ProductPage() {
               />
             ))}
           </ul>
+          {!signedIn && <SignInHint />}
+          {toAdd && <AddPresentation key={toAdd.presentationId} presentation={toAdd} slug={p.slug} />}
+          {!toAdd && canShop && p.presentations.some((candidate) => !candidate.soldOut) && (
+            <p className={styles.chooseHint}>Escoge una presentación para agregarla al carrito.</p>
+          )}
 
           {p.description && <p className={styles.description}>{p.description}</p>}
         </div>
@@ -105,6 +118,8 @@ function PresentationItem({
   const id = `presentation-${presentation.presentationId}`;
   // Llega según quién mira y qué sucursal escogió; si no llega, no se dice ningún número
   const boxes = presentation.availableBoxes;
+  const { state } = useCart();
+  const allYours = presentation.soldOut && heldBoxes(state?.cart, presentation.presentationId) > 0;
   return (
     <li aria-labelledby={id}>
       <button type="button" aria-pressed={selected} onClick={onSelect} className={styles.presentation}>
@@ -115,13 +130,24 @@ function PresentationItem({
         <span className={styles.presentationPack}>{[`Caja × ${presentation.unitsPerBox}`, presentation.packaging].filter(Boolean).join(" · ")}</span>
         <span className={styles.presentationRef}>Ref. {presentation.reference}</span>
       </span>
-      {presentation.soldOut ? (
+      {allYours ? (
+        <span className={styles.available}>Ya llevas todas las cajas disponibles</span>
+      ) : presentation.soldOut ? (
         <span className={styles.soldOut}>Agotado</span>
       ) : (
-        boxes !== undefined && <span className={styles.available}>{boxes === 1 ? "1 caja disponible" : `${boxes} cajas disponibles`}</span>
+        boxes != null && <span className={styles.available}>{availableText(boxes)}</span>
       )}
       </button>
     </li>
+  );
+}
+
+/** Sin sesión: lleva a ingresar (y al entrar, al inicio, como todo ingreso). */
+function SignInHint() {
+  return (
+    <p className={styles.signInHint}>
+      <Link to="/ingresar">Ingresa para ver cuántas cajas hay</Link>
+    </p>
   );
 }
 

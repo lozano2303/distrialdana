@@ -5,6 +5,7 @@ import { AccountPage } from "./account/AccountPage";
 import { ProfileSection } from "./account/ProfileSection";
 import { SecuritySection } from "./account/SecuritySection";
 import { Layout } from "./layout/Layout";
+import { CartPage } from "./cart/CartPage";
 import { CatalogPage } from "./catalog/CatalogPage";
 import { PartnerPage } from "./catalog/PartnerPage";
 import { ProductPage } from "./catalog/ProductPage";
@@ -87,6 +88,7 @@ export const routes = [
       { path: "registro", element: <AnonymousOnly><RegisterPage /></AnonymousOnly> },
       { path: "activar", element: <AnonymousOnly><ActivatePage /></AnonymousOnly> },
       { path: "recuperar", element: <AnonymousOnly><RecoverPage /></AnonymousOnly> },
+      { path: "carrito", element: <RequireSession><RequireRole allow={isCustomer}><CartPage /></RequireRole></RequireSession> },
       // Mi cuenta y Mi negocio comparten el marco con el menú lateral (12-ux-ui/navigation-map.md)
       {
         element: <RequireSession><AccountPage /></RequireSession>,

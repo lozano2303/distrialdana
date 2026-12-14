@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Link, useNavigate } from "react-router";
 
 import { problemOf } from "../api/api";
+import { CardAction, useHoldsProduct } from "../cart/AddToCart";
+import { BranchLine } from "../cart/Branch";
 import { Button, ProblemAlert } from "../components/ui";
 import styles from "./Catalog.module.css";
 import type { ProductSummary, useProducts } from "./queries";
@@ -87,11 +89,14 @@ export const productPath = (slug: string, presentationId?: string | null) =>
 /**
  * La tarjeta de un producto (E1 de 12-ux-ui/catalog-redesign.md): la imagen sobre verde claro con las miniaturas de
  * las otras presentaciones, la categoría, la marca con la caja y cuántas presentaciones hay. No gira. Toda la tarjeta
- * lleva al detalle (el enlace la cubre); las miniaturas son enlaces aparte, encima, que abren esa presentación. Sin
- * precios: los pone el asesor.
+ * lleva al detalle (el enlace la cubre); las miniaturas son enlaces aparte, encima, que abren esa presentación, y
+ * abajo va el botón de agregar. Sin precios: los pone el asesor.
  */
 function ProductCard({ product }: { product: ProductSummary }) {
   const count = product.presentationCount;
+  // Si las cajas que faltan las tiene este cliente, para él no está agotado
+  const holds = useHoldsProduct(product.slug);
+  const soldOut = product.soldOut && !holds;
   return (
     <div className={styles.card}>
       <span className={styles.cardImage}>
@@ -100,7 +105,7 @@ function ProductCard({ product }: { product: ProductSummary }) {
       <Link
         to={productPath(product.slug)}
         className={styles.cardLink}
-        aria-label={[product.name, product.brandName, product.soldOut ? "agotado" : null].filter(Boolean).join(", ")}
+        aria-label={[product.name, product.brandName, soldOut ? "agotado" : null].filter(Boolean).join(", ")}
       >
         <span className={styles.cardBody}>
           <span className={styles.cardTag}>{[product.categoryName, product.segmentName].join(" · ")}</span>
@@ -110,10 +115,11 @@ function ProductCard({ product }: { product: ProductSummary }) {
           </span>
           <span className={styles.cardFoot}>
             <span>{count === 1 ? "1 presentación" : `${count} presentaciones`}</span>
-            {product.soldOut && <span className={styles.soldOut}>Agotado</span>}
+            {soldOut && <span className={styles.soldOut}>Agotado</span>}
           </span>
         </span>
       </Link>
+      <CardAction product={product} />
       <Thumbnails product={product} />
     </div>
   );
@@ -169,6 +175,7 @@ export function ProductGrid({ products, empty }: { products: ReturnType<typeof u
   if (items.length === 0) return <p className={styles.empty}>{empty}</p>;
   return (
     <>
+      <BranchLine />
       <p className={styles.count} aria-live="polite">
         {total === 1 ? "1 producto" : `${total.toLocaleString("es-CO")} productos`}
       </p>
