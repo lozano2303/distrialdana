@@ -28,6 +28,9 @@ export function cartState(cart: Cart, response: Response): CartState {
   return { cart, etag: response.headers.get("ETag") ?? "", receivedAt, expiresAt: left === null ? null : receivedAt + left };
 }
 
+/** La versión que va en el ETag, para saber si un aviso en vivo trae algo más nuevo. */
+export const versionOf = ({ etag }: CartState) => Number(/\d+/.exec(etag)?.[0] ?? -1);
+
 /** Mi carrito. La llave lleva la cuenta: si entra otra persona en esta pestaña, no ve el de antes. */
 export const cartQuery = (userId: string) =>
   queryOptions({

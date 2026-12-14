@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.core.namedparam.SqlParameterSource;
@@ -17,6 +18,7 @@ import org.springframework.stereotype.Repository;
 
 import co.distrialdana.catalog.application.ReservationStore;
 import co.distrialdana.catalog.domain.CartHold;
+import co.distrialdana.catalog.domain.StockItem;
 import co.distrialdana.catalog.service.CatalogService;
 
 /** El stock y las reservas en PostgreSQL (05-catalog.dbml). */
@@ -27,6 +29,9 @@ class JdbcReservationStore implements ReservationStore {
 	private static final String LOCK_TIMEOUT = "5s";
 
 	private static final int EXPIRED_PER_PASS = 1000;
+
+	private static final RowMapper<StockItem> STOCK_ITEM = (rs, n) -> new StockItem(rs.getInt("agency_id"),
+			rs.getObject("presentation_id", UUID.class));
 
 	private final NamedParameterJdbcTemplate jdbc;
 
@@ -125,27 +130,30 @@ class JdbcReservationStore implements ReservationStore {
 	}
 
 	@Override
-	public void release(UUID cartId) {
-		jdbc.update("delete from catalog.stock_reservation where cart_id = :cartId",
-				new MapSqlParameterSource("cartId", cartId));
+	public List<StockItem> release(UUID cartId) {
+		return jdbc.query("""
+				delete from catalog.stock_reservation where cart_id = :cartId returning agency_id, presentation_id""",
+				new MapSqlParameterSource("cartId", cartId), STOCK_ITEM);
 	}
 
 	@Override
-	public void release(UUID cartId, UUID presentationId) {
-		jdbc.update("""
-				delete from catalog.stock_reservation where cart_id = :cartId and presentation_id = :presentationId""",
-				new MapSqlParameterSource("cartId", cartId).addValue("presentationId", presentationId));
+	public List<StockItem> release(UUID cartId, UUID presentationId) {
+		return jdbc.query("""
+				delete from catalog.stock_reservation where cart_id = :cartId and presentation_id = :presentationId
+				returning agency_id, presentation_id""",
+				new MapSqlParameterSource("cartId", cartId).addValue("presentationId", presentationId), STOCK_ITEM);
 	}
 
 	@Override
-	public int deleteExpired(Instant now) {
-		return jdbc.update("""
+	public List<StockItem> deleteExpired(Instant now) {
+		return jdbc.query("""
 				delete from catalog.stock_reservation where stock_reservation_id in (
 				  select stock_reservation_id from catalog.stock_reservation
 				  where status = 'in_cart' and expires_at <= :now
 				  order by expires_at limit :limit
-				  for update skip locked)""",
-				new MapSqlParameterSource("now", Timestamp.from(now)).addValue("limit", EXPIRED_PER_PASS));
+				  for update skip locked)
+				returning agency_id, presentation_id""",
+				new MapSqlParameterSource("now", Timestamp.from(now)).addValue("limit", EXPIRED_PER_PASS), STOCK_ITEM);
 	}
 
 }

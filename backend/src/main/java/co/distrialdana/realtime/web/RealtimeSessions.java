@@ -16,12 +16,14 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 import org.springframework.web.socket.handler.WebSocketHandlerDecoratorFactory;
 
+import co.distrialdana.realtime.RealtimeAudience;
+
 /**
  * Las conexiones abiertas, de qué sesión es cada una y hasta cuándo sirve su token. Cada {@link #SWEEP_EVERY} cierra las
  * que tienen el token vencido; la web lo renueva y se vuelve a conectar. Las de una sesión cerrada se cierran al
  * momento con {@link #SESSION_CLOSED}, y la web lleva a iniciar sesión (07-api/realtime.md).
  */
-class RealtimeSessions implements WebSocketHandlerDecoratorFactory {
+class RealtimeSessions implements WebSocketHandlerDecoratorFactory, RealtimeAudience {
 
 	static final Duration SWEEP_EVERY = Duration.ofSeconds(30);
 
@@ -39,10 +41,19 @@ class RealtimeSessions implements WebSocketHandlerDecoratorFactory {
 
 	private final Map<String, UUID> authSessions = new ConcurrentHashMap<>();
 
+	/** Los destinos de cada conexión, por el id de su suscripción. */
+	private final Map<String, Map<String, String>> subscriptions = new ConcurrentHashMap<>();
+
+	/** Cuántas suscripciones tiene cada destino. */
+	private final Map<String, Integer> watchers = new ConcurrentHashMap<>();
+
 	private final Clock clock;
 
-	RealtimeSessions(Clock clock) {
+	private final int maxSubscriptions;
+
+	RealtimeSessions(Clock clock, int maxSubscriptions) {
 		this.clock = clock;
+		this.maxSubscriptions = maxSubscriptions;
 	}
 
 	@Override
@@ -60,6 +71,10 @@ class RealtimeSessions implements WebSocketHandlerDecoratorFactory {
 				open.remove(session.getId());
 				expiresAt.remove(session.getId());
 				authSessions.remove(session.getId());
+				Map<String, String> left = subscriptions.remove(session.getId());
+				if (left != null) {
+					left.values().forEach(RealtimeSessions.this::unwatch);
+				}
 				super.afterConnectionClosed(session, closeStatus);
 			}
 
@@ -70,6 +85,37 @@ class RealtimeSessions implements WebSocketHandlerDecoratorFactory {
 	void authenticated(String sessionId, UUID authSessionId, Instant tokenExpiresAt) {
 		expiresAt.put(sessionId, tokenExpiresAt);
 		authSessions.put(sessionId, authSessionId);
+	}
+
+	/** Si a la conexión le cabe otra suscripción. Los mensajes de una conexión llegan de a uno. */
+	boolean hasRoom(String sessionId) {
+		return subscriptions.getOrDefault(sessionId, Map.of()).size() < maxSubscriptions;
+	}
+
+	void subscribed(String sessionId, String subscriptionId, String destination) {
+		String before = subscriptions.computeIfAbsent(sessionId, id -> new ConcurrentHashMap<>())
+			.put(subscriptionId, destination);
+		watchers.merge(destination, 1, Integer::sum);
+		if (before != null) {
+			unwatch(before);
+		}
+	}
+
+	void unsubscribed(String sessionId, String subscriptionId) {
+		Map<String, String> own = subscriptions.get(sessionId);
+		String destination = own == null || subscriptionId == null ? null : own.remove(subscriptionId);
+		if (destination != null) {
+			unwatch(destination);
+		}
+	}
+
+	private void unwatch(String destination) {
+		watchers.computeIfPresent(destination, (key, count) -> count == 1 ? null : count - 1);
+	}
+
+	@Override
+	public boolean isWatched(String destination) {
+		return watchers.containsKey(destination);
 	}
 
 	/**

@@ -69,4 +69,36 @@ class CartHoldTests {
 			.isEqualTo(Map.of(OATS, 0, SOAP, 0));
 	}
 
+	private static StockItem item(int agency, UUID presentation) {
+		return new StockItem(agency, presentation);
+	}
+
+	@Test
+	void renewingWithTheSameBoxesChangesNothingForTheOthers() {
+		assertThat(hold(60).changesTo(hold(300), NOW)).isEmpty();
+	}
+
+	@Test
+	void onlyTheProductsWithOtherBoxesChange() {
+		CartHold before = new CartHold(1, NOW.plusSeconds(60), Map.of(OATS, 2, SOAP, 1));
+		assertThat(before.changesTo(new CartHold(1, NOW.plusSeconds(300), Map.of(OATS, 3, SOAP, 1)), NOW))
+			.containsExactly(item(1, OATS));
+		// Agregar y quitar también cambian
+		assertThat(hold(60).changesTo(before, NOW)).containsExactly(item(1, SOAP));
+		assertThat(before.changesTo(hold(300), NOW)).containsExactly(item(1, SOAP));
+	}
+
+	@Test
+	void movingToAnotherAgencyChangesBoth() {
+		assertThat(hold(60).changesTo(new CartHold(2, NOW.plusSeconds(300), Map.of(OATS, 2)), NOW))
+			.containsExactlyInAnyOrder(item(1, OATS), item(2, OATS));
+	}
+
+	/** Al renovarla o soltarla, el worker ya no la encuentra: los demás no sabrían que esas cajas se liberaron. */
+	@Test
+	void anExpiredHoldChangesWholeEvenWithTheSameBoxes() {
+		assertThat(hold(0).changesTo(hold(300), NOW)).containsExactly(item(1, OATS));
+		assertThat(hold(0).changesTo(new CartHold(1, NOW.plusSeconds(300), Map.of()), NOW)).containsExactly(item(1, OATS));
+	}
+
 }

@@ -1,6 +1,7 @@
 package co.distrialdana.catalog.application;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -9,6 +10,7 @@ import java.util.UUID;
 import org.jmolecules.architecture.hexagonal.SecondaryPort;
 
 import co.distrialdana.catalog.domain.CartHold;
+import co.distrialdana.catalog.domain.StockItem;
 
 /** El stock de cada agencia y sus reservas, guardados. */
 @SecondaryPort
@@ -29,11 +31,12 @@ public interface ReservationStore {
 	/** Deja al carrito exactamente con esas cajas apartadas, todas con el mismo vencimiento. */
 	void replace(UUID cartId, UUID userId, CartHold hold, Instant now);
 
-	void release(UUID cartId);
+	/** Suelta todo lo del carrito, vencido o no, y devuelve qué tenía. */
+	List<StockItem> release(UUID cartId);
 
-	void release(UUID cartId, UUID presentationId);
+	List<StockItem> release(UUID cartId, UUID presentationId);
 
-	/** Borra reservas de carrito vencidas y devuelve cuántas. Salta las que otra transacción está cambiando. */
-	int deleteExpired(Instant now);
+	/** Borra reservas de carrito vencidas y devuelve de qué eran. Salta las que otra transacción está cambiando. */
+	List<StockItem> deleteExpired(Instant now);
 
 }

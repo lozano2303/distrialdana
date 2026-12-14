@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.distrialdana.catalog.domain.CartHold;
+import co.distrialdana.catalog.domain.StockItem;
 
 /**
  * Apartar las cajas de un carrito con bloqueo pesimista (ADR-012). Corre dentro de la transacción de quien llama, que
@@ -41,10 +43,13 @@ public class CartReservations {
 
 	private final ReservationStore store;
 
+	private final StockWatchers watchers;
+
 	private final Clock clock;
 
-	CartReservations(ReservationStore store, Clock clock) {
+	CartReservations(ReservationStore store, StockWatchers watchers, Clock clock) {
 		this.store = store;
+		this.watchers = watchers;
 		this.clock = clock;
 	}
 
@@ -78,27 +83,31 @@ public class CartReservations {
 		}
 		boxes.putAll(granted);
 		boxes.values().removeIf(count -> count == 0);
-		store.replace(request.cartId(), request.userId(),
-				new CartHold(request.agencyId(), now.plus(request.duration()), boxes), now);
+		CartHold renewed = new CartHold(request.agencyId(), now.plus(request.duration()), boxes);
+		store.replace(request.cartId(), request.userId(), renewed, now);
+		watchers.changed(held.changesTo(renewed, now));
 		return Map.copyOf(granted);
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void release(UUID cartId) {
-		store.release(cartId);
+		watchers.changed(store.release(cartId));
 	}
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void release(UUID cartId, UUID presentationId) {
-		store.release(cartId, presentationId);
+		watchers.changed(store.release(cartId, presentationId));
 	}
 
 	/**
-	 * Borra las reservas vencidas (RNF-CON-02). Es solo limpieza: una vencida ya no cuenta aunque siga en la tabla.
+	 * Borra las reservas vencidas (RNF-CON-02) y avisa a quien mira esas cajas. Una vencida ya no contaba aunque siguiera
+	 * en la tabla, así que esto solo limpia y avisa.
 	 */
 	@Transactional
 	public int deleteExpired() {
-		return store.deleteExpired(clock.instant());
+		List<StockItem> freed = store.deleteExpired(clock.instant());
+		watchers.changed(freed);
+		return freed.size();
 	}
 
 }

@@ -74,6 +74,8 @@ export function fakeCart(options: Options = {}) {
     stock: options.stock ?? { [avena]: { 1: 18, 2: 1 }, [jabon]: { 1: 5, 2: 0 } },
     /** Lo apartado, en la hora del equipo. */
     expiresAt: Object.keys(options.boxes ?? {}).length ? Date.now() + (options.secondsLeft ?? 300) * 1000 : 0,
+    /** Los que no estaban apartados cuando volvió a haber cajas. */
+    returned: [] as string[],
     /** Para que el siguiente cambio llegue después de uno de otra pestaña. */
     beforeNextChange: undefined as (() => void) | undefined,
     registration: options.registration === undefined ? registration("approved", branches.map((b, i) => registrationBranch(b, i + 1))) : options.registration,
@@ -85,7 +87,7 @@ export function fakeCart(options: Options = {}) {
   const view = (adjustments: Cart["adjustments"] = []) => {
     const items = Object.entries(state.boxes).map(([id, boxes]): Item => {
       const available = stockOf(id);
-      const status = available === 0 ? "sold_out" : held() ? "reserved" : "not_reserved";
+      const status = available === 0 ? "sold_out" : held() && !state.returned.includes(id) ? "reserved" : "not_reserved";
       return { ...PRODUCTS[id]!, boxes, status, maxBoxes: Math.min(50, available) };
     });
     const body: Cart = {
@@ -103,6 +105,7 @@ export function fakeCart(options: Options = {}) {
   /** Deja cada producto en lo que alcance y lo cuenta. */
   const reserve = () => {
     const adjustments: Cart["adjustments"] = [];
+    state.returned = [];
     for (const [id, wanted] of Object.entries(state.boxes)) {
       const available = stockOf(id);
       if (available >= wanted) continue;

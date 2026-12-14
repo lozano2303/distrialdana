@@ -8,6 +8,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -567,6 +568,26 @@ public class CatalogService {
 		return new Tagged(new ProductView(product.productId, product.slug, product.name, product.commercialName,
 				product.description, product.brand, product.segmentId, product.active, presentations, images),
 				CatalogViews.tag(product.version));
+	}
+
+	/** Las cajas disponibles de esas presentaciones en una agencia. Las que no se ven en el catálogo no salen. */
+	@Transactional(readOnly = true)
+	public Map<UUID, Integer> availableBoxes(int agencyId, Set<UUID> presentationIds) {
+		Map<UUID, Integer> boxes = new HashMap<>();
+		if (presentationIds.isEmpty()) {
+			return boxes;
+		}
+		jdbc.query(products(false) + """
+				select pr.presentation_id, {available} as available
+				from catalog.presentation pr
+				join visible v on v.product_id = pr.product_id
+				where pr.presentation_id in (:ids) and pr.is_active
+				""".replace("{available}", AVAILABLE), new MapSqlParameterSource("ids", presentationIds)
+			.addValue("agencyId", agencyId)
+			.addValue("now", now()), row -> {
+				boxes.put(row.getObject("presentation_id", UUID.class), row.getInt("available"));
+			});
+		return boxes;
 	}
 
 	/** De esas presentaciones, las que ve el público: activas, de un producto visible. */
