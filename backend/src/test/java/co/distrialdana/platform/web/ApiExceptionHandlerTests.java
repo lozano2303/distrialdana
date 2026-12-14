@@ -44,8 +44,8 @@ class ApiExceptionHandlerTests {
 
 	@Test
 	void aChangeThatArrivedFirstIsAConflict() {
-		assertConflict(handler.handleOptimisticLockingFailure(new OptimisticLockingFailureException("version 3")));
-		assertConflict(handler.handleOptimisticLockingFailure(
+		assertConflict(handler.handleConcurrencyFailure(new OptimisticLockingFailureException("version 3")));
+		assertConflict(handler.handleConcurrencyFailure(
 				new ObjectOptimisticLockingFailureException("co.distrialdana.catalog.persistence.Product", 7L)));
 	}
 

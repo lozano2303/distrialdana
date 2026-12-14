@@ -1,6 +1,9 @@
 package co.distrialdana.platform;
 
 import java.time.Duration;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
@@ -21,6 +24,8 @@ public class ApiException extends RuntimeException {
 
 	private final Duration retryAfter;
 
+	private final HashMap<String, Integer> properties = new HashMap<>();
+
 	public ApiException(HttpStatus status, String code, String title, String detail) {
 		this(status, code, title, detail, null);
 	}
@@ -32,6 +37,16 @@ public class ApiException extends RuntimeException {
 		this.code = code;
 		this.title = title;
 		this.retryAfter = retryAfter;
+	}
+
+	/** Agrega un dato al Problem Details, para que quien llama no tenga que leerlo del texto (por ejemplo, cuántas hay). */
+	public ApiException with(String property, int value) {
+		properties.put(property, value);
+		return this;
+	}
+
+	public Map<String, Integer> getProperties() {
+		return Collections.unmodifiableMap(properties);
 	}
 
 	public HttpStatus getStatus() {
