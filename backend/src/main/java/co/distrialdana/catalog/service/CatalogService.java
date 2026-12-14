@@ -3,6 +3,7 @@ package co.distrialdana.catalog.service;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -21,6 +23,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import co.distrialdana.catalog.CartStock;
 import co.distrialdana.catalog.service.CatalogViews.AvailabilityView;
 import co.distrialdana.catalog.service.CatalogViews.BrandView;
 import co.distrialdana.catalog.service.CatalogViews.CategoryView;
@@ -46,8 +49,8 @@ import co.distrialdana.storage.StoredFiles;
  * <p>
  * Para el público, un producto sale solo si él, su marca, su aliado, su segmento, su categoría y su línea están activos
  * y le queda al menos una presentación activa. Con {@code includeInactive} (solo el administrador, lo revisa el
- * controlador) sale todo. Disponible = cajas en stock − reservas vigentes (ADR-012): una reserva en el carrito ya
- * vencida no cuenta, aunque el worker todavía no la haya borrado.
+ * controlador) sale todo. Disponible = cajas en stock − reservas vigentes de cada agencia (ADR-012): una reserva en el
+ * carrito ya vencida no cuenta, aunque el worker todavía no la haya borrado. {@link StockScope} dice de cuál agencia.
  */
 @Service
 public class CatalogService {
@@ -80,13 +83,19 @@ public class CatalogService {
 
 	}
 
-	/** Las cajas disponibles de la presentación {@code pr}, nunca menos de cero. Pide el parámetro {@code :now}. */
+	/**
+	 * Las cajas disponibles de la presentación {@code pr} en la agencia {@code :agencyId} o, si es null, en todas. Cada
+	 * agencia cuenta por aparte y nunca menos de cero: lo reservado de más en una no le resta a otra. Pide {@code :now}.
+	 */
 	private static final String AVAILABLE = """
-			greatest(coalesce((select st.boxes_in_stock from catalog.presentation_stock st
-			                   where st.presentation_id = pr.presentation_id), 0)
-			         - coalesce((select sum(r.boxes) from catalog.stock_reservation r
-			                     where r.presentation_id = pr.presentation_id
-			                       and (r.status = 'in_review' or r.expires_at > :now)), 0), 0)
+			coalesce((select sum(greatest(st.boxes_in_stock
+			                              - coalesce((select sum(r.boxes) from catalog.stock_reservation r
+			                                          where r.presentation_id = st.presentation_id
+			                                            and r.agency_id = st.agency_id
+			                                            and (r.status = 'in_review' or r.expires_at > :now)), 0), 0))
+			          from catalog.presentation_stock st
+			          where st.presentation_id = pr.presentation_id
+			            and (cast(:agencyId as integer) is null or st.agency_id = :agencyId)), 0)
 			""";
 
 	/**
@@ -414,7 +423,8 @@ public class CatalogService {
 
 	/** Recorrer por línea, aliado, categoría o segmento, y buscar sin tildes ni mayúsculas (HU-CAT-001 y 003). */
 	@Transactional(readOnly = true)
-	public ProductPage products(ProductFilter filter, Sort sort, int page, int size, boolean includeInactive) {
+	public ProductPage products(ProductFilter filter, Sort sort, int page, int size, boolean includeInactive,
+			StockScope stock) {
 		String query = filter.q() == null || filter.q().isBlank() ? null : filter.q().strip();
 		if (query != null && query.length() > MAX_QUERY_LENGTH) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "La búsqueda es muy larga",
@@ -429,6 +439,7 @@ public class CatalogService {
 			.addValue("brandId", filter.brandId())
 			.addValue("q", escaped)
 			.addValue("now", now())
+			.addValue("agencyId", stock.agencyId())
 			.addValue("limit", size)
 			.addValue("offset", (long) page * size);
 		for (int i = 0; i < words.size(); i++) {
@@ -468,23 +479,24 @@ public class CatalogService {
 			.toList(), new PageInfo(page, size, count, (count + size - 1) / size));
 	}
 
-	/** El detalle por su URL pública (HU-CAT-002). Las cajas disponibles solo con sesión. */
+	/** El detalle por su URL pública (HU-CAT-002). */
 	@Transactional(readOnly = true)
-	public Tagged productBySlug(String slug, boolean withBoxes) {
-		return product("v.slug = :key", slug, withBoxes, false);
+	public Tagged productBySlug(String slug, StockScope stock) {
+		return product("v.slug = :key", slug, stock, false);
 	}
 
 	/** El detalle por su id. Con {@code includeInactive}, también el producto inactivo y sus presentaciones inactivas. */
 	@Transactional(readOnly = true)
-	public Tagged product(UUID productId, boolean withBoxes, boolean includeInactive) {
-		return product("v.product_id = :key", productId, withBoxes, includeInactive);
+	public Tagged product(UUID productId, StockScope stock, boolean includeInactive) {
+		return product("v.product_id = :key", productId, stock, includeInactive);
 	}
 
-	/** Una presentación cualquiera, activa o no, con sus cajas: para la administración. */
+	/** Una presentación cualquiera, activa o no, con sus cajas en todas las agencias: para la administración. */
 	@Transactional(readOnly = true)
 	public Optional<PresentationView> presentation(UUID presentationId) {
 		return jdbc.query(PRESENTATION_COLUMNS + "where pr.presentation_id = :presentationId",
-				new MapSqlParameterSource("presentationId", presentationId).addValue("now", now()),
+				new MapSqlParameterSource("presentationId", presentationId).addValue("now", now())
+					.addValue("agencyId", null),
 				(rs, row) -> presentation(rs, true))
 			.stream()
 			.findFirst();
@@ -492,9 +504,9 @@ public class CatalogService {
 
 	/** Las cajas disponibles de una presentación que se ve en el catálogo. */
 	@Transactional(readOnly = true)
-	public AvailabilityView availability(UUID presentationId) {
-		MapSqlParameterSource params = new MapSqlParameterSource("presentationId", presentationId).addValue("now",
-				now());
+	public AvailabilityView availability(UUID presentationId, StockScope stock) {
+		MapSqlParameterSource params = new MapSqlParameterSource("presentationId", presentationId).addValue("now", now())
+			.addValue("agencyId", stock.agencyId());
 		return jdbc.query(products(false) + """
 				select pr.presentation_id, {available} as available
 				from catalog.presentation pr
@@ -519,8 +531,9 @@ public class CatalogService {
 				rs.getInt("sort_order"), available == 0, withBoxes ? available : null, rs.getBoolean("is_active"));
 	}
 
-	private Tagged product(String condition, Object key, boolean withBoxes, boolean includeInactive) {
-		MapSqlParameterSource params = new MapSqlParameterSource("key", key).addValue("now", now());
+	private Tagged product(String condition, Object key, StockScope stock, boolean includeInactive) {
+		MapSqlParameterSource params = new MapSqlParameterSource("key", key).addValue("now", now())
+			.addValue("agencyId", stock.agencyId());
 		Optional<DetailRow> found = jdbc.query(products(includeInactive) + """
 				select v.product_id, v.slug, v.name, v.commercial_name, v.description, v.brand_id, v.brand_name,
 				       v.brand_active, v.segment_id, v.version, v.is_active
@@ -538,7 +551,7 @@ public class CatalogService {
 		List<PresentationView> presentations = jdbc.query(PRESENTATION_COLUMNS + """
 				where pr.product_id = :productId and (cast(:includeInactive as boolean) or pr.is_active)
 				order by pr.sort_order, pr.reference
-				""", params, (rs, row) -> presentation(rs, withBoxes));
+				""", params, (rs, row) -> presentation(rs, stock.withBoxes()));
 		List<ImageRow> imageRows = jdbc.query("""
 				select i.product_image_id, i.stored_file_id, i.presentation_id, i.sort_order
 				from catalog.product_image i
@@ -554,6 +567,68 @@ public class CatalogService {
 		return new Tagged(new ProductView(product.productId, product.slug, product.name, product.commercialName,
 				product.description, product.brand, product.segmentId, product.active, presentations, images),
 				CatalogViews.tag(product.version));
+	}
+
+	/** De esas presentaciones, las que ve el público: activas, de un producto visible. */
+	@Transactional(readOnly = true)
+	public Set<UUID> visiblePresentations(Set<UUID> presentationIds) {
+		if (presentationIds.isEmpty()) {
+			return Set.of();
+		}
+		return Set.copyOf(jdbc.queryForList(products(false) + """
+				select pr.presentation_id from catalog.presentation pr
+				join visible v on v.product_id = pr.product_id
+				where pr.presentation_id in (:ids) and pr.is_active
+				""", new MapSqlParameterSource("ids", presentationIds), UUID.class));
+	}
+
+	/**
+	 * Esas presentaciones como las muestra un carrito, aunque hayan salido del catálogo: con lo que tiene apartado y las
+	 * cajas que podría tener en la agencia, contando las suyas. Sin agencia, ninguna.
+	 */
+	@Transactional(readOnly = true)
+	public List<CartStock.Line> cartLines(UUID cartId, Integer agencyId, Set<UUID> presentationIds) {
+		if (presentationIds.isEmpty()) {
+			return List.of();
+		}
+		record Row(UUID presentationId, String reference, String slug, String name, String shortName, int unitsPerBox,
+				UUID fileId, Integer reserved, Timestamp expiresAt, int available) {
+		}
+		Set<UUID> visible = visiblePresentations(presentationIds);
+		List<Row> rows = jdbc.query(products(true) + """
+				select pr.presentation_id, pr.reference, v.slug, v.name, pr.short_name, pr.units_per_box,
+				       coalesce((select i.stored_file_id from catalog.product_image i
+				                 where i.presentation_id = pr.presentation_id and i.removed_at is null
+				                 order by i.sort_order, i.product_image_id limit 1), {mainImage}) as file_id,
+				       own.boxes as reserved, own.expires_at,
+				       greatest(coalesce(st.boxes_in_stock, 0)
+				                - coalesce((select sum(r.boxes) from catalog.stock_reservation r
+				                            where r.presentation_id = pr.presentation_id and r.agency_id = :agencyId
+				                              and r.cart_id is distinct from :cartId
+				                              and (r.status = 'in_review' or r.expires_at > :now)), 0), 0) as available
+				from catalog.presentation pr
+				join visible v on v.product_id = pr.product_id
+				left join catalog.presentation_stock st
+				  on st.presentation_id = pr.presentation_id and st.agency_id = :agencyId
+				left join catalog.stock_reservation own
+				  on own.cart_id = :cartId and own.presentation_id = pr.presentation_id and own.expires_at > :now
+				where pr.presentation_id in (:ids)
+				""".replace("{mainImage}", MAIN_IMAGE), new MapSqlParameterSource("ids", presentationIds)
+			.addValue("cartId", cartId)
+			.addValue("agencyId", agencyId, Types.INTEGER)
+			.addValue("now", now()),
+				(rs, row) -> new Row(rs.getObject("presentation_id", UUID.class), rs.getString("reference"),
+						rs.getString("slug"), rs.getString("name"), rs.getString("short_name"),
+						rs.getInt("units_per_box"), uuid(rs, "file_id"), rs.getObject("reserved", Integer.class),
+						rs.getTimestamp("expires_at"), rs.getInt("available")));
+		Map<UUID, String> images = files
+			.publicUrls(rows.stream().map(Row::fileId).filter(Objects::nonNull).distinct().toList());
+		return rows.stream()
+			.map(r -> new CartStock.Line(r.presentationId(), r.reference(), r.slug(), r.name(), r.shortName(),
+					r.unitsPerBox(), r.fileId() == null ? null : images.get(r.fileId()),
+					visible.contains(r.presentationId()), r.reserved() == null ? 0 : r.reserved(),
+					r.expiresAt() == null ? null : r.expiresAt().toInstant(), r.available()))
+			.toList();
 	}
 
 	private Timestamp now() {

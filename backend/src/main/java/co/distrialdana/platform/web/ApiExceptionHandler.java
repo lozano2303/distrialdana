@@ -7,9 +7,9 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -39,6 +39,7 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		problem.setTitle(ex.getTitle());
 		problem.setType(type(ex.getCode()));
 		problem.setProperty("code", ex.getCode());
+		ex.getProperties().forEach(problem::setProperty);
 		ResponseEntity.BodyBuilder response = ResponseEntity.status(ex.getStatus());
 		ex.getRetryAfter()
 			.ifPresent(wait -> response.header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.max(1, wait.toSeconds()))));
@@ -56,9 +57,12 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return conflict();
 	}
 
-	/** Otro cambio llegó primero a la misma fila (@Version). Las rutas con If-Match ya responden 412 antes. */
-	@ExceptionHandler(OptimisticLockingFailureException.class)
-	ResponseEntity<ProblemDetail> handleOptimisticLockingFailure(OptimisticLockingFailureException ex) {
+	/**
+	 * Otro cambio llegó primero a la misma fila (@Version), o la tuvo bloqueada más de lo que se espera por ella. Las
+	 * rutas con If-Match ya responden 412 antes.
+	 */
+	@ExceptionHandler(ConcurrencyFailureException.class)
+	ResponseEntity<ProblemDetail> handleConcurrencyFailure(ConcurrencyFailureException ex) {
 		log.info("Cambio simultáneo sobre la misma fila: {}", ex.getClass().getSimpleName());
 		return conflict();
 	}

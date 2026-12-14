@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,13 +31,15 @@ import co.distrialdana.catalog.service.CatalogViews.PartnerView;
 import co.distrialdana.catalog.service.CatalogViews.ProductPage;
 import co.distrialdana.catalog.service.CatalogViews.ProductView;
 import co.distrialdana.catalog.service.CatalogViews.Tagged;
+import co.distrialdana.catalog.service.StockScope;
+import co.distrialdana.customers.CustomerAccounts;
 import co.distrialdana.platform.ApiException;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Rutas de consulta del catálogo (contracts/05-catalog.yaml, HU-CAT-001 a 003). Se ven sin sesión; con sesión, el
- * detalle trae además las cajas disponibles. {@code includeInactive} es solo para el administrador. Los cambios van en
- * {@link CatalogAdminController}.
+ * Rutas de consulta del catálogo (contracts/05-catalog.yaml, HU-CAT-001 a 003). Se ven sin sesión; las cajas
+ * disponibles, solo con sesión y según la agencia ({@code agencyId}). {@code includeInactive} es solo para el
+ * administrador. Los cambios van en {@link CatalogAdminController}.
  */
 @RestController
 @RequestMapping(CatalogController.BASE)
@@ -56,9 +59,12 @@ class CatalogController {
 
 	private final OfflineCatalogService offline;
 
-	CatalogController(CatalogService catalog, OfflineCatalogService offline) {
+	private final CustomerAccounts accounts;
+
+	CatalogController(CatalogService catalog, OfflineCatalogService offline, CustomerAccounts accounts) {
 		this.catalog = catalog;
 		this.offline = offline;
+		this.accounts = accounts;
 	}
 
 	@GetMapping("/lines")
@@ -87,6 +93,7 @@ class CatalogController {
 			@RequestParam(required = false) Long segmentId, @RequestParam(required = false) Long brandId,
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size, @RequestParam(required = false) String sort,
+			@RequestParam(required = false) Integer agencyId,
 			@RequestParam(defaultValue = "false") boolean includeInactive, Authentication auth) {
 		if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_paging", "La paginación no es válida",
@@ -94,12 +101,13 @@ class CatalogController {
 		}
 		requireAdminFor(includeInactive, auth);
 		return catalog.products(new ProductFilter(q, lineId, partnerId, categoryId, segmentId, brandId), Sort.parse(sort),
-				page, size, includeInactive);
+				page, size, includeInactive, stock(agencyId, auth));
 	}
 
 	@GetMapping("/product-pages/{slug}")
-	ProductView productPage(@PathVariable String slug, Authentication auth) {
-		return catalog.productBySlug(slug, signedIn(auth)).product();
+	ProductView productPage(@PathVariable String slug, @RequestParam(required = false) Integer agencyId,
+			Authentication auth) {
+		return catalog.productBySlug(slug, stock(agencyId, auth)).product();
 	}
 
 	/**
@@ -108,17 +116,24 @@ class CatalogController {
 	 * cambiar la versión.
 	 */
 	@GetMapping("/products/{productId}")
-	ProductView product(@PathVariable UUID productId, @RequestParam(defaultValue = "false") boolean includeInactive,
-			Authentication auth, HttpServletResponse response) {
+	ProductView product(@PathVariable UUID productId, @RequestParam(required = false) Integer agencyId,
+			@RequestParam(defaultValue = "false") boolean includeInactive, Authentication auth,
+			HttpServletResponse response) {
 		requireAdminFor(includeInactive, auth);
-		Tagged product = catalog.product(productId, signedIn(auth), includeInactive);
+		Tagged product = catalog.product(productId, stock(agencyId, auth), includeInactive);
 		response.setHeader(HttpHeaders.ETAG, product.tag());
 		return product.product();
 	}
 
 	@GetMapping("/presentations/{presentationId}/availability")
-	AvailabilityView availability(@PathVariable UUID presentationId) {
-		return catalog.availability(presentationId);
+	AvailabilityView availability(@PathVariable UUID presentationId, @RequestParam(required = false) Integer agencyId,
+			Authentication auth) {
+		StockScope stock = stock(agencyId, auth);
+		if (!stock.withBoxes()) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "agency_required", "Escoge tu sucursal",
+					"Envía agencyId con la agencia que atiende tu sucursal.");
+		}
+		return catalog.availability(presentationId, stock);
 	}
 
 	/**
@@ -143,6 +158,34 @@ class CatalogController {
 
 	private static boolean signedIn(Authentication auth) {
 		return auth instanceof JwtAuthenticationToken;
+	}
+
+	/**
+	 * De qué agencia son lo agotado y las cajas (12-ux-ui/cart.md). Un cliente solo ve las cajas de las agencias de sus
+	 * sucursales habilitadas, y sin escoger una no ve ninguna; el personal interno ve las de cualquiera y, sin escoger,
+	 * la suma.
+	 */
+	private StockScope stock(Integer agencyId, Authentication auth) {
+		if (agencyId == null) {
+			return isStaff(auth) ? StockScope.ALL_AGENCIES : StockScope.PUBLIC;
+		}
+		if (!signedIn(auth)) {
+			throw new ApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "Inicia sesión",
+					"Para ver las cajas de una agencia necesitas iniciar sesión.");
+		}
+		if (!isStaff(auth) && !accounts.isServedBy(UUID.fromString(auth.getName()), agencyId)) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "agency_not_allowed", "Esa agencia no te atiende",
+					"Solo puedes ver las cajas de las agencias de tus sucursales habilitadas.");
+		}
+		return StockScope.of(agencyId);
+	}
+
+	/** Cualquier rol que no sea el de cliente. */
+	private static boolean isStaff(Authentication auth) {
+		return signedIn(auth) && auth.getAuthorities()
+			.stream()
+			.map(GrantedAuthority::getAuthority)
+			.anyMatch(role -> role != null && role.startsWith("ROLE_") && !"ROLE_customer".equals(role));
 	}
 
 	/** Lo inactivo solo lo ve el administrador: sin sesión, 401; con otro rol, 403. */

@@ -79,13 +79,11 @@ export function ProductPage() {
               <PresentationItem
                 key={presentation.presentationId}
                 presentation={presentation}
-                signedIn={signedIn}
                 selected={presentation === selected}
                 onSelect={() => choose(presentation)}
               />
             ))}
           </ul>
-          {!signedIn && <SignInHint />}
 
           {p.description && <p className={styles.description}>{p.description}</p>}
         </div>
@@ -97,17 +95,16 @@ export function ProductPage() {
 /** La ficha de una presentación: un botón que la escoge y cambia la imagen (E3). La escogida se ve en verde oscuro. */
 function PresentationItem({
   presentation,
-  signedIn,
   selected,
   onSelect,
 }: {
   presentation: Presentation;
-  signedIn: boolean;
   selected: boolean;
   onSelect: () => void;
 }) {
   const id = `presentation-${presentation.presentationId}`;
-  const boxes = presentation.availableBoxes ?? 0;
+  // Llega según quién mira y qué sucursal escogió; si no llega, no se dice ningún número
+  const boxes = presentation.availableBoxes;
   return (
     <li aria-labelledby={id}>
       <button type="button" aria-pressed={selected} onClick={onSelect} className={styles.presentation}>
@@ -121,19 +118,10 @@ function PresentationItem({
       {presentation.soldOut ? (
         <span className={styles.soldOut}>Agotado</span>
       ) : (
-        signedIn && <span className={styles.available}>{boxes === 1 ? "1 caja disponible" : `${boxes} cajas disponibles`}</span>
+        boxes !== undefined && <span className={styles.available}>{boxes === 1 ? "1 caja disponible" : `${boxes} cajas disponibles`}</span>
       )}
       </button>
     </li>
-  );
-}
-
-/** Sin sesión: lleva a ingresar (y al entrar, al inicio, como todo ingreso). */
-function SignInHint() {
-  return (
-    <p className={styles.signInHint}>
-      <Link to="/ingresar">Ingresa para ver cuántas cajas hay</Link>
-    </p>
   );
 }
 

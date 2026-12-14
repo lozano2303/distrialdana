@@ -91,12 +91,15 @@ CROSS JOIN LATERAL generate_series(1, num.n % 2 + 2) AS gs(k)
 JOIN (VALUES (1, '250G'), (2, '500G'), (3, '1000G')) AS sz(k, size) ON sz.k = gs.k
 WHERE p.slug LIKE 'carga-%';
 
-INSERT INTO catalog.presentation_stock (presentation_id, boxes_in_stock, synced_at)
-SELECT presentation_id,
-  CASE WHEN abs(hashtext(reference)) % 100 < 8 THEN 0 ELSE 5 + abs(hashtext(reference)) % 200 END,
+-- Cada agencia tiene su propio stock; las agotadas lo están en todas, para que sigan siendo cerca del 8 %
+INSERT INTO catalog.presentation_stock (presentation_id, agency_id, boxes_in_stock, synced_at)
+SELECT p.presentation_id, a.agency_id,
+  CASE WHEN abs(hashtext(p.reference)) % 100 < 8 THEN 0
+       ELSE 5 + abs(hashtext(p.reference || '/' || a.agency_id)) % 200 END,
   now()
-FROM catalog.presentation
-WHERE reference LIKE 'PRB-%';
+FROM catalog.presentation p
+CROSS JOIN locations.agency a
+WHERE p.reference LIKE 'PRB-%';
 
 COMMIT;
 

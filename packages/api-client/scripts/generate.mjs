@@ -22,6 +22,7 @@ const modules = {
   files: "02-storage.yaml",
   customers: "06-customers.yaml",
   erp: "11-erp-integration.yaml",
+  quotes: "07-quotes.yaml",
 };
 
 if (!existsSync(contracts)) {

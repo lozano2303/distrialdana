@@ -242,8 +242,9 @@ export interface paths {
         };
         /**
          * Detalle de un producto por su URL pública
-         * @description Público. Sin sesión, cada presentación dice solo si está agotada (soldOut); las cajas
-         *     disponibles (availableBoxes) llegan únicamente con sesión, para no exponer el stock a cualquiera.
+         * @description Público. Cada presentación dice si está agotada (soldOut). Las cajas disponibles
+         *     (availableBoxes) llegan con agencyId, y al personal interno también sin él, como la suma de
+         *     todas las agencias.
          */
         get: operations["getProductBySlug"];
         put?: never;
@@ -263,8 +264,9 @@ export interface paths {
         };
         /**
          * Detalle de un producto
-         * @description Público. Sin sesión, cada presentación dice solo si está agotada (soldOut); las cajas
-         *     disponibles (availableBoxes) llegan únicamente con sesión. Con includeInactive (administrador),
+         * @description Público. Cada presentación dice si está agotada (soldOut). Las cajas disponibles
+         *     (availableBoxes) llegan con agencyId, y al personal interno también sin él, como la suma de
+         *     todas las agencias. Con includeInactive (administrador),
          *     también el producto inactivo y sus presentaciones inactivas. El ETag es la versión del producto,
          *     que pide el If-Match de sus cambios.
          */
@@ -417,8 +419,10 @@ export interface paths {
         };
         /**
          * Cajas disponibles de una presentación
-         * @description Stock menos reservas vigentes. Cero = agotada. Solo con sesión: el visitante ve únicamente
-         *     si la presentación está agotada (en el detalle del producto). Los cambios también llegan por tiempo real.
+         * @description Stock menos reservas vigentes de una agencia. Cero = agotada. Solo con sesión: el visitante ve
+         *     únicamente si la presentación está agotada (en el detalle del producto). El cliente tiene que
+         *     mandar agencyId (400 agency_required sin él); al personal interno, sin él le llega la suma de
+         *     todas. Los cambios también llegan por tiempo real.
          */
         get: operations["getAvailability"];
         put?: never;
@@ -574,7 +578,7 @@ export interface components {
             presentationCount: number;
             /** @description Las primeras 3 presentaciones activas con imagen propia, sin la de la imagen principal, en el orden del detalle, cada una con su imagen de menor orden. Vacío con una sola presentación. */
             presentationImages: components["schemas"]["PresentationThumbnail"][];
-            /** @description true si ninguna presentación tiene cajas disponibles. */
+            /** @description true si ninguna presentación tiene cajas disponibles en agencyId o, sin él, en ninguna agencia. */
             soldOut: boolean;
             /** @description Del producto. Solo puede ser false con includeInactive. */
             isActive: boolean;
@@ -618,9 +622,9 @@ export interface components {
             packaging?: string | null;
             unitsPerBox: number;
             sortOrder?: number;
-            /** @description true si no hay cajas disponibles. Siempre presente. */
+            /** @description true si no hay cajas disponibles en agencyId o, sin él, en ninguna agencia. Siempre presente. */
             soldOut: boolean;
-            /** @description Cajas disponibles. Solo con sesión; sin sesión no se incluye. */
+            /** @description Cajas disponibles en agencyId. Sin agencyId solo se incluye para el personal interno: la suma de todas. */
             availableBoxes?: number | null;
             /** @description Solo puede ser false con includeInactive. */
             isActive: boolean;
@@ -831,6 +835,13 @@ export interface components {
         PresentationId: components["schemas"]["Uuid"];
         PartnerId: number;
         CategoryId: number;
+        /**
+         * @description La agencia que atiende la sucursal escogida: soldOut y availableBoxes son los de su bodega.
+         *     Solo con sesión (401 sin ella). El cliente solo puede pedir la de una de sus sucursales
+         *     habilitadas (403 agency_not_allowed); el personal interno, cualquiera. Sin agencyId, soldOut es
+         *     que no hay cajas en ninguna agencia.
+         */
+        AgencyId: number;
         /** @description Muestra también lo inactivo. Solo el administrador (401 sin sesión, 403 con otro rol). */
         IncludeInactive: boolean;
         Page: number;
@@ -1205,6 +1216,13 @@ export interface operations {
                 segmentId?: number;
                 /** @description Solo los productos de esa marca. Se combina con los demás filtros; una marca de otro aliado deja la lista vacía. */
                 brandId?: number;
+                /**
+                 * @description La agencia que atiende la sucursal escogida: soldOut y availableBoxes son los de su bodega.
+                 *     Solo con sesión (401 sin ella). El cliente solo puede pedir la de una de sus sucursales
+                 *     habilitadas (403 agency_not_allowed); el personal interno, cualquiera. Sin agencyId, soldOut es
+                 *     que no hay cajas en ninguna agencia.
+                 */
+                agencyId?: components["parameters"]["AgencyId"];
                 /** @description Muestra también lo inactivo. Solo el administrador (401 sin sesión, 403 con otro rol). */
                 includeInactive?: components["parameters"]["IncludeInactive"];
                 page?: components["parameters"]["Page"];
@@ -1269,7 +1287,15 @@ export interface operations {
     };
     getProductBySlug: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description La agencia que atiende la sucursal escogida: soldOut y availableBoxes son los de su bodega.
+                 *     Solo con sesión (401 sin ella). El cliente solo puede pedir la de una de sus sucursales
+                 *     habilitadas (403 agency_not_allowed); el personal interno, cualquiera. Sin agencyId, soldOut es
+                 *     que no hay cajas en ninguna agencia.
+                 */
+                agencyId?: components["parameters"]["AgencyId"];
+            };
             header?: never;
             path: {
                 slug: string;
@@ -1278,7 +1304,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Producto con sus presentaciones; las cajas disponibles, solo con sesión. */
+            /** @description Producto con sus presentaciones. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1287,7 +1313,9 @@ export interface operations {
                     "application/json": components["schemas"]["Product"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
         };
@@ -1295,6 +1323,13 @@ export interface operations {
     getProduct: {
         parameters: {
             query?: {
+                /**
+                 * @description La agencia que atiende la sucursal escogida: soldOut y availableBoxes son los de su bodega.
+                 *     Solo con sesión (401 sin ella). El cliente solo puede pedir la de una de sus sucursales
+                 *     habilitadas (403 agency_not_allowed); el personal interno, cualquiera. Sin agencyId, soldOut es
+                 *     que no hay cajas en ninguna agencia.
+                 */
+                agencyId?: components["parameters"]["AgencyId"];
                 /** @description Muestra también lo inactivo. Solo el administrador (401 sin sesión, 403 con otro rol). */
                 includeInactive?: components["parameters"]["IncludeInactive"];
             };
@@ -1306,7 +1341,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Producto con sus presentaciones; las cajas disponibles, solo con sesión. */
+            /** @description Producto con sus presentaciones. */
             200: {
                 headers: {
                     ETag: components["headers"]["ETag"];
@@ -1557,7 +1592,15 @@ export interface operations {
     };
     getAvailability: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description La agencia que atiende la sucursal escogida: soldOut y availableBoxes son los de su bodega.
+                 *     Solo con sesión (401 sin ella). El cliente solo puede pedir la de una de sus sucursales
+                 *     habilitadas (403 agency_not_allowed); el personal interno, cualquiera. Sin agencyId, soldOut es
+                 *     que no hay cajas en ninguna agencia.
+                 */
+                agencyId?: components["parameters"]["AgencyId"];
+            };
             header?: never;
             path: {
                 presentationId: components["parameters"]["PresentationId"];
@@ -1577,6 +1620,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };

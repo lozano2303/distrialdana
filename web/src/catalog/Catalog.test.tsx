@@ -177,7 +177,7 @@ describe("Catálogo público (HU-CAT-001 a 003)", () => {
     expect(Object.fromEntries(last.searchParams)).toMatchObject({ partnerId: "7", categoryId: "10", segmentId: "101" });
   });
 
-  it("sin sesión, el detalle solo dice lo agotado e invita a ingresar", async () => {
+  it("sin sesión, el detalle solo dice lo agotado", async () => {
     serve(catalog(), { signedIn: false });
     renderAt("/producto/galletas-de-avena");
 
@@ -187,18 +187,26 @@ describe("Catálogo público (HU-CAT-001 a 003)", () => {
     expect(within(first).getByText("Caja × 12 · Paquete de 12 unidades")).toBeInTheDocument();
     expect(within(first).queryByText(/disponibles/)).not.toBeInTheDocument();
     expect(within(screen.getByRole("listitem", { name: /GALL AVENA X24/ })).getByText("Agotado")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ingresa para ver cuántas cajas hay" })).toHaveAttribute("href", "/ingresar");
+    expect(screen.queryByText(/cuántas cajas hay/)).not.toBeInTheDocument();
     expect(within(screen.getByRole("main")).getByRole("link", { name: "Aliado Dulcero" })).toHaveAttribute("href", "/aliados/7");
   });
 
-  it("con sesión, el detalle trae las cajas disponibles", async () => {
+  it("el detalle muestra las cajas disponibles cuando la API las manda", async () => {
     serve(catalog(undefined, detail(18)));
     renderAt("/producto/galletas-de-avena");
 
     const first = await screen.findByRole("listitem", { name: /GALL AVENA X12/ });
     expect(within(first).getByText("18 cajas disponibles")).toBeInTheDocument();
     expect(within(screen.getByRole("listitem", { name: /GALL AVENA X24/ })).getByText("Agotado")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Ingresa para ver cuántas cajas hay" })).not.toBeInTheDocument();
+  });
+
+  it("si la API no dice cuántas cajas hay, no se inventa un cero", async () => {
+    serve(catalog());
+    renderAt("/producto/galletas-de-avena");
+
+    const first = await screen.findByRole("listitem", { name: /GALL AVENA X12/ });
+    expect(within(first).queryByText(/disponible/)).not.toBeInTheDocument();
+    expect(within(first).queryByText("Agotado")).not.toBeInTheDocument();
   });
 
   it("un producto que no existe lo dice", async () => {

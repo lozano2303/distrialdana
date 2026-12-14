@@ -97,7 +97,7 @@ class OfflineChangesTests {
 				insert into catalog.presentation (product_id, reference, short_name, packaging, units_per_box, sort_order)
 				values (?, ?, ?, 'Lata de 170 g', 48, 1) returning presentation_id
 				""", UUID.class, productId, reference + "-" + tag.substring(2, 8), shortName);
-		jdbc.update("insert into catalog.presentation_stock (presentation_id, boxes_in_stock) values (?, 7)", id);
+		jdbc.update("insert into catalog.presentation_stock (presentation_id, agency_id, boxes_in_stock) values (?, 1, 7)", id);
 		return id;
 	}
 
