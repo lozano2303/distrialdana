@@ -33,6 +33,8 @@ interface CartApi {
   add(what: ToAdd): Promise<void>;
   /** Cada cambio dice si quedó hecho; si no, el porqué ya se mostró. */
   setBoxes(presentationId: string, boxes: number): Promise<boolean>;
+  /** Dice por qué no sirve lo que escribió en las cajas (CA4). */
+  rejectBoxes(): void;
   remove(presentationId: string, productName: string): Promise<boolean>;
   clear(): Promise<boolean>;
   reserve(): Promise<boolean>;
@@ -189,6 +191,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
           return false;
         }
       },
+      rejectBoxes: () => setNotice({ tone: "error", text: "Escribe un número entero de cajas, mayor que cero.", path: pathname }),
       remove: (presentationId, productName) =>
         attempt(
           change((_, header) => api.quotes.DELETE("/carts/me/items/{presentationId}", { params: { path: { presentationId }, header } })),

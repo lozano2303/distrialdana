@@ -62,6 +62,7 @@ function open(path: string, cart: Cart, session?: Parameters<typeof serve>[1]) {
 }
 
 const changesIn = (calls: Request[]) => calls.filter((c) => c.url.includes("/carts/me") && c.method !== "GET");
+const INVALID_BOXES = "Escribe un número entero de cajas, mayor que cero.";
 const PRODUCT = `/producto/galletas-de-avena?presentacion=${avena}`;
 
 afterEach(() => {
@@ -117,6 +118,23 @@ describe("Agregar desde el detalle (HU-QUO-001)", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Solo hay 3 cajas disponibles, contando las 2 que ya llevas.");
     expect(cart.state.boxes[avena]).toBe(2);
+  });
+
+  it.each(["0", "-1", "1.5", ""])("si escribe «%s» cajas, dice por qué no se puede y no agrega nada (CA4)", async (typed) => {
+    const { calls } = open(PRODUCT, fakeCart());
+    const boxes = await screen.findByRole("spinbutton", { name: "Cajas de GALL AVENA X12" });
+    await userEvent.clear(boxes);
+    if (typed) await userEvent.type(boxes, typed);
+    await userEvent.click(screen.getByRole("button", { name: "Agregar" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(INVALID_BOXES);
+    expect(changesIn(calls)).toHaveLength(0);
+
+    // Al corregirlo, agrega y el error se va
+    await userEvent.clear(boxes);
+    await userEvent.type(boxes, "2");
+    await userEvent.click(screen.getByRole("button", { name: "Agregar 2 cajas" }));
+    expect(await screen.findByText(/Agregado al carrito/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("si otra pestaña cambió el carrito, lo recarga y suma sobre lo nuevo", async () => {
@@ -327,11 +345,13 @@ describe("El carrito (/carrito)", () => {
     expect(boxes).toHaveValue(2);
   });
 
-  it("dejar el número vacío no cambia nada", async () => {
+  it.each(["0", "-1", "1.5", ""])("escribir «%s» cajas no cambia nada y dice por qué (CA4)", async (typed) => {
     const { calls } = open("/carrito", fakeCart({ boxes: { [avena]: 2 } }));
     const boxes = await screen.findByRole("spinbutton", { name: "Cajas de Galletas de avena" });
     await userEvent.clear(boxes);
+    if (typed) await userEvent.type(boxes, typed);
     await userEvent.tab();
+    expect(await screen.findByRole("alert")).toHaveTextContent(INVALID_BOXES);
     expect(boxes).toHaveValue(2);
     expect(changesIn(calls)).toHaveLength(0);
   });

@@ -270,16 +270,17 @@ const SETTLE = 500;
 
 /**
  * Las cajas que está poniendo antes de guardarlas: los botones esperan medio segundo y lo escrito, a Enter o a salir
- * del campo. Si sale de la página antes, se guarda igual. Si el servidor lo rechaza, vuelve a lo que tenía.
+ * del campo. Si sale de la página antes, se guarda igual. Si no es un número entero mayor que
+ * cero, o el servidor lo rechaza, dice por qué y vuelve a lo que tenía.
  */
 function useBoxesDraft(item: CartItem) {
-  const { setBoxes } = useCart();
+  const { setBoxes, rejectBoxes } = useCart();
   const [draft, setDraft] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pending = useRef<string | null>(null);
-  const latest = useRef({ item, setBoxes });
+  const latest = useRef({ item, setBoxes, rejectBoxes });
   useEffect(() => {
-    latest.current = { item, setBoxes };
+    latest.current = { item, setBoxes, rejectBoxes };
   });
 
   const save = useCallback(async () => {
@@ -288,8 +289,9 @@ function useBoxesDraft(item: CartItem) {
     if (text === null) return;
     pending.current = null;
     const boxes = parseBoxes(text);
-    const { item: current, setBoxes: send } = latest.current;
-    if (boxes !== null && boxes !== current.boxes) await send(current.presentationId, boxes);
+    const { item: current, setBoxes: send, rejectBoxes: reject } = latest.current;
+    if (boxes === null) reject();
+    else if (boxes !== current.boxes) await send(current.presentationId, boxes);
     // Si siguió cambiando mientras se guardaba, manda lo último
     if (pending.current === null) setDraft(null);
   }, []);
