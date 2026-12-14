@@ -1,5 +1,6 @@
 import { useSearchParams } from "react-router";
 
+import { useCart } from "../cart/CartProvider";
 import { usePageMeta } from "../layout/usePageMeta";
 import styles from "./Catalog.module.css";
 import { Breadcrumbs, ProductGrid, SearchBox } from "./CatalogParts";
@@ -8,7 +9,8 @@ import { useProducts } from "./queries";
 /** HU-CAT-003: los resultados de /buscar?q=. Primero lo que coincide en el nombre; el orden lo pone la API. */
 export function SearchPage() {
   const q = (useSearchParams()[0].get("q") ?? "").trim().slice(0, 80);
-  const products = useProducts({ q }, q.length > 0);
+  const { agency } = useCart();
+  const products = useProducts({ q, agencyId: agency.id }, q.length > 0 && agency.ready);
   usePageMeta({ title: "Buscar en el catálogo", noindex: true });
 
   return (

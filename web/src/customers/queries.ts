@@ -1,5 +1,5 @@
 import type { CustomersSchemas } from "@distrialdana/api-client";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
 
 import { api, problemOf } from "../api/api";
 import { coverageQuery, type CoverageAgency } from "../api/coverage";
@@ -39,16 +39,18 @@ export const STATUS_LABEL: Record<RegistrationStatus, string> = {
 };
 
 /** El registro de mi negocio; null si todavía no lo he registrado. */
+export const myRegistrationQuery = queryOptions({
+  queryKey: customerKeys.mine,
+  queryFn: async () => {
+    const { data, error, response } = await api.customers.GET("/me/business-registration");
+    if (response.status === 404) return null;
+    if (!data) throw problemOf(error);
+    return data;
+  },
+});
+
 export function useMyRegistration() {
-  return useQuery({
-    queryKey: customerKeys.mine,
-    queryFn: async () => {
-      const { data, error, response } = await api.customers.GET("/me/business-registration");
-      if (response.status === 404) return null;
-      if (!data) throw problemOf(error);
-      return data;
-    },
-  });
+  return useQuery(myRegistrationQuery);
 }
 
 /** Los registros por revisar, con los filtros de la lista. */

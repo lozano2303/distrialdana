@@ -3,10 +3,12 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
 import logoDark from "../assets/logo-oscuro.webp";
 import logo from "../assets/logo.webp";
+import { CartLink } from "../cart/CartLink";
+import { CartProvider } from "../cart/CartProvider";
 import { Button } from "../components/ui";
 import { NotificationBell } from "../notifications/NotificationBell";
 import { useRealtime } from "../notifications/useRealtime";
-import { canUsePanel } from "../panel/access";
+import { canUsePanel, isCustomer } from "../panel/access";
 import { endedNotice } from "../session/endedNotice";
 import { useSession } from "../session/SessionProvider";
 import { useSignOut } from "../session/useSignOut";
@@ -59,6 +61,7 @@ export function Layout() {
   };
 
   return (
+    <CartProvider>
     <div className={styles.shell}>
       <a className={styles.skip} href="#contenido">
         Ir al contenido
@@ -89,6 +92,7 @@ export function Layout() {
             </button>
             {session.status === "authenticated" && (
               <>
+                {isCustomer(session.me) && <CartLink />}
                 <NotificationBell realtime={realtime} />
                 {canUsePanel(session.me) && (
                   <NavLink to="/panel" className={styles.navLink} title="Panel">
@@ -166,6 +170,7 @@ export function Layout() {
       <SiteFooter />
       <WhatsAppButton />
     </div>
+    </CartProvider>
   );
 }
 
