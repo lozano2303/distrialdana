@@ -91,6 +91,11 @@ CROSS JOIN LATERAL generate_series(1, num.n % 2 + 2) AS gs(k)
 JOIN (VALUES (1, '250G'), (2, '500G'), (3, '1000G')) AS sz(k, size) ON sz.k = gs.k
 WHERE p.slug LIKE 'carga-%';
 
+-- La semilla trae dos agencias: con estas quedan las cuatro de los supuestos
+INSERT INTO locations.agency (name, municipality_id)
+SELECT 'Agencia Ficticia ' || g, (SELECT min(municipality_id) FROM locations.municipality) + g
+FROM generate_series((SELECT count(*) + 1 FROM locations.agency), 4) g;
+
 -- Cada agencia tiene su propio stock; las agotadas lo están en todas, para que sigan siendo cerca del 8 %
 INSERT INTO catalog.presentation_stock (presentation_id, agency_id, boxes_in_stock, synced_at)
 SELECT p.presentation_id, a.agency_id,

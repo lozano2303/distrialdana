@@ -6,7 +6,8 @@
 #
 # LOADTEST_POSTGRES_CPUS y LOADTEST_API_CPUS prueban otro reparto de la CPU del plan, y LOADTEST_AUTH_MAX_CONCURRENT
 # otro tope de peticiones de autenticación a la vez.
-# Caddy, el tiempo real y el worker no entran: el catálogo no los usa.
+# El tiempo real y el worker entran con el perfil live, para la carga del carrito. Caddy no entra.
+# LOADTEST_REALTIME_CPUS y LOADTEST_WORKER_CPUS cambian su parte de la CPU.
 services:
   postgres:
     # Sin puertos publicados: k6 llega por la red de Compose y no choca con el ambiente local
@@ -25,7 +26,7 @@ services:
           cpus: "0.20"
           memory: 512M
 
-  # Catálogo ficticio con el volumen de los supuestos (2.500 presentaciones). Solo en esta base, nunca en db/seed
+  # Catálogo ficticio con el volumen de los supuestos (2.500 presentaciones) y 4.000 clientes ficticios. Solo en esta base, nunca en db/seed
   loadtest-data:
     image: distrialdana/postgres:pgbackrest
     depends_on:
@@ -36,7 +37,7 @@ services:
       PGDATABASE: distrialdana
       PGUSER: ${FLYWAY_USER}
       PGPASSWORD: ${FLYWAY_PASSWORD}
-    entrypoint: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/data/catalog.sql"]
+    entrypoint: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/data/catalog.sql", "-f", "/data/customers.sql"]
     volumes:
       - ../load-tests/data:/data:ro
 
@@ -57,7 +58,7 @@ services:
         condition: service_completed_successfully
       rustfs:
         condition: service_healthy
-    environment:
+    environment: &app-environment
       SPRING_PROFILES_ACTIVE: api
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/distrialdana
       SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME}
@@ -76,12 +77,47 @@ services:
           cpus: "${LOADTEST_API_CPUS:-0.70}"
           memory: 2G
 
+  # Con los límites del plan (10-devops/environments.md#límites-de-qa), que son los mismos en el KVM 2 y en el KVM 4
+  realtime:
+    image: distrialdana/backend:loadtest
+    profiles: [live]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      <<: *app-environment
+      SPRING_PROFILES_ACTIVE: realtime
+    deploy:
+      resources:
+        limits:
+          cpus: "${LOADTEST_REALTIME_CPUS:-0.60}"
+          memory: 1536M
+
+  worker:
+    image: distrialdana/backend:loadtest
+    profiles: [live]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      <<: *app-environment
+      SPRING_PROFILES_ACTIVE: worker
+    deploy:
+      resources:
+        limits:
+          cpus: "${LOADTEST_WORKER_CPUS:-0.40}"
+          memory: 1536M
+
   # k6 sin límites, para que no compita con los contenedores limitados
   k6:
     image: grafana/k6:2.4.0
     profiles: [k6]
     environment:
       BASE_URL: http://api:8080
+      # customers.js firma los tokens de los clientes ficticios con la llave de esta API
+      DISTRIALDANA_SECURITY_JWT_SECRET: ${DISTRIALDANA_SECURITY_JWT_SECRET}
     working_dir: /scripts
     volumes:
       - ../load-tests:/scripts:ro
