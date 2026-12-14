@@ -62,6 +62,16 @@ public class CartStock {
 		reservations.release(cartId, presentationId);
 	}
 
+	/** Lo del carrito pasa a la cotización: sigue apartado y ya no vence. */
+	public void moveToReview(UUID cartId, UUID quoteId) {
+		reservations.moveToReview(cartId, quoteId);
+	}
+
+	/** Suelta lo de una cotización. */
+	public void releaseQuote(UUID quoteId) {
+		reservations.releaseQuote(quoteId);
+	}
+
 	/** Si la presentación está en el catálogo. */
 	public boolean isVisible(UUID presentationId) {
 		return !catalog.visiblePresentations(Set.of(presentationId)).isEmpty();

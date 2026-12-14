@@ -1,5 +1,6 @@
 package co.distrialdana.platform;
 
+import java.io.Serializable;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.HashMap;
@@ -24,7 +25,7 @@ public class ApiException extends RuntimeException {
 
 	private final Duration retryAfter;
 
-	private final HashMap<String, Integer> properties = new HashMap<>();
+	private final HashMap<String, Serializable> properties = new HashMap<>();
 
 	public ApiException(HttpStatus status, String code, String title, String detail) {
 		this(status, code, title, detail, null);
@@ -40,12 +41,12 @@ public class ApiException extends RuntimeException {
 	}
 
 	/** Agrega un dato al Problem Details, para que quien llama no tenga que leerlo del texto (por ejemplo, cuántas hay). */
-	public ApiException with(String property, int value) {
+	public ApiException with(String property, Serializable value) {
 		properties.put(property, value);
 		return this;
 	}
 
-	public Map<String, Integer> getProperties() {
+	public Map<String, Serializable> getProperties() {
 		return Collections.unmodifiableMap(properties);
 	}
 

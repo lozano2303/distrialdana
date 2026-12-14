@@ -97,6 +97,8 @@ export function fakeCart(options: Options = {}) {
       reservationExpiresAt: items.some((i) => i.status === "reserved") ? new Date(state.expiresAt + skew).toISOString() : null,
       serverTime: new Date(Date.now() + skew).toISOString(),
       adjustments,
+      submitBlockedBy: null,
+      cancellationsLeftToday: 3,
     };
     return json(200, body, { ETag: `"${state.version}"` });
   };
