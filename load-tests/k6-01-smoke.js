@@ -1,5 +1,5 @@
 // K6-01 Humo: 5 usuarios, 1 minuto. Que el script y la API funcionan. Corre antes que todos los demás.
-import { GOALS, browse, pause, search, setup, summary } from './flows.js';
+import { GOALS, browse, cart, pause, search, setup, summary } from './flows.js';
 
 export { setup };
 
@@ -14,10 +14,10 @@ export const options = {
   },
 };
 
-// Alterna las dos tareas: el humo debe pasar por recorrer y por buscar
+// Alterna las tareas: el humo debe pasar por todas. El carrito, solo con -e CUSTOMERS=1
+const TASKS = __ENV.CUSTOMERS === '1' ? [cart, browse, search] : [browse, search];
 export default function (data) {
-  if (__ITER % 2 === 0) browse(data);
-  else search(data);
+  TASKS[(__ITER + __VU) % TASKS.length](data);
   pause();
 }
 export const handleSummary = summary('k6-01-smoke');
