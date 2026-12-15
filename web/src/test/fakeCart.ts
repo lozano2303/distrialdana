@@ -4,6 +4,7 @@ import { json } from "./fakeServer";
 
 type Cart = QuotesSchemas["Cart"];
 type Item = Cart["items"][number];
+type Quote = QuotesSchemas["Quote"];
 
 // Un carrito falso que se porta como la API (07-quotes.yaml): versión con If-Match, cajas que alcanzan o no, y la
 // reserva de 5 minutos. Las pruebas cambian lo que haya en la bodega con {@code stock}.
@@ -62,6 +63,31 @@ interface Options {
   /** Cuánto está corrido el reloj del servidor frente al del equipo, en milisegundos. */
   skew?: number;
   registration?: object | null;
+  /** Las cotizaciones que ya tiene la cuenta, la más nueva primero. */
+  quotes?: Quote[];
+  submitBlockedBy?: Cart["submitBlockedBy"];
+  cancellationsLeftToday?: number;
+}
+
+/** Una cotización de la cuenta, como la responde la API. */
+export function quoteOf(number: number, overrides: Partial<Quote> = {}): Quote {
+  const id = String(number).padStart(12, "0");
+  return {
+    quoteId: `0190a000-0000-7000-8000-${id}`,
+    quoteNumber: `COT-2026-${String(number).padStart(6, "0")}`,
+    status: "in_review",
+    branch: { customerId: centro.customerId, address: centro.address, municipalityName: "Neiva" },
+    totalBoxes: 3,
+    totalAmount: null,
+    requestedAt: "2026-12-14T20:20:00Z",
+    cancelReason: null,
+    cancelledAt: null,
+    items: [
+      { quoteItemId: number * 10, presentationId: avena, reference: "REF-0001", description: "Galletas de avena", unitsPerBox: 12, boxes: 2, pricePerBox: null, lineTotal: null },
+      { quoteItemId: number * 10 + 1, presentationId: jabon, reference: "REF-0003", description: "Jabón de barra", unitsPerBox: 50, boxes: 1, pricePerBox: null, lineTotal: null },
+    ],
+    ...overrides,
+  };
 }
 
 export function fakeCart(options: Options = {}) {
@@ -78,6 +104,11 @@ export function fakeCart(options: Options = {}) {
     returned: [] as string[],
     /** Para que el siguiente cambio llegue después de uno de otra pestaña. */
     beforeNextChange: undefined as (() => void) | undefined,
+    quotes: [...(options.quotes ?? [])],
+    submitBlockedBy: options.submitBlockedBy ?? null,
+    cancellationsLeftToday: options.cancellationsLeftToday ?? 3,
+    /** "after": el envío llega, pero la respuesta se pierde. "before": no alcanza a llegar. */
+    dropSubmit: null as "after" | "before" | null,
     registration: options.registration === undefined ? registration("approved", branches.map((b, i) => registrationBranch(b, i + 1))) : options.registration,
   };
   const skew = options.skew ?? 0;
@@ -97,8 +128,8 @@ export function fakeCart(options: Options = {}) {
       reservationExpiresAt: items.some((i) => i.status === "reserved") ? new Date(state.expiresAt + skew).toISOString() : null,
       serverTime: new Date(Date.now() + skew).toISOString(),
       adjustments,
-      submitBlockedBy: null,
-      cancellationsLeftToday: 3,
+      submitBlockedBy: state.submitBlockedBy,
+      cancellationsLeftToday: state.cancellationsLeftToday,
     };
     return json(200, body, { ETag: `"${state.version}"` });
   };
@@ -124,12 +155,14 @@ export function fakeCart(options: Options = {}) {
     if (pathname === "/api/v1/customers/me/business-registration") {
       return state.registration ? json(200, state.registration) : json(404, { status: 404, code: "not_found", title: "No está" });
     }
+    if (pathname.startsWith("/api/v1/quotes/quotes")) return quotes(request, pathname);
     if (!pathname.startsWith("/api/v1/quotes/carts/me")) return undefined;
     if (request.method === "GET") return view();
 
     state.beforeNextChange?.();
     state.beforeNextChange = undefined;
     if (request.headers.get("If-Match") !== `"${state.version}"`) return problem(412, "precondition_failed", "Tu carrito cambió");
+    if (pathname.endsWith("/submit")) return submit();
     const id = pathname.split("/items/")[1];
     let adjustments: Cart["adjustments"] = [];
     if (pathname.endsWith("/branch")) {
@@ -153,5 +186,49 @@ export function fakeCart(options: Options = {}) {
     state.version++;
     return view(adjustments);
   };
+  /** Todo lo del carrito con todas sus cajas, o no se envía nada (12-ux-ui/quote-request.md, S1). */
+  function submit() {
+    if (state.dropSubmit === "before") throw new TypeError("Failed to fetch");
+    if (Object.keys(state.boxes).length === 0) return problem(409, "cart_empty", "Tu carrito está vacío");
+    if (state.submitBlockedBy === "open_quotes_limit") return problem(409, "open_quotes_limit", "Puedes tener hasta 2 abiertas.");
+    if (state.submitBlockedBy === "daily_cancellations_limit") return problem(409, "daily_cancellations_limit", "Mañana puedes enviar otra solicitud.");
+    if (Object.entries(state.boxes).some(([id, boxes]) => boxes > stockOf(id))) return problem(409, "cart_not_available", "Revisa tu carrito y vuelve a enviarlo.");
+    const quote = quoteOf(state.quotes.length + 1, {
+      branch: { customerId: state.branch!.customerId, address: state.branch!.address, municipalityName: state.branch!.municipalityName.split(",")[0]! },
+      totalBoxes: Object.values(state.boxes).reduce((sum, boxes) => sum + boxes, 0),
+      items: Object.entries(state.boxes).map(([id, boxes], n) => ({
+        quoteItemId: n + 1, presentationId: id, reference: PRODUCTS[id]!.reference, description: PRODUCTS[id]!.productName,
+        unitsPerBox: PRODUCTS[id]!.unitsPerBox, boxes, pricePerBox: null, lineTotal: null,
+      })),
+    });
+    state.quotes.unshift(quote);
+    state.boxes = {};
+    state.version++;
+    if (state.dropSubmit === "after") throw new TypeError("Failed to fetch");
+    return json(201, quote, { Location: `/api/v1/quotes/quotes/${quote.quoteId}` });
+  }
+
+  async function quotes(request: Request, pathname: string) {
+    const [quoteId, action] = pathname.replace("/api/v1/quotes/quotes", "").split("/").filter(Boolean);
+    if (!quoteId) {
+      const url = new URL(request.url);
+      const page = Number(url.searchParams.get("page") ?? 0);
+      const size = Number(url.searchParams.get("size") ?? 20);
+      const items = state.quotes.slice(page * size, (page + 1) * size).map(({ quoteId, quoteNumber, status, branch, totalBoxes, totalAmount, requestedAt }) => ({ quoteId, quoteNumber, status, branch, totalBoxes, totalAmount, requestedAt }));
+      return json(200, { items, page: { number: page, size, totalElements: state.quotes.length, totalPages: Math.ceil(state.quotes.length / size) } });
+    }
+    const quote = state.quotes.find((q) => q.quoteId === quoteId);
+    if (!quote) return problem(404, "quote_not_found", "No existe o no es de tu cuenta.");
+    if (action === "cancel") {
+      if (quote.status !== "in_review" && quote.status !== "priced") return problem(409, "quote_closed", "Esta cotización ya no se puede cancelar.", { quoteStatus: quote.status });
+      quote.status = "cancelled";
+      quote.cancelReason = "customer_request";
+      quote.cancelledAt = new Date().toISOString();
+      state.cancellationsLeftToday = Math.max(0, state.cancellationsLeftToday - 1);
+      if (state.cancellationsLeftToday === 0) state.submitBlockedBy = "daily_cancellations_limit";
+    }
+    return json(200, quote, { ETag: '"1"' });
+  }
+
   return { state, handler };
 }

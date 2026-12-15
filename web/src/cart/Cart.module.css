@@ -391,3 +391,18 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* ---- Enviar para cotizar (12-ux-ui/quote-request.md, S1) ---- */
+.submit {
+  margin: var(--space-4) 0;
+}
+
+.submit button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.submitReason {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-soft);
+}

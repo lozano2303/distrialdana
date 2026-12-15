@@ -1,0 +1,197 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useId, useRef, useState } from "react";
+import { Link, useLocation, useParams } from "react-router";
+
+import { api, problemOf } from "../api/api";
+import { useCart } from "../cart/CartProvider";
+import { boxesText, cartQuery } from "../cart/queries";
+import { catalogKeys } from "../catalog/queries";
+import { Dialog, dialogActions } from "../components/Dialog";
+import { Alert, Button, checkClass, ProblemAlert } from "../components/ui";
+import { usePageMeta } from "../layout/usePageMeta";
+import { useSession } from "../session/SessionProvider";
+import { branchText, formatMoment, isOpen, quoteKeys, quoteQuery, STATUS_TEXT, type Quote } from "./queries";
+import styles from "./Quotes.module.css";
+
+/** Lo que llega al abrir el detalle justo después de enviarla. */
+export interface SentState {
+  sent: true;
+}
+
+/**
+ * El detalle de una cotización (12-ux-ui/quote-request.md, S2) y cancelarla (HU-QUO-006, S3). Los productos quedan
+ * como se pidieron. La ruta usa el identificador; una ajena o que no existe se ve igual.
+ */
+export function QuotePage() {
+  const { quoteId = "" } = useParams();
+  const location = useLocation();
+  const quote = useQuery(quoteQuery(quoteId));
+  const [sent] = useState(() => (location.state as SentState | null)?.sent === true);
+  const [cancelling, setCancelling] = useState(false);
+  const [closed, setClosed] = useState<string | null>(null);
+  const received = useRef<HTMLDivElement>(null);
+  const status = useRef<HTMLSpanElement>(null);
+  const focusStatus = useRef(false);
+  usePageMeta({ title: quote.data?.quoteNumber ?? "Cotización", noindex: true });
+
+  const data = quote.data;
+  // Al enviarla, el foco pasa al mensaje de recibido; al cancelarla, al nuevo estado
+  useEffect(() => {
+    if (sent && data) received.current?.focus();
+  }, [sent, data]);
+  useEffect(() => {
+    if (focusStatus.current && data && !cancelling) {
+      focusStatus.current = false;
+      status.current?.focus();
+    }
+  }, [data, cancelling]);
+
+  if (quote.error) {
+    const problem = problemOf(quote.error);
+    return (
+      <div className={styles.page}>
+        {problem.status === 404 ? (
+          <>
+            <h1>No encontramos esa cotización</h1>
+            <p>
+              No existe o no es de tu cuenta. <Link to="/cotizaciones">Ver mis cotizaciones</Link>
+            </p>
+          </>
+        ) : (
+          <ProblemAlert problem={problem} />
+        )}
+      </div>
+    );
+  }
+  if (!data) return <p className={styles.page}>Cargando…</p>;
+
+  return (
+    <div className={styles.page}>
+      {sent && (
+        <div ref={received} tabIndex={-1} className={styles.received}>
+          <Alert tone="success">{`Recibimos tu solicitud ${data.quoteNumber}. Tu asesor te responde en horario hábil.`}</Alert>
+        </div>
+      )}
+      <div className={styles.head}>
+        <h1>{data.quoteNumber}</h1>
+        <span ref={status} tabIndex={-1} className={`${styles.status} ${styles[data.status]}`}>
+          {STATUS_TEXT[data.status]}
+        </span>
+      </div>
+      <p className={styles.meta}>
+        Enviada el {formatMoment(data.requestedAt)}
+        <br />
+        Para: {branchText(data)}
+        {data.cancelledAt && (
+          <>
+            <br />
+            Cancelada el {formatMoment(data.cancelledAt)}
+          </>
+        )}
+      </p>
+      {closed && <Alert tone="info">{closed}</Alert>}
+      <ul aria-label="Productos de la cotización" className={styles.items}>
+        {data.items.map((item) => (
+          <li key={item.quoteItemId} className={styles.item}>
+            <span>
+              <span className={styles.itemName}>{item.description}</span>
+              <span className={styles.itemPack}>Caja × {item.unitsPerBox}</span>
+            </span>
+            <span className={styles.itemBoxes}>{boxesText(item.boxes)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className={styles.total}>{`${boxesText(data.totalBoxes)} · ${data.items.length === 1 ? "1 producto" : `${data.items.length} productos`}`}</p>
+      {isOpen(data.status) && (
+        <>
+          {data.status === "in_review" && <p className={styles.hint}>Tus cajas están apartadas mientras te respondemos.</p>}
+          <Button variant="secondary" onClick={() => setCancelling(true)}>
+            Cancelar solicitud
+          </Button>
+        </>
+      )}
+      <p>
+        <Link to="/cotizaciones">Ver mis cotizaciones</Link>
+      </p>
+      {cancelling && (
+        <CancelDialog
+          quote={data}
+          onClose={() => setCancelling(false)}
+          onDone={(problem) => {
+            setClosed(problem);
+            focusStatus.current = true;
+            setCancelling(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+const MOTIVES = [
+  { value: "wrong_order", label: "Me equivoqué en el pedido" },
+  { value: "not_needed", label: "Ya no lo necesito" },
+  { value: "slow_response", label: "Se demoró la respuesta" },
+  { value: "other", label: "Otro motivo" },
+] as const;
+
+type Motive = (typeof MOTIVES)[number]["value"];
+
+/** Pide confirmar y dice que las cajas se liberan; el motivo es opcional. Empieza en "Volver". */
+function CancelDialog({ quote, onClose, onDone }: { quote: Quote; onClose: () => void; onDone: (closed: string | null) => void }) {
+  const queryClient = useQueryClient();
+  const { state } = useCart();
+  const { session } = useSession();
+  const [motive, setMotive] = useState<Motive | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<unknown>(null);
+  const backId = useId();
+  useEffect(() => document.getElementById(backId)?.focus(), [backId]);
+  const last = state?.cart.cancellationsLeftToday === 1;
+
+  const cancel = async () => {
+    setSaving(true);
+    setFailed(null);
+    const { data, error } = await api.quotes
+      .POST("/quotes/{quoteId}/cancel", { params: { path: { quoteId: quote.quoteId } }, body: motive ? { motive } : {} })
+      .catch((reason: unknown) => ({ data: undefined, error: reason }));
+    setSaving(false);
+    // Cambian el límite del carrito, las cajas disponibles y la lista
+    void queryClient.invalidateQueries({ queryKey: quoteKeys.all });
+    if (session.status === "authenticated") void queryClient.invalidateQueries({ queryKey: cartQuery(session.me.userId).queryKey });
+    void queryClient.invalidateQueries({ queryKey: catalogKeys.productPages });
+    if (data) {
+      queryClient.setQueryData(quoteKeys.one(quote.quoteId), data);
+      return onDone(null);
+    }
+    const problem = problemOf(error);
+    // Ya terminó: se muestra en qué quedó
+    if (problem.code === "quote_closed") return onDone(problem.detail ?? problem.title);
+    setFailed(error);
+  };
+
+  return (
+    <Dialog title={`¿Cancelar la solicitud ${quote.quoteNumber}?`} onClose={onClose}>
+      <p>{`Vamos a liberar tus ${boxesText(quote.totalBoxes)} y otros clientes podrán pedirlas. No se puede deshacer.`}</p>
+      {last && <Alert tone="info">Es tu última cancelación de hoy. Podrás enviar otra solicitud mañana.</Alert>}
+      {failed !== null && <ProblemAlert problem={problemOf(failed)} />}
+      <fieldset className={styles.motives}>
+        <legend>¿Por qué la cancelas? (opcional)</legend>
+        {MOTIVES.map((option) => (
+          <label key={option.value} className={checkClass}>
+            <input type="radio" name="motive" checked={motive === option.value} onChange={() => setMotive(option.value)} />
+            {option.label}
+          </label>
+        ))}
+      </fieldset>
+      <div className={dialogActions}>
+        <Button id={backId} variant="ghost" onClick={onClose}>
+          Volver
+        </Button>
+        <Button onClick={cancel} disabled={saving}>
+          {saving ? "Cancelando…" : "Cancelar solicitud"}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}

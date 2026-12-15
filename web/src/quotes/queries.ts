@@ -1,0 +1,66 @@
+import type { QuotesSchemas } from "@distrialdana/api-client";
+import { queryOptions } from "@tanstack/react-query";
+
+import { api, problemOf } from "../api/api";
+
+export type Quote = QuotesSchemas["Quote"];
+export type QuoteSummary = QuotesSchemas["QuoteSummary"];
+export type QuoteStatus = QuotesSchemas["QuoteStatus"];
+
+/** De a cuántas se listan (12-ux-ui/quote-request.md, S2). */
+export const PAGE_SIZE = 20;
+
+export const quoteKeys = {
+  all: ["quotes", "quotes"] as const,
+  page: (page: number) => ["quotes", "quotes", "page", page] as const,
+  one: (quoteId: string) => ["quotes", "quotes", "one", quoteId] as const,
+};
+
+/** El estado siempre en texto, no solo en color. En revisión dice lo que espera el cliente. */
+export const STATUS_TEXT: Record<QuoteStatus, string> = {
+  in_review: "Esperando al asesor",
+  priced: "Cotizada",
+  ordered: "Pedido",
+  cancelled: "Cancelada",
+  returned_to_cart: "Devuelta al carrito",
+};
+
+export const isOpen = (status: QuoteStatus) => status === "in_review" || status === "priced";
+
+/** Mis cotizaciones, la más nueva primero. {@code page} empieza en 0. */
+export const myQuotesQuery = (page: number) =>
+  queryOptions({
+    queryKey: quoteKeys.page(page),
+    queryFn: async () => {
+      const { data, error } = await api.quotes.GET("/quotes", { params: { query: { page, size: PAGE_SIZE } } });
+      if (!data) throw problemOf(error);
+      return data;
+    },
+  });
+
+/** Una de mis cotizaciones. La de otra cuenta responde 404, igual que una que no existe. */
+export const quoteQuery = (quoteId: string) =>
+  queryOptions({
+    queryKey: quoteKeys.one(quoteId),
+    queryFn: async () => {
+      const { data, error } = await api.quotes.GET("/quotes/{quoteId}", { params: { path: { quoteId } } });
+      if (!data) throw problemOf(error);
+      return data;
+    },
+  });
+
+const dayFormat = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", year: "numeric" });
+
+/** "14 dic 2026": el formato de es-CO trae "de" y a veces el punto de la abreviatura. */
+export function formatDay(value: string): string {
+  const parts = dayFormat.formatToParts(new Date(value));
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value.replace(".", "") ?? "";
+  return `${part("day")} ${part("month")} ${part("year")}`;
+}
+
+const timeFormat = new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit" });
+
+/** "14 dic 2026, 3:20 p. m." */
+export const formatMoment = (value: string) => `${formatDay(value)}, ${timeFormat.format(new Date(value))}`;
+
+export const branchText = ({ branch }: QuoteSummary) => `${branch.address} · ${branch.municipalityName.split(",")[0]}`;
