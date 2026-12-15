@@ -501,7 +501,7 @@ class MyQuotesTests {
 		assertThat(quotes(single, "/" + UUID.randomUUID())).hasStatus(HttpStatus.NOT_FOUND);
 		assertThat(mvc.get().uri(QUOTES)).hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(mvc.get().uri(QUOTES).header(HttpHeaders.AUTHORIZATION, token(UUID.randomUUID(), "sales_advisor")))
-			.hasStatus(HttpStatus.FORBIDDEN);
+			.hasStatus(HttpStatus.BAD_REQUEST); // el personal escoge la lista con view (HU-QUO-003)
 		assertThat(reserved(oats, NORTH)).isEqualTo(1);
 	}
 

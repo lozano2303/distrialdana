@@ -1,5 +1,7 @@
 package co.distrialdana.quotes.application;
 
+import java.util.UUID;
+
 import org.jmolecules.architecture.hexagonal.SecondaryPort;
 
 import co.distrialdana.quotes.domain.Quote;
@@ -9,5 +11,14 @@ import co.distrialdana.quotes.domain.Quote;
 public interface QuoteEvents {
 
 	void requested(Quote quote, String businessName);
+
+	void taken(Quote quote);
+
+	void released(Quote quote, String businessName, UUID releasedBy);
+
+	void priced(Quote quote);
+
+	/** El cliente la canceló. */
+	void cancelled(Quote quote, String businessName);
 
 }

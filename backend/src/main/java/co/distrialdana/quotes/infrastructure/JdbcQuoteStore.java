@@ -1,5 +1,8 @@
 package co.distrialdana.quotes.infrastructure;
 
+import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HashMap;
@@ -20,19 +23,27 @@ import co.distrialdana.quotes.domain.CancelMotive;
 import co.distrialdana.quotes.domain.Quote;
 import co.distrialdana.quotes.domain.QuoteActivity;
 import co.distrialdana.quotes.domain.QuoteItem;
+import co.distrialdana.quotes.domain.QuotePricing.Priced;
 import co.distrialdana.quotes.domain.QuoteStatus;
 
 /** Las cotizaciones en PostgreSQL (07-quotes.dbml). */
 @Repository
 class JdbcQuoteStore implements QuoteStore {
 
-	private static final String SELECT = """
-			select q.quote_id, q.quote_number, s.code as status, q.customer_id, q.agency_id, q.requested_at,
-			       q.cancel_reason, q.cancelled_at, q.version
+	private static final String COLUMNS = """
+			select q.quote_id, q.quote_number, s.code as status, q.customer_id, q.requested_by, q.agency_id,
+			       q.requested_at, q.advisor_id, q.taken_at, q.priced_at, q.subtotal_amount, q.tax_amount,
+			       q.total_amount, q.tax_rate, q.cancel_reason, q.cancelled_at, q.version
 			from quotes.quote q join quotes.quote_status s on s.quote_status_id = q.quote_status_id
-			where q.requested_by = :userId""";
+			""";
+
+	private static final String SELECT = COLUMNS + " where q.requested_by = :userId";
 
 	private static final String OF_STATUS = " and (cast(:status as varchar) is null or s.code = :status)";
+
+	private static final String PENDING = "\n" + """
+			 where q.advisor_id is null and s.code = 'in_review'
+			   and (cast(:agencyId as integer) is null or q.agency_id = :agencyId)""";
 
 	private final NamedParameterJdbcTemplate jdbc;
 
@@ -90,26 +101,20 @@ class JdbcQuoteStore implements QuoteStore {
 						.addValue("boxes", item.boxes())
 						.addValue("now", Timestamp.from(now)))
 					.toArray(SqlParameterSource[]::new));
-		addToHistory(quoteId, userId, now);
+		addToHistory(quoteId, userId, null, now);
 		return find(userId, quoteId).orElseThrow();
 	}
 
 	@Override
 	public Optional<Quote> find(UUID userId, UUID quoteId) {
-		return read(SELECT + " and q.quote_id = :quoteId",
-				new MapSqlParameterSource("userId", userId).addValue("quoteId", quoteId))
-			.stream()
-			.findFirst();
+		return first(read(SELECT + " and q.quote_id = :quoteId",
+				new MapSqlParameterSource("userId", userId).addValue("quoteId", quoteId)));
 	}
 
 	@Override
 	public Optional<Quote> lock(UUID userId, UUID quoteId) {
-		jdbc.getJdbcOperations().queryForObject("select set_config('lock_timeout', '5s', true)", String.class);
-		MapSqlParameterSource params = new MapSqlParameterSource("userId", userId).addValue("quoteId", quoteId);
-		// Primero el bloqueo y después la lectura: así se ve lo que dejó quien la tenía bloqueada
-		jdbc.queryForList("""
-				select quote_id from quotes.quote where quote_id = :quoteId and requested_by = :userId for update""",
-				params, UUID.class);
+		lockRow("select quote_id from quotes.quote where quote_id = :quoteId and requested_by = :userId for update",
+				new MapSqlParameterSource("userId", userId).addValue("quoteId", quoteId));
 		return find(userId, quoteId);
 	}
 
@@ -121,10 +126,9 @@ class JdbcQuoteStore implements QuoteStore {
 
 	@Override
 	public long count(UUID userId, QuoteStatus status) {
-		Long count = jdbc.queryForObject("""
+		return count("""
 				select count(*) from quotes.quote q join quotes.quote_status s on s.quote_status_id = q.quote_status_id
-				where q.requested_by = :userId""" + OF_STATUS, ofStatus(userId, status), Long.class);
-		return count == null ? 0 : count;
+				where q.requested_by = :userId""" + OF_STATUS, ofStatus(userId, status));
 	}
 
 	private static MapSqlParameterSource ofStatus(UUID userId, QuoteStatus status) {
@@ -144,35 +148,158 @@ class JdbcQuoteStore implements QuoteStore {
 				new MapSqlParameterSource("quoteId", quoteId).addValue("userId", userId)
 					.addValue("motive", motive == null ? null : motive.name().toLowerCase(Locale.ROOT))
 					.addValue("now", Timestamp.from(now)));
-		addToHistory(quoteId, userId, now);
+		addToHistory(quoteId, userId, null, now);
+	}
+
+	// ------------------------------------------------------------------ el personal
+
+	@Override
+	public Optional<Quote> findAny(UUID quoteId) {
+		return first(read(COLUMNS + " where q.quote_id = :quoteId", new MapSqlParameterSource("quoteId", quoteId)));
+	}
+
+	@Override
+	public Optional<Quote> lockAny(UUID quoteId) {
+		lockRow("select quote_id from quotes.quote where quote_id = :quoteId for update",
+				new MapSqlParameterSource("quoteId", quoteId));
+		return findAny(quoteId);
+	}
+
+	@Override
+	public List<Quote> pending(Integer agencyId, int page, int size) {
+		return read(COLUMNS + PENDING + " order by q.requested_at, q.quote_id limit :limit offset :offset",
+				new MapSqlParameterSource("agencyId", agencyId).addValue("limit", size)
+					.addValue("offset", (long) page * size));
+	}
+
+	@Override
+	public long countPending(Integer agencyId) {
+		return count("""
+				select count(*) from quotes.quote q join quotes.quote_status s on s.quote_status_id = q.quote_status_id"""
+				+ PENDING, new MapSqlParameterSource("agencyId", agencyId));
+	}
+
+	@Override
+	public List<Quote> takenBy(UUID advisorId, int page, int size) {
+		return read(COLUMNS + "\n" + """
+				 where q.advisor_id = :advisorId
+				order by case s.code when 'in_review' then 0 when 'priced' then 1 else 2 end, q.requested_at desc,
+				         q.quote_id
+				limit :limit offset :offset""", new MapSqlParameterSource("advisorId", advisorId).addValue("limit", size)
+			.addValue("offset", (long) page * size));
+	}
+
+	@Override
+	public long countTakenBy(UUID advisorId) {
+		return count("select count(*) from quotes.quote where advisor_id = :advisorId",
+				new MapSqlParameterSource("advisorId", advisorId));
+	}
+
+	@Override
+	public boolean take(UUID quoteId, UUID advisorId, Integer agencyId, Instant now) {
+		return jdbc.update("""
+				update quotes.quote q
+				set advisor_id = :advisorId, taken_at = :now, version = version + 1, updated_at = :now
+				where q.quote_id = :quoteId and q.advisor_id is null
+				  and q.quote_status_id = (select quote_status_id from quotes.quote_status where code = 'in_review')
+				  and (cast(:agencyId as integer) is null or q.agency_id = :agencyId)""",
+				new MapSqlParameterSource("quoteId", quoteId).addValue("advisorId", advisorId)
+					.addValue("agencyId", agencyId)
+					.addValue("now", Timestamp.from(now))) == 1;
+	}
+
+	@Override
+	public void release(UUID quoteId, UUID advisorId, Instant now) {
+		jdbc.update("""
+				update quotes.quote
+				set advisor_id = null, taken_at = null, version = version + 1, updated_at = :now
+				where quote_id = :quoteId""",
+				new MapSqlParameterSource("quoteId", quoteId).addValue("now", Timestamp.from(now)));
+		addToHistory(quoteId, advisorId, "Devuelta a pendientes", now);
+	}
+
+	@Override
+	public void price(UUID quoteId, UUID advisorId, Priced priced, Instant now) {
+		jdbc.batchUpdate("""
+				update quotes.quote_item set price_per_box = :price, line_total = :lineTotal, updated_at = :now
+				where quote_item_id = :itemId and quote_id = :quoteId""",
+				priced.pricesPerBox()
+					.entrySet()
+					.stream()
+					.map(price -> new MapSqlParameterSource("itemId", price.getKey()).addValue("quoteId", quoteId)
+						.addValue("price", price.getValue())
+						.addValue("lineTotal", priced.lineTotals().get(price.getKey()))
+						.addValue("now", Timestamp.from(now)))
+					.toArray(SqlParameterSource[]::new));
+		jdbc.update("""
+				update quotes.quote
+				set quote_status_id = (select quote_status_id from quotes.quote_status where code = 'priced'),
+				    priced_at = :now, subtotal_amount = :subtotal, tax_amount = :tax, total_amount = :total,
+				    tax_rate = :taxRate, version = version + 1, updated_at = :now
+				where quote_id = :quoteId""",
+				new MapSqlParameterSource("quoteId", quoteId).addValue("subtotal", priced.subtotal())
+					.addValue("tax", priced.tax())
+					.addValue("total", priced.total())
+					.addValue("taxRate", priced.taxRate())
+					.addValue("now", Timestamp.from(now)));
+		addToHistory(quoteId, advisorId, null, now);
+	}
+
+	// ------------------------------------------------------------------ lectura
+
+	private void lockRow(String sql, MapSqlParameterSource params) {
+		jdbc.getJdbcOperations().queryForObject("select set_config('lock_timeout', '5s', true)", String.class);
+		// Primero el bloqueo y después la lectura: así se ve lo que dejó quien la tenía bloqueada
+		jdbc.queryForList(sql, params, UUID.class);
+	}
+
+	private long count(String sql, MapSqlParameterSource params) {
+		Long count = jdbc.queryForObject(sql, params, Long.class);
+		return count == null ? 0 : count;
 	}
 
 	/** Anota el estado en que acaba de quedar. */
-	private void addToHistory(UUID quoteId, UUID changedBy, Instant now) {
+	private void addToHistory(UUID quoteId, UUID changedBy, String note, Instant now) {
 		jdbc.update("""
-				insert into quotes.quote_status_history (quote_id, quote_status_id, changed_by, created_at)
-				select quote_id, quote_status_id, :changedBy, :now from quotes.quote where quote_id = :quoteId""",
+				insert into quotes.quote_status_history (quote_id, quote_status_id, changed_by, note, created_at)
+				select quote_id, quote_status_id, :changedBy, :note, :now from quotes.quote where quote_id = :quoteId""",
 				new MapSqlParameterSource("quoteId", quoteId).addValue("changedBy", changedBy)
+					.addValue("note", note)
 					.addValue("now", Timestamp.from(now)));
 	}
 
+	private static Optional<Quote> first(List<Quote> quotes) {
+		return quotes.stream().findFirst();
+	}
+
 	private List<Quote> read(String sql, MapSqlParameterSource params) {
-		record Row(UUID quoteId, String number, QuoteStatus status, UUID customerId, int agencyId, Instant requestedAt,
-				String cancelReason, Timestamp cancelledAt, long version) {
-		}
-		List<Row> rows = jdbc.query(sql, params,
-				(rs, n) -> new Row(rs.getObject("quote_id", UUID.class), rs.getString("quote_number"),
-						QuoteStatus.valueOf(rs.getString("status").toUpperCase(Locale.ROOT)),
-						rs.getObject("customer_id", UUID.class), rs.getInt("agency_id"),
-						rs.getTimestamp("requested_at").toInstant(), rs.getString("cancel_reason"),
-						rs.getTimestamp("cancelled_at"), rs.getLong("version")));
-		Map<UUID, List<QuoteItem>> items = items(rows.stream().map(Row::quoteId).toList());
+		List<Quote> rows = jdbc.query(sql, params, (rs, n) -> row(rs));
+		Map<UUID, List<QuoteItem>> items = items(rows.stream().map(Quote::quoteId).toList());
 		return rows.stream()
-			.map(row -> new Quote(row.quoteId(), row.number(), row.status(), row.customerId(), row.agencyId(),
-					row.requestedAt(), row.cancelReason(),
-					row.cancelledAt() == null ? null : row.cancelledAt().toInstant(),
-					items.getOrDefault(row.quoteId(), List.of()), row.version()))
+			.map(row -> new Quote(row.quoteId(), row.number(), row.status(), row.customerId(), row.requestedBy(),
+					row.agencyId(), row.requestedAt(), row.advisorId(), row.takenAt(), row.pricedAt(), row.amounts(),
+					row.cancelReason(), row.cancelledAt(), items.getOrDefault(row.quoteId(), List.of()),
+					row.version()))
 			.toList();
+	}
+
+	/** La fila sin sus renglones. */
+	private static Quote row(ResultSet rs) throws SQLException {
+		BigDecimal total = rs.getBigDecimal("total_amount");
+		return new Quote(rs.getObject("quote_id", UUID.class), rs.getString("quote_number"),
+				QuoteStatus.valueOf(rs.getString("status").toUpperCase(Locale.ROOT)),
+				rs.getObject("customer_id", UUID.class), rs.getObject("requested_by", UUID.class),
+				rs.getInt("agency_id"), instant(rs, "requested_at"), rs.getObject("advisor_id", UUID.class),
+				instant(rs, "taken_at"), instant(rs, "priced_at"),
+				total == null ? null
+						: new Quote.Amounts(rs.getBigDecimal("subtotal_amount"), rs.getBigDecimal("tax_amount"), total,
+								rs.getBigDecimal("tax_rate")),
+				rs.getString("cancel_reason"), instant(rs, "cancelled_at"), List.of(), rs.getLong("version"));
+	}
+
+	private static Instant instant(ResultSet rs, String column) throws SQLException {
+		Timestamp value = rs.getTimestamp(column);
+		return value == null ? null : value.toInstant();
 	}
 
 	private Map<UUID, List<QuoteItem>> items(List<UUID> quoteIds) {
@@ -182,13 +309,15 @@ class JdbcQuoteStore implements QuoteStore {
 		record Row(UUID quoteId, QuoteItem item) {
 		}
 		return jdbc.query("""
-				select quote_id, quote_item_id, presentation_id, reference, description, units_per_box, boxes
+				select quote_id, quote_item_id, presentation_id, reference, description, units_per_box, boxes,
+				       price_per_box, line_total
 				from quotes.quote_item where quote_id in (:ids) order by quote_item_id""",
 				new MapSqlParameterSource("ids", quoteIds),
 				(rs, n) -> new Row(rs.getObject("quote_id", UUID.class),
 						new QuoteItem(rs.getLong("quote_item_id"), rs.getObject("presentation_id", UUID.class),
 								rs.getString("reference"), rs.getString("description"), rs.getInt("units_per_box"),
-								rs.getInt("boxes"))))
+								rs.getInt("boxes"), rs.getBigDecimal("price_per_box"),
+								rs.getBigDecimal("line_total"))))
 			.stream()
 			.collect(Collectors.groupingBy(Row::quoteId, Collectors.mapping(Row::item, Collectors.toList())));
 	}

@@ -139,7 +139,7 @@ class MyCartController {
 	ResponseEntity<QuoteBody> submit(@AuthenticationPrincipal Jwt jwt,
 			@RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch) {
 		QuoteView quote = carts.submit(CurrentUser.id(jwt), ifMatch);
-		return ResponseEntity.created(URI.create(MyQuotesController.BASE + "/" + quote.quote().quoteId()))
+		return ResponseEntity.created(URI.create(QuotesController.BASE + "/" + quote.quote().quoteId()))
 			.body(QuoteBody.of(quote));
 	}
 

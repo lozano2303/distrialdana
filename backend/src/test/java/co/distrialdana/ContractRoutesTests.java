@@ -41,8 +41,6 @@ class ContractRoutesTests {
 	private static final String PAYMENTS = "Formas de pago y pago en línea: después de las cotizaciones";
 
 	private static final Map<String, String> NOT_BUILT_YET = Map.ofEntries(
-			Map.entry("POST /api/v1/quotes/quotes/{}/take", QUOTES),
-			Map.entry("POST /api/v1/quotes/quotes/{}/price", QUOTES),
 			Map.entry("POST /api/v1/quotes/quotes/{}/return-to-cart", QUOTES),
 			Map.entry("POST /api/v1/quotes/quotes/{}/confirm", QUOTES),
 			Map.entry("GET /api/v1/quotes/quotes/{}/messages", QUOTES),

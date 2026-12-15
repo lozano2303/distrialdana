@@ -3,6 +3,7 @@ package co.distrialdana.notifications.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -20,6 +21,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
+import co.distrialdana.quotes.QuoteCancelled;
+import co.distrialdana.quotes.QuotePriced;
+import co.distrialdana.quotes.QuoteReleased;
 import co.distrialdana.quotes.QuoteRequested;
 import co.distrialdana.security.SecurityTestSupport;
 import co.distrialdana.security.persistence.AppUser;
@@ -27,7 +31,10 @@ import co.distrialdana.security.persistence.AppUserRepository;
 import co.distrialdana.security.persistence.UserStatusRepository;
 import co.distrialdana.security.persistence.UserType;
 
-/** HU-QUO-002: a los asesores de la agencia, y a los que no tienen agencia, les llega la solicitud nueva. */
+/**
+ * HU-QUO-002 y HU-QUO-003: a los asesores de la agencia, y a los que no tienen agencia, les llega la solicitud nueva; al
+ * cliente, los precios; y al asesor que la tomó, que el cliente la canceló (12-ux-ui/quote-pricing.md#avisos).
+ */
 @Import({ TestcontainersConfiguration.class, SecurityTestSupport.ClockConfig.class })
 @SpringBootTest(properties = "spring.flyway.enabled=true")
 class QuotesNoticesTests {
@@ -74,10 +81,14 @@ class QuotesNoticesTests {
 	}
 
 	private List<Map<String, Object>> notices(UUID userId) {
+		return notices(userId, "quote_requested");
+	}
+
+	private List<Map<String, Object>> notices(UUID userId, String type) {
 		return jdbc.queryForList("""
 				select n.body, n.link_path from notifications.notification n
 				join notifications.notification_type t using (notification_type_id)
-				where n.recipient_app_user_id = ? and t.code = 'quote_requested'""", userId);
+				where n.recipient_app_user_id = ? and t.code = ?""", userId, type);
 	}
 
 	@Test
@@ -98,16 +109,69 @@ class QuotesNoticesTests {
 		// El Outbox puede entregarlo otra vez
 		tx.executeWithoutResult(t -> events.publishEvent(event));
 		UUID another = UUID.randomUUID();
+		UUID secondQuote = UUID.randomUUID();
 		tx.executeWithoutResult(t -> events.publishEvent(
-				new QuoteRequested(another, UUID.randomUUID(), "COT-2026-000125", agency, "Tienda de Ejemplo", 1)));
+				new QuoteRequested(another, secondQuote, "COT-2026-000125", agency, "Tienda de Ejemplo", 1)));
 		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(notices(mine)).hasSize(2));
 
 		assertThat(notices(mine)).extracting(notice -> notice.get("body"))
 			.containsExactlyInAnyOrder("Hay una solicitud nueva: COT-2026-000124 de Tienda de Ejemplo, 3 cajas.",
 					"Hay una solicitud nueva: COT-2026-000125 de Tienda de Ejemplo, 1 caja.");
-		assertThat(notices(mine)).allSatisfy(notice -> assertThat(notice.get("link_path")).isNull());
+		assertThat(notices(mine)).extracting(notice -> notice.get("link_path"))
+			.containsExactlyInAnyOrder("/panel/cotizaciones/" + event.quoteId(), "/panel/cotizaciones/" + secondQuote);
 		assertThat(notices(otherAgency)).isEmpty();
 		assertThat(notices(admin)).isEmpty();
+	}
+
+	@Test
+	void aReleasedRequestIsAnnouncedAgainToTheOthers() {
+		int agency = agency();
+		UUID releasedBy = staff("sales_advisor", agency);
+		UUID colleague = staff("sales_advisor", agency);
+		UUID quoteId = UUID.randomUUID();
+
+		tx.executeWithoutResult(t -> events.publishEvent(new QuoteReleased(UUID.randomUUID(), quoteId,
+				"COT-2026-000130", agency, "Tienda de Ejemplo", 2, releasedBy)));
+
+		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(notices(colleague)).hasSize(1));
+		assertThat(notices(colleague).getFirst().get("body"))
+			.isEqualTo("Hay una solicitud nueva: COT-2026-000130 de Tienda de Ejemplo, 2 cajas.");
+		assertThat(notices(colleague).getFirst().get("link_path")).isEqualTo("/panel/cotizaciones/" + quoteId);
+		assertThat(notices(releasedBy)).isEmpty();
+	}
+
+	@Test
+	void theCustomerHearsThatTheQuoteHasPrices() {
+		UUID customer = UUID.randomUUID();
+		UUID quoteId = UUID.randomUUID();
+		QuotePriced event = new QuotePriced(UUID.randomUUID(), quoteId, "COT-2026-000131", customer,
+				new BigDecimal("152320.00"));
+
+		tx.executeWithoutResult(t -> events.publishEvent(event));
+		tx.executeWithoutResult(t -> events.publishEvent(event));
+
+		await().atMost(Duration.ofSeconds(10))
+			.untilAsserted(() -> assertThat(notices(customer, "quote_priced")).hasSize(1));
+		assertThat(notices(customer, "quote_priced").getFirst()).containsEntry("body",
+				"Tu cotización COT-2026-000131 ya tiene precios: $ 152.320.")
+			.containsEntry("link_path", "/cotizaciones/" + quoteId);
+	}
+
+	@Test
+	void theAdvisorWhoTookItHearsThatTheCustomerCancelled() {
+		UUID advisor = staff("sales_advisor", agency());
+		UUID quoteId = UUID.randomUUID();
+
+		tx.executeWithoutResult(t -> events.publishEvent(
+				new QuoteCancelled(UUID.randomUUID(), quoteId, "COT-2026-000132", "Tienda de Ejemplo", advisor)));
+		tx.executeWithoutResult(t -> events.publishEvent(
+				new QuoteCancelled(UUID.randomUUID(), UUID.randomUUID(), "COT-2026-000133", "Tienda de Ejemplo", null)));
+
+		await().atMost(Duration.ofSeconds(10))
+			.untilAsserted(() -> assertThat(notices(advisor, "quote_cancelled")).hasSize(1));
+		assertThat(notices(advisor, "quote_cancelled").getFirst())
+			.containsEntry("body", "Tienda de Ejemplo canceló la cotización COT-2026-000132.")
+			.containsEntry("link_path", "/panel/cotizaciones/" + quoteId);
 	}
 
 }
