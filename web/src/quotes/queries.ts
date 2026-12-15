@@ -64,3 +64,16 @@ const timeFormat = new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "
 export const formatMoment = (value: string) => `${formatDay(value)}, ${timeFormat.format(new Date(value))}`;
 
 export const branchText = ({ branch }: QuoteSummary) => `${branch.address} · ${branch.municipalityName.split(",")[0]}`;
+
+/** "$ 152.320": pesos enteros con punto de miles, como se escriben en Colombia. */
+export function formatPesos(value: string | number): string {
+  const pesos = Math.round(Number(value));
+  const digits = String(Math.abs(pesos)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `$ ${pesos < 0 ? "-" : ""}${digits}`;
+}
+
+/** "19.00" → "19"; "8.50" → "8,5". */
+export const percentText = (rate: string) => String(Number(rate)).replace(".", ",");
+
+/** El IVA del subtotal, redondeado al peso, como lo calcula el servidor (12-ux-ui/quote-pricing.md#reglas). */
+export const taxOf = (subtotal: number, rate: string) => Math.round((subtotal * Number(rate)) / 100);

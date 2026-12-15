@@ -42,7 +42,7 @@ record QuoteBody(UUID quoteId, String quoteNumber, String status, BranchBody bra
 		return new QuoteBody(quote.quoteId(), quote.number(), status(quote), BranchBody.of(view), quote.totalBoxes(),
 				quote.items().size(), quote.agencyId(), view.branch().businessName(),
 				amounts == null ? null : money(amounts.subtotal()), amounts == null ? null : money(amounts.tax()),
-				total(quote), amounts == null ? null : money(amounts.taxRate()), quote.requestedAt(),
+				total(quote), money(view.taxRate()), quote.requestedAt(),
 				view.advisorName(), quote.takenAt(), quote.pricedAt(), quote.cancelReason(), quote.cancelledAt(),
 				quote.items()
 					.stream()

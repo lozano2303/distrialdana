@@ -11,6 +11,8 @@ import { Alert, Button, checkClass, ProblemAlert } from "../components/ui";
 import { usePageMeta } from "../layout/usePageMeta";
 import { useSession } from "../session/SessionProvider";
 import { branchText, formatMoment, isOpen, quoteKeys, quoteQuery, STATUS_TEXT, type Quote } from "./queries";
+import { QuoteLines, SavedTotals } from "./QuoteParts";
+import { useLiveQuote } from "./useLiveQuote";
 import styles from "./Quotes.module.css";
 
 /** Lo que llega al abrir el detalle justo después de enviarla. */
@@ -20,7 +22,9 @@ export interface SentState {
 
 /**
  * El detalle de una cotización (12-ux-ui/quote-request.md, S2) y cancelarla (HU-QUO-006, S3). Los productos quedan
- * como se pidieron. La ruta usa el identificador; una ajena o que no existe se ve igual.
+ * como se pidieron. Cuando la toman dice quién la revisa, y con precios muestra los renglones y los totales
+ * (12-ux-ui/quote-pricing.md, P4); cambia sola mientras está abierta. La ruta usa el identificador; una ajena o que no
+ * existe se ve igual.
  */
 export function QuotePage() {
   const { quoteId = "" } = useParams();
@@ -35,6 +39,7 @@ export function QuotePage() {
   usePageMeta({ title: quote.data?.quoteNumber ?? "Cotización", noindex: true });
 
   const data = quote.data;
+  useLiveQuote(quoteId, [quoteKeys.one(quoteId), quoteKeys.all], data !== undefined && isOpen(data.status));
   // Al enviarla, el foco pasa al mensaje de recibido; al cancelarla, al nuevo estado
   useEffect(() => {
     if (sent && data) received.current?.focus();
@@ -78,6 +83,8 @@ export function QuotePage() {
           {STATUS_TEXT[data.status]}
         </span>
       </div>
+      {data.advisorName && data.status === "in_review" && <p className={styles.advisor}>{`${data.advisorName} está revisando tu solicitud.`}</p>}
+      {data.advisorName && data.pricedAt && <p className={styles.advisor}>{`Te atiende ${data.advisorName} · cotizada el ${formatMoment(data.pricedAt)}`}</p>}
       <p className={styles.meta}>
         Enviada el {formatMoment(data.requestedAt)}
         <br />
@@ -90,21 +97,14 @@ export function QuotePage() {
         )}
       </p>
       {closed && <Alert tone="info">{closed}</Alert>}
-      <ul aria-label="Productos de la cotización" className={styles.items}>
-        {data.items.map((item) => (
-          <li key={item.quoteItemId} className={styles.item}>
-            <span>
-              <span className={styles.itemName}>{item.description}</span>
-              <span className={styles.itemPack}>Caja × {item.unitsPerBox}</span>
-            </span>
-            <span className={styles.itemBoxes}>{boxesText(item.boxes)}</span>
-          </li>
-        ))}
-      </ul>
+      <QuoteLines quote={data} />
+      <SavedTotals quote={data} />
       <p className={styles.total}>{`${boxesText(data.totalBoxes)} · ${data.items.length === 1 ? "1 producto" : `${data.items.length} productos`}`}</p>
       {isOpen(data.status) && (
         <>
           {data.status === "in_review" && <p className={styles.hint}>Tus cajas están apartadas mientras te respondemos.</p>}
+          {/* Confirmarla como pedido llega con HU-QUO-004 */}
+          {data.status === "priced" && <p className={styles.hint}>Pronto podrás confirmarla aquí. Si la necesitas ya, escríbele a tu asesor.</p>}
           <Button variant="secondary" onClick={() => setCancelling(true)}>
             Cancelar solicitud
           </Button>

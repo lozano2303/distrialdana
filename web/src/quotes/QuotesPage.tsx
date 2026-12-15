@@ -5,12 +5,12 @@ import { problemOf } from "../api/api";
 import { boxesText } from "../cart/queries";
 import { ProblemAlert } from "../components/ui";
 import { usePageMeta } from "../layout/usePageMeta";
-import { branchText, formatDay, myQuotesQuery, STATUS_TEXT } from "./queries";
+import { branchText, formatDay, formatPesos, myQuotesQuery, STATUS_TEXT } from "./queries";
 import styles from "./Quotes.module.css";
 
 /**
  * HU-QUO-007: Mis cotizaciones, la más nueva primero y de a 20 (12-ux-ui/quote-request.md, S2). Son las de todas sus
- * sucursales, y cada una dice cuál. En revisión no hay total: dice que espera al asesor.
+ * sucursales, y cada una dice cuál. En revisión no hay total: dice que espera al asesor; con precios, el total.
  */
 export function QuotesPage() {
   usePageMeta({ title: "Mis cotizaciones", noindex: true });
@@ -39,6 +39,7 @@ export function QuotesPage() {
                 </Link>
                 <span>{formatDay(quote.requestedAt)}</span>
                 <span className={`${styles.status} ${styles[quote.status]}`}>{STATUS_TEXT[quote.status]}</span>
+                {quote.totalAmount && <strong className={styles.rowTotal}>{formatPesos(quote.totalAmount)}</strong>}
               </span>
               <span className={styles.rowDetail}>{`${boxesText(quote.totalBoxes)} · ${branchText(quote)}`}</span>
             </li>

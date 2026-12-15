@@ -31,10 +31,6 @@ import co.distrialdana.quotes.domain.QuoteStatus;
 @PrimaryPort
 public class AdvisorQuotes {
 
-	private static final String ADMIN = "admin";
-
-	private static final String ADVISOR = "sales_advisor";
-
 	private final QuoteStore quotes;
 
 	private final QuoteViews views;
@@ -91,10 +87,10 @@ public class AdvisorQuotes {
 			.isPresent();
 	}
 
-	/** Si esa persona puede mirar en vivo las pendientes de la agencia. */
+	/** A quiénes se les cuenta en vivo que cambiaron las pendientes de esa agencia. */
 	@Transactional(readOnly = true)
-	public boolean canWatchAgency(UUID userId, Set<String> roles, int agencyId) {
-		return roles.contains(ADMIN) || (roles.contains(ADVISOR) && servesAgency(userId, agencyId));
+	public Set<UUID> watchingRequestsOf(int agencyId) {
+		return advisors.watchingRequestsOf(agencyId);
 	}
 
 	/** La toma para él. Si ya era suya, no cambia nada. */

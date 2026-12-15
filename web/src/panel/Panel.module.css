@@ -453,3 +453,11 @@
   border-bottom-color: var(--color-accent);
   color: var(--color-text);
 }
+
+/* Lo que espera en una sección, por ejemplo las cotizaciones pendientes */
+.count {
+  display: block;
+  margin-top: var(--space-2);
+  color: var(--color-accent-strong);
+  font-weight: 700;
+}

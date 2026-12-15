@@ -17,8 +17,8 @@ import co.distrialdana.realtime.Subscriber;
 
 /**
  * Las cotizaciones en vivo (07-api/realtime.md): la cotización abierta, para el cliente que la envió y el asesor que la
- * tomó, y las pendientes de cada agencia, para sus asesores. Los mensajes llevan identificadores: la web vuelve a pedir
- * lo demás.
+ * tomó, y las pendientes, por la cola personal de quienes atienden esa agencia. Los mensajes llevan identificadores: la
+ * web vuelve a pedir lo demás.
  */
 @Component
 @Profile("realtime")
@@ -27,12 +27,11 @@ class LiveQuotes implements RealtimeRoute, RealtimeDestination {
 	/** El aviso que manda {@code RealtimeQuoteWatchers}. */
 	static final String TYPE = "quote_changed";
 
-	private static final String UUID_PATTERN = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
-
 	/** Con el id completo, así que un comodín del intermediario no pasa. */
-	private static final Pattern QUOTE = Pattern.compile("/topic/quotes/(" + UUID_PATTERN + ")");
+	private static final Pattern QUOTE = Pattern
+		.compile("/topic/quotes/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})");
 
-	private static final Pattern AGENCY = Pattern.compile("/topic/agencies/(\\d{1,9})/quote-requests");
+	private static final String REQUESTS = "/queue/quote-requests";
 
 	private final AdvisorQuotes quotes;
 
@@ -40,15 +39,14 @@ class LiveQuotes implements RealtimeRoute, RealtimeDestination {
 		this.quotes = quotes;
 	}
 
+	/** La cola de pendientes es personal: cada quien recibe solo lo de sus agencias, así que cualquiera se suscribe. */
 	@Override
 	public boolean accepts(String destination, Subscriber subscriber) {
-		Matcher quote = QUOTE.matcher(destination);
-		if (quote.matches()) {
-			return quotes.canWatch(subscriber.userId(), UUID.fromString(quote.group(1)));
+		if (destination.equals("/user" + REQUESTS)) {
+			return true;
 		}
-		Matcher agency = AGENCY.matcher(destination);
-		return agency.matches()
-				&& quotes.canWatchAgency(subscriber.userId(), subscriber.roles(), Integer.parseInt(agency.group(1)));
+		Matcher quote = QUOTE.matcher(destination);
+		return quote.matches() && quotes.canWatch(subscriber.userId(), UUID.fromString(quote.group(1)));
 	}
 
 	@Override
@@ -71,8 +69,9 @@ class LiveQuotes implements RealtimeRoute, RealtimeDestination {
 			case PRICED -> null;
 		};
 		if (type != null) {
-			messenger.toTopic("/topic/agencies/" + ids.get("agencyId") + "/quote-requests", type,
-					Map.of("quoteId", quoteId));
+			int agencyId = Integer.parseInt(ids.get("agencyId"));
+			Map<String, Object> data = Map.of("quoteId", quoteId, "agencyId", agencyId);
+			quotes.watchingRequestsOf(agencyId).forEach(userId -> messenger.toUser(userId, REQUESTS, type, data));
 		}
 	}
 
