@@ -13,6 +13,12 @@ export interface PanelSection {
 // Solo las secciones que ya tienen pantalla; las demás se suman cuando existan
 export const PANEL_SECTIONS: PanelSection[] = [
   {
+    to: "cotizaciones",
+    label: "Cotizaciones",
+    description: "Las solicitudes de los clientes: tomarlas, ponerles precio y enviarlas.",
+    roles: ["admin", "sales_advisor"],
+  },
+  {
     to: "ubicaciones",
     label: "Ubicaciones",
     description: "Las agencias, los municipios que atiende cada una y qué agencia le toca a un municipio.",
@@ -94,6 +100,16 @@ export function canExportErpChanges(me: Me): boolean {
 /** Importar los reportes del ERP es del administrador (HU-ERP-001). */
 export function canImportErpReports(me: Me): boolean {
   return hasAnyRole(me, ["admin"]);
+}
+
+/** Ver las cotizaciones en el panel: asesores y el administrador (HU-QUO-003). */
+export function canSeeQuotes(me: Me): boolean {
+  return hasAnyRole(me, ["admin", "sales_advisor"]);
+}
+
+/** Tomarlas y ponerles precio: solo el asesor comercial; el administrador solo mira (12-ux-ui/quote-pricing.md#reglas). */
+export function canTakeQuotes(me: Me): boolean {
+  return hasAnyRole(me, ["sales_advisor"]);
 }
 
 /** Mi negocio es para las cuentas de cliente. */

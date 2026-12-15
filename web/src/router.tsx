@@ -25,6 +25,7 @@ import {
   canReviewRegistrations,
   canSeeCustomers,
   canSeeLocations,
+  canSeeQuotes,
   canUsePanel,
   hasAnyRole,
   isCustomer,
@@ -47,6 +48,8 @@ import { ProductsPage } from "./panel/catalog/ProductsPage";
 import { AgencyPage, NewAgencyPage } from "./panel/locations/AgencyPage";
 import { LocationsPage } from "./panel/locations/LocationsPage";
 import { PanelHome, PanelLayout } from "./panel/PanelLayout";
+import { DeskPage } from "./panel/quotes/DeskPage";
+import { DeskQuotePage } from "./panel/quotes/DeskQuotePage";
 import { RequireRole } from "./panel/RequireRole";
 import { UserDetailPage } from "./panel/users/UserDetailPage";
 import { UsersPage } from "./panel/users/UsersPage";
@@ -118,6 +121,8 @@ export const routes = [
         element: <RequireSession><RequireRole allow={canUsePanel}><PanelLayout /></RequireRole></RequireSession>,
         children: [
           { index: true, element: <PanelHome /> },
+          { path: "cotizaciones", element: <RequireRole allow={canSeeQuotes}><DeskPage /></RequireRole> },
+          { path: "cotizaciones/:quoteId", element: <RequireRole allow={canSeeQuotes}><DeskQuotePage /></RequireRole> },
           { path: "ubicaciones", element: <RequireRole allow={canSeeLocations}><LocationsPage /></RequireRole> },
           { path: "ubicaciones/nueva", element: <RequireRole allow={canEditLocations}><NewAgencyPage /></RequireRole> },
           { path: "ubicaciones/:agencyId", element: <RequireRole allow={canSeeLocations}><AgencyPage /></RequireRole> },

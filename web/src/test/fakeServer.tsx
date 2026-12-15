@@ -37,6 +37,17 @@ export const admin: Me = {
   roles: ["admin"],
 };
 
+/** Una asesora comercial: en las pruebas de cotizaciones del panel, quien toma y pone precios. */
+export const advisor: Me = {
+  ...customer,
+  userId: "0190a000-0000-7000-8000-0000000000a5",
+  email: "asesora@example.com",
+  userType: "internal",
+  firstName: "Laura",
+  lastName: "Ficticia",
+  roles: ["sales_advisor"],
+};
+
 type Handler = (request: Request) => Response | Promise<Response | undefined> | undefined;
 
 /** Un servidor falso: refresh y /me responden con la sesión de {@code me}; cada prueba agrega sus rutas. */

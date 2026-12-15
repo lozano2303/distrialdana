@@ -1,7 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, Outlet } from "react-router";
 
 import { useSession } from "../session/SessionProvider";
-import { sectionsFor } from "./access";
+import { canSeeQuotes, sectionsFor } from "./access";
+import { listQuery } from "./quotes/queries";
 import { usePageMeta } from "../layout/usePageMeta";
 import styles from "./Panel.module.css";
 
@@ -48,6 +50,7 @@ export function PanelHome() {
               <Link to={`/panel/${section.to}`} className={styles.card}>
                 <h2>{section.label}</h2>
                 <p>{section.description}</p>
+                {section.to === "cotizaciones" && canSeeQuotes(session.me) && <PendingCount />}
               </Link>
             </li>
           ))}
@@ -55,6 +58,14 @@ export function PanelHome() {
       )}
     </>
   );
+}
+
+/** Cuántas solicitudes esperan a que alguien las tome (12-ux-ui/quote-pricing.md, P1). */
+function PendingCount() {
+  const pending = useQuery(listQuery("pending", 1));
+  if (!pending.data) return null;
+  const count = pending.data.page.totalElements;
+  return <strong className={styles.count}>{count === 1 ? "1 pendiente" : `${count} pendientes`}</strong>;
 }
 
 export const panelStyles = styles;

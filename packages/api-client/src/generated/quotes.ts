@@ -146,7 +146,11 @@ export interface paths {
         };
         /**
          * Listar cotizaciones
-         * @description El cliente ve solo las de su cuenta, de todas sus sucursales, la más nueva primero. El asesor ve las de su agencia sin tomar (pendientes) y las que tomó.
+         * @description El cliente ve solo las de su cuenta, de todas sus sucursales, la más nueva primero, y no manda view.
+         *     El asesor y el administrador mandan view (si no, 400 view_required): pending son las en revisión sin
+         *     tomar de su agencia, o de todas si no tiene agencia, la más vieja primero; mine son las que tomó: primero
+         *     las que le falta cotizar, después las cotizadas y al final las terminadas (12-ux-ui/quote-pricing.md#p1-pendientes).
+         *     El administrador no tiene mine.
          */
         get: operations["listQuotes"];
         put?: never;
@@ -185,9 +189,31 @@ export interface paths {
         put?: never;
         /**
          * Tomar una solicitud
-         * @description El primer asesor de la agencia que la toma la atiende. Si otro la tomó antes, 409 quote_already_taken.
+         * @description El primer asesor de la agencia que la toma la atiende (12-ux-ui/quote-pricing.md#p2-tomar). Quien no tiene
+         *     agencia asignada toma de cualquiera. Tomarla otra vez quien ya la tiene no cambia nada.
          */
         post: operations["takeQuote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quotes/{quoteId}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Devolver una solicitud a pendientes
+         * @description Solo el asesor que la tomó y mientras no tenga precios. Vuelve a las pendientes de la agencia y se les avisa
+         *     otra vez a los asesores (12-ux-ui/quote-pricing.md#p2-tomar).
+         */
+        post: operations["releaseQuote"];
         delete?: never;
         options?: never;
         head?: never;
@@ -205,7 +231,10 @@ export interface paths {
         put?: never;
         /**
          * Poner precios y enviar la cotización
-         * @description Solo el asesor que la tomó. Calcula subtotal, IVA y total, y empiezan los plazos del cliente.
+         * @description Solo el asesor que la tomó, con el precio por caja de todos los renglones, una vez cada uno, en pesos enteros
+         *     (centavos en 00) y mayor que cero. El servidor calcula el renglón, el subtotal, el IVA con el porcentaje
+         *     configurado (redondeado al peso) y el total, y la deja cotizada (12-ux-ui/quote-pricing.md#p3-poner-precios).
+         *     Los plazos del cliente llegan con HU-QUO-015.
          */
         post: operations["priceQuote"];
         delete?: never;
@@ -629,17 +658,26 @@ export interface components {
                 municipalityName: string;
             };
             totalBoxes: number;
+            /** @description Cuántos productos tiene. */
+            totalItems?: number;
+            /** @description La agencia que la atiende, como estaba al enviarla. */
+            agencyId?: number;
+            /** @description El nombre del negocio. */
             customerName?: string;
             totalAmount?: components["schemas"]["Money"] | null;
             requestedAt: components["schemas"]["Timestamp"];
         };
         Quote: components["schemas"]["QuoteSummary"] & {
+            /** @description Solo el nombre del asesor que la tomó, sin apellido. */
             advisorName?: string | null;
             takenAt?: components["schemas"]["Timestamp"] | null;
             reviewExpiresAt?: components["schemas"]["Timestamp"] | null;
             offerExpiresAt?: components["schemas"]["Timestamp"] | null;
             subtotalAmount?: components["schemas"]["Money"] | null;
             taxAmount?: components["schemas"]["Money"] | null;
+            /** @description El porcentaje de IVA con que se cotizó, por ejemplo 19.00. Null mientras no tiene precios. */
+            taxRate?: string | null;
+            pricedAt?: components["schemas"]["Timestamp"] | null;
             cancelReason?: string | null;
             cancelledAt?: components["schemas"]["Timestamp"] | null;
             /** @description true si el cliente lleva 15 minutos sin responder. */
@@ -791,6 +829,21 @@ export interface components {
         Date: string;
     };
     responses: {
+        /**
+         * @description quote_already_taken (otro asesor la tomó; advisorName dice quién), quote_closed (ya terminó; quoteStatus
+         *     dice en qué quedó) o quote_not_in_review (ya está cotizada).
+         */
+        QuoteTaken: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    advisorName?: string;
+                    quoteStatus?: components["schemas"]["QuoteStatus"];
+                };
+            };
+        };
         /**
          * @description stock_not_available (con availableBoxes), branch_required (no ha escogido sucursal),
          *     registration_not_approved (su negocio no está aprobado) o branch_cannot_reserve (la sucursal está
@@ -1165,7 +1218,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["QuoteStatus"];
-                /** @description Para el asesor: pending = sin tomar de mi agencia; mine = las que tomé. */
+                /** @description Solo el personal: pending = sin tomar de mi agencia; mine = las que tomé. */
                 view?: "pending" | "mine";
                 page?: components["parameters"]["Page"];
                 size?: components["parameters"]["Size"];
@@ -1236,14 +1289,44 @@ export interface operations {
             /** @description Cotización tomada. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Quote"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["QuoteTaken"];
+        };
+    };
+    releaseQuote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quoteId: components["parameters"]["QuoteId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cotización devuelta a pendientes. */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quote"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["QuoteTaken"];
         };
     };
     priceQuote: {
@@ -1272,16 +1355,28 @@ export interface operations {
             /** @description Cotización cotizada. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Quote"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["QuoteTaken"];
             412: components["responses"]["PreconditionFailed"];
-            422: components["responses"]["UnprocessableEntity"];
+            /** @description invalid_prices. Falta un renglón, sobra uno, se repite, o un precio no es mayor que cero o trae centavos; detail dice cuál. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     cancelQuote: {

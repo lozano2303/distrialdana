@@ -167,3 +167,57 @@
   margin-bottom: var(--space-2);
   font-weight: 500;
 }
+
+/* ---- Los precios (12-ux-ui/quote-pricing.md) ---- */
+.itemPrice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.totals dl {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-3) 0;
+  margin-left: auto;
+  max-width: 320px;
+}
+
+.totals dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.totals dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.grandTotal {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-1);
+  font-weight: 700;
+  font-size: 1.125rem;
+}
+
+.advisor {
+  margin: var(--space-1) 0;
+  font-weight: 600;
+}
+
+.rowTotal {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Con el campo de precio, en pantallas angostas el precio va debajo del nombre */
+@media (max-width: 560px) {
+  .editing {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+}

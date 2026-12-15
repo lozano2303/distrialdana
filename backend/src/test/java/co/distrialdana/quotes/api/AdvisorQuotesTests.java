@@ -317,6 +317,9 @@ class AdvisorQuotesTests {
 		assertThat(taken.get("advisorName").asString()).isEqualTo("Laura");
 		assertThat(taken.get("takenAt").isNull()).isFalse();
 		assertThat(taken.get("status").asString()).isEqualTo("in_review");
+		// Para que la web calcule mientras el asesor escribe
+		assertThat(taken.get("taxRate").asString()).isEqualTo("19.00");
+		assertThat(taken.get("totalAmount").isNull()).isTrue();
 		assertThat(ids(get(pedro, "?view=pending"))).doesNotContain(id(quote));
 		assertThat(ids(get(laura, "?view=mine"))).contains(id(quote));
 		assertThat(post(laura, quote, "take")).hasStatusOk();

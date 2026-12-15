@@ -40,8 +40,8 @@ import co.distrialdana.security.SecurityTestSupport;
 import co.distrialdana.security.TestSessions;
 
 /**
- * Lo que el asesor y el cliente ven cambiar sin recargar (12-ux-ui/quote-pricing.md#en-vivo): las pendientes de la
- * agencia y la cotización abierta. Los cambios pasan por los servicios de verdad y llegan por STOMP. Todos los datos
+ * Lo que el asesor y el cliente ven cambiar sin recargar (12-ux-ui/quote-pricing.md#en-vivo): las pendientes, por la
+ * cola personal de cada asesor, y la cotización abierta. Los cambios pasan por los servicios de verdad y llegan por STOMP. Todos los datos
  * son ficticios.
  */
 @Import({ TestcontainersConfiguration.class, SecurityTestSupport.ClockConfig.class })
@@ -166,9 +166,7 @@ class LiveQuotesTests {
 		return client.connect(testSessions.issue(userId, List.of(role), clock.instant()));
 	}
 
-	private String requestsOf(int agencyId) {
-		return "/topic/agencies/" + agencyId + "/quote-requests";
-	}
+	private static final String REQUESTS = "/user/queue/quote-requests";
 
 	/** El cliente envía 2 cajas de avena. */
 	private UUID request() {
@@ -197,16 +195,17 @@ class LiveQuotesTests {
 
 	@Test
 	void theAdvisorsOfTheAgencySeeTheRequestsComeAndGo() throws Exception {
-		BlockingQueue<Map<String, Object>> pending = subscribe(connectAs(advisor(agency), "sales_advisor"),
-				requestsOf(agency));
-		BlockingQueue<Map<String, Object>> headquarters = subscribe(connectAs(advisor(null), "sales_advisor"),
-				requestsOf(agency));
+		BlockingQueue<Map<String, Object>> pending = subscribe(connectAs(advisor(agency), "sales_advisor"), REQUESTS);
+		BlockingQueue<Map<String, Object>> headquarters = subscribe(connectAs(advisor(null), "sales_advisor"), REQUESTS);
+		BlockingQueue<Map<String, Object>> otherAgency = subscribe(connectAs(advisor(newAgency()), "sales_advisor"),
+				REQUESTS);
+		BlockingQueue<Map<String, Object>> customer = subscribe(connectAs(buyer, "customer"), REQUESTS);
 		settle();
 
 		UUID quote = request();
 		Map<String, Object> created = next(pending);
 		assertThat(created).containsEntry("type", "quote_request_created");
-		assertThat(data(created)).isEqualTo(Map.of("quoteId", quote.toString()));
+		assertThat(data(created)).isEqualTo(Map.of("quoteId", quote.toString(), "agencyId", agency));
 		assertThat(next(headquarters)).containsEntry("type", "quote_request_created");
 
 		advisors.take(laura, quote);
@@ -216,6 +215,8 @@ class LiveQuotesTests {
 		quotes.cancel(buyer, quote, null);
 		assertThat(next(pending)).containsEntry("type", "quote_request_cancelled");
 		nothingMore(pending);
+		nothingMore(otherAgency);
+		nothingMore(customer);
 	}
 
 	@Test
@@ -254,13 +255,11 @@ class LiveQuotesTests {
 		BlockingQueue<Map<String, Object>> colleagueErrors = subscribe(colleague, "/user/queue/errors");
 		settle();
 
-		subscribe(otherAdvisor, requestsOf(agency));
-		subscribe(stranger, requestsOf(agency));
+		subscribe(otherAdvisor, "/topic/quotes/" + quote);
 		subscribe(stranger, "/topic/quotes/" + quote);
 		subscribe(colleague, "/topic/quotes/" + quote);
 
 		assertThat(next(advisorErrors)).containsEntry("type", "subscription_denied");
-		assertThat(data(next(strangerErrors))).containsEntry("destination", requestsOf(agency));
 		assertThat(data(next(strangerErrors))).containsEntry("destination", "/topic/quotes/" + quote);
 		assertThat(data(next(colleagueErrors))).containsEntry("destination", "/topic/quotes/" + quote);
 	}

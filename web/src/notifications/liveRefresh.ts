@@ -19,6 +19,10 @@ const STALE: Record<string, QueryKey[]> = {
   business_change_submitted: [["customers", "business-changes"], ["customers", "business-change"]],
   business_change_sent_to_credit: [["customers", "business-changes"], ["customers", "business-change"]],
   erp_import_failed: [["erp"]],
+  // Las cotizaciones: la solicitud nueva o que volvió y la que canceló el cliente, al asesor; los precios, al cliente
+  quote_requested: [["quotes", "desk"]],
+  quote_cancelled: [["quotes", "desk"]],
+  quote_priced: [["quotes", "quotes"]],
   // Los roles también cambian el menú: la sesión se renueva aparte (ver rolesChanged)
   roles_changed: [["account", "me"]],
 };
