@@ -7,6 +7,7 @@ import { catalogKeys, productPageQuery } from "../catalog/queries";
 import { customerKeys, myRegistrationQuery } from "../customers/queries";
 import { live } from "../notifications/liveTopics";
 import { isCustomer } from "../panel/access";
+import { quoteKeys, type Quote } from "../quotes/queries";
 import { useSession } from "../session/SessionProvider";
 import { BlockedDialog } from "./Blocked";
 import { BranchDialog } from "./Branch";
@@ -39,6 +40,11 @@ interface CartApi {
   remove(presentationId: string, productName: string): Promise<boolean>;
   clear(): Promise<boolean>;
   reserve(): Promise<boolean>;
+  /**
+   * Lo envía para cotizar (HU-QUO-002). Devuelve a dónde ir: al detalle, o a Mis cotizaciones si se cayó la conexión y
+   * sí llegó. Null si no se envió; el porqué ya se mostró.
+   */
+  submit(): Promise<{ to: string; quote?: Quote } | null>;
   /** Vuelve a pedirlo, si algo en vivo dice que cambió. */
   refresh(): void;
   /** Devuelve por qué no se pudo: la ventana taparía el aviso de abajo. */
@@ -239,6 +245,53 @@ export function CartProvider({ children }: { children: ReactNode }) {
           return problemText(problemOf(error) as CartProblem);
         }
         if (then) await put(then);
+        return null;
+      },
+      async submit() {
+        if (userId === null) return null;
+        setNotice(null);
+        const options = cartQuery(userId);
+        // Detrás de los cambios que vengan en camino, con la versión que dejaron; sin reintentar si otra pestaña lo cambió
+        const job = queue.current.then(async () => {
+          await queryClient.cancelQueries({ queryKey: options.queryKey });
+          const current = queryClient.getQueryData(options.queryKey) ?? (await queryClient.fetchQuery({ ...options, staleTime: 0 }));
+          return api.quotes.POST("/carts/me/submit", { params: { header: { "If-Match": current.etag } } });
+        });
+        queue.current = job.catch(() => undefined);
+        const afterwards = () => {
+          void queryClient.invalidateQueries({ queryKey: options.queryKey });
+          void queryClient.invalidateQueries({ queryKey: quoteKeys.all });
+        };
+        let answer: Awaited<typeof job>;
+        try {
+          answer = await job;
+        } catch {
+          // No se sabe si llegó: si el carrito quedó vacío, sí. Nunca quedan dos, porque se envía con la versión
+          afterwards();
+          const now = await queryClient.fetchQuery({ ...options, staleTime: 0 }).catch(() => null);
+          if (now && now.cart.items.length === 0) return { to: "/cotizaciones" };
+          setNotice({ tone: "error", text: "No pudimos enviar tu solicitud. Revisa tu conexión y vuelve a intentarlo.", path: pathname });
+          return null;
+        }
+        const { data, error, response } = answer;
+        afterwards();
+        if (data) {
+          setAdjustments([]);
+          void queryClient.invalidateQueries({ queryKey: catalogKeys.productPages });
+          return { to: `/cotizaciones/${data.quoteId}`, quote: data };
+        }
+        const problem = problemOf(error) as CartProblem;
+        if (response.status === 412) {
+          setNotice({ tone: "error", text: "Tu carrito cambió en otra pestaña. Revísalo y vuelve a enviarlo.", path: pathname });
+        } else if (problem.code === "cart_not_available") {
+          // El servidor lo dejó igual: se vuelve a reservar lo que haya, con los avisos de siempre, y el cliente decide
+          await change((_, header) => api.quotes.POST("/carts/me/reserve", { params: { header } })).catch(() => undefined);
+          setNotice({ tone: "error", text: "Algunas cajas ya no están. Revisa tu carrito y vuelve a enviarlo.", path: pathname });
+        } else if (problem.code === "branch_required") {
+          setOpen({ kind: "branch" });
+        } else {
+          fail(error);
+        }
         return null;
       },
       askBranch: () => setOpen({ kind: "branch" }),

@@ -5,6 +5,7 @@ import logoDark from "../assets/logo-oscuro.webp";
 import logo from "../assets/logo.webp";
 import { CartLink } from "../cart/CartLink";
 import { CartProvider } from "../cart/CartProvider";
+import { QuotesLink } from "../quotes/QuotesLink";
 import { Button } from "../components/ui";
 import { NotificationBell } from "../notifications/NotificationBell";
 import { useRealtime } from "../notifications/useRealtime";
@@ -92,6 +93,7 @@ export function Layout() {
             </button>
             {session.status === "authenticated" && (
               <>
+                {isCustomer(session.me) && <QuotesLink />}
                 {isCustomer(session.me) && <CartLink />}
                 <NotificationBell realtime={realtime} />
                 {canUsePanel(session.me) && (

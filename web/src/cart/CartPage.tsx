@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 import { problemOf } from "../api/api";
 import { PlaceholderImage, productPath } from "../catalog/CatalogParts";
@@ -45,7 +45,7 @@ export function CartPage() {
           {items.length === 0 && blocked && <BlockedPanel blocked={blocked} registration={registration.data ?? null} />}
           {items.length === 0 && !blocked && (
             <p>
-              Tu carrito está vacío. <Link to="/catalogo">Explora el catálogo</Link>
+              Tu carrito está vacío. <Link to="/catalogo">Explora el catálogo</Link> o revisa <Link to="/cotizaciones">Mis cotizaciones</Link>
             </p>
           )}
           {items.length > 0 && <Reservation state={state} onReserved={() => title.current?.focus()} />}
@@ -65,6 +65,7 @@ export function CartPage() {
                 {`${boxesText(state.cart.totalBoxes)} · ${counted === 1 ? "1 producto" : `${counted} productos`}`}
               </p>
               <p className={styles.hint}>Cada cambio vuelve a reservar 5 minutos.</p>
+              <Submit state={state} blocked={blocked !== undefined} />
               <Button variant="ghost" className={styles.flush} onClick={() => setClearing(true)}>
                 Vaciar carrito
               </Button>
@@ -89,6 +90,57 @@ export function CartPage() {
             </Button>
           </div>
         </Dialog>
+      )}
+    </div>
+  );
+}
+
+/** Por qué no puede enviar aunque lo intente (12-ux-ui/quote-request.md, S1). Null si puede. */
+function whyNotSubmit(state: CartState, blocked: boolean) {
+  const { cart } = state;
+  if (blocked || (cart.branch && !cart.branch.canReserve)) return <>No puedes enviar la solicitud desde esta sucursal.</>;
+  if (cart.submitBlockedBy === "open_quotes_limit") {
+    return (
+      <>
+        Ya tienes 2 cotizaciones abiertas. Cuando una termine, puedes enviar otra. <Link to="/cotizaciones">Ver mis cotizaciones</Link>
+      </>
+    );
+  }
+  if (cart.submitBlockedBy === "daily_cancellations_limit") {
+    return <>Hoy llegaste al límite de cancelaciones. Mañana puedes enviar otra solicitud. Si es urgente, escríbele a tu asesor.</>;
+  }
+  if (cart.items.some((item) => item.status === "sold_out" || item.status === "unavailable")) return <>Quita los productos sin cajas para enviar tu solicitud.</>;
+  return null;
+}
+
+/**
+ * HU-QUO-002: enviar lo que está viendo. No pide otra confirmación: todo está a la vista y se puede cancelar. Si no
+ * puede, el botón sigue enfocable y el lector dice la razón.
+ */
+function Submit({ state, blocked }: { state: CartState; blocked: boolean }) {
+  const { submit } = useCart();
+  const navigate = useNavigate();
+  const [sending, setSending] = useState(false);
+  const reason = whyNotSubmit(state, blocked);
+  const id = "submit-reason";
+  const send = async () => {
+    if (reason || sending) return;
+    setSending(true);
+    const sent = await submit();
+    setSending(false);
+    if (sent) void navigate(sent.to, { state: sent.quote ? { sent: true } : undefined });
+  };
+  return (
+    <div className={styles.submit}>
+      <Button full onClick={send} aria-disabled={reason !== null || sending} aria-describedby={reason ? id : undefined}>
+        {sending ? "Enviando…" : "Solicitar cotización"}
+      </Button>
+      {reason ? (
+        <p id={id} className={styles.submitReason}>
+          {reason}
+        </p>
+      ) : (
+        <p className={styles.hint}>Tu asesor te responde con los precios. Todavía no es un pedido.</p>
       )}
     </div>
   );
