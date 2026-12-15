@@ -10,10 +10,14 @@ import org.jmolecules.architecture.hexagonal.SecondaryPort;
 import co.distrialdana.quotes.domain.CancelMotive;
 import co.distrialdana.quotes.domain.Quote;
 import co.distrialdana.quotes.domain.QuoteActivity;
+import co.distrialdana.quotes.domain.QuotePricing.Priced;
 import co.distrialdana.quotes.domain.QuoteStatus;
 import co.distrialdana.quotes.domain.StockLine;
 
-/** Las cotizaciones guardadas. Nadie ve la de otra cuenta: todas las lecturas piden el dueño. */
+/**
+ * Las cotizaciones guardadas. Las lecturas del cliente piden el dueño: nadie ve la de otra cuenta. Las del personal no,
+ * y quien llama revisa la agencia.
+ */
 @SecondaryPort
 public interface QuoteStore {
 
@@ -39,5 +43,36 @@ public interface QuoteStore {
 
 	/** El cliente la cancela. {@code motive} null si no quiso decirlo. */
 	void cancelByCustomer(UUID quoteId, UUID userId, CancelMotive motive, Instant now);
+
+	// ------------------------------------------------------------------ el personal
+
+	/** Sin revisar el dueño. */
+	Optional<Quote> findAny(UUID quoteId);
+
+	/** Bloqueada, sin revisar el dueño. */
+	Optional<Quote> lockAny(UUID quoteId);
+
+	/** En revisión y sin tomar, la más vieja primero. {@code agencyId} null: de todas las agencias. */
+	List<Quote> pending(Integer agencyId, int page, int size);
+
+	long countPending(Integer agencyId);
+
+	/** Las que tomó: primero las que le falta cotizar, después las cotizadas y al final las terminadas. */
+	List<Quote> takenBy(UUID advisorId, int page, int size);
+
+	long countTakenBy(UUID advisorId);
+
+	/**
+	 * La toma si sigue en revisión, sin asesor y, con {@code agencyId}, es de esa agencia. Así de dos a la vez solo
+	 * gana uno.
+	 * @return si la tomó
+	 */
+	boolean take(UUID quoteId, UUID advisorId, Integer agencyId, Instant now);
+
+	/** La deja sin asesor otra vez y lo anota en el historial. */
+	void release(UUID quoteId, UUID advisorId, Instant now);
+
+	/** Guarda los precios y los montos, la deja cotizada y lo anota. */
+	void price(UUID quoteId, UUID advisorId, Priced priced, Instant now);
 
 }

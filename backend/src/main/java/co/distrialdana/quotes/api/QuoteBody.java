@@ -1,6 +1,7 @@
 package co.distrialdana.quotes.api;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -9,9 +10,14 @@ import java.util.UUID;
 import co.distrialdana.quotes.application.QuoteView;
 import co.distrialdana.quotes.domain.Quote;
 
-/** Una cotización completa, como la responden enviar, ver y cancelar. Los precios llegan con HU-QUO-003. */
-record QuoteBody(UUID quoteId, String quoteNumber, String status, BranchBody branch, int totalBoxes,
-		BigDecimal totalAmount, Instant requestedAt, String cancelReason, Instant cancelledAt, List<ItemBody> items) {
+/**
+ * Una cotización completa, como la responden enviar, ver, cancelar, tomar, devolver y poner precios. El dinero va como
+ * texto con dos decimales, como en todo el contrato.
+ */
+record QuoteBody(UUID quoteId, String quoteNumber, String status, BranchBody branch, int totalBoxes, int totalItems,
+		int agencyId, String customerName, String subtotalAmount, String taxAmount, String totalAmount, String taxRate,
+		Instant requestedAt, String advisorName, Instant takenAt, Instant pricedAt, String cancelReason,
+		Instant cancelledAt, List<ItemBody> items) {
 
 	QuoteBody {
 		items = List.copyOf(items);
@@ -27,19 +33,36 @@ record QuoteBody(UUID quoteId, String quoteNumber, String status, BranchBody bra
 	}
 
 	record ItemBody(long quoteItemId, UUID presentationId, String reference, String description, int unitsPerBox,
-			int boxes, BigDecimal pricePerBox, BigDecimal lineTotal) {
+			int boxes, String pricePerBox, String lineTotal) {
 	}
 
 	static QuoteBody of(QuoteView view) {
 		Quote quote = view.quote();
-		return new QuoteBody(quote.quoteId(), quote.number(), quote.status().name().toLowerCase(Locale.ROOT),
-				BranchBody.of(view), quote.totalBoxes(), null, quote.requestedAt(), quote.cancelReason(),
-				quote.cancelledAt(),
+		Quote.Amounts amounts = quote.amounts();
+		return new QuoteBody(quote.quoteId(), quote.number(), status(quote), BranchBody.of(view), quote.totalBoxes(),
+				quote.items().size(), quote.agencyId(), view.branch().businessName(),
+				amounts == null ? null : money(amounts.subtotal()), amounts == null ? null : money(amounts.tax()),
+				total(quote), amounts == null ? null : money(amounts.taxRate()), quote.requestedAt(),
+				view.advisorName(), quote.takenAt(), quote.pricedAt(), quote.cancelReason(), quote.cancelledAt(),
 				quote.items()
 					.stream()
 					.map(item -> new ItemBody(item.quoteItemId(), item.presentationId(), item.reference(),
-							item.description(), item.unitsPerBox(), item.boxes(), null, null))
+							item.description(), item.unitsPerBox(), item.boxes(), money(item.pricePerBox()),
+							money(item.lineTotal())))
 					.toList());
+	}
+
+	static String status(Quote quote) {
+		return quote.status().name().toLowerCase(Locale.ROOT);
+	}
+
+	static String total(Quote quote) {
+		return quote.amounts() == null ? null : money(quote.amounts().total());
+	}
+
+	/** Con dos decimales; null se queda null. */
+	static String money(BigDecimal amount) {
+		return amount == null ? null : amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
 	}
 
 }

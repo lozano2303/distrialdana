@@ -106,6 +106,8 @@ distrialdana:
     # Por cuenta, contra el acaparamiento (12-ux-ui/quote-request.md). Cancelaciones al día: por confirmar (Q-071)
     max-open: 2
     max-cancellations-per-day: 3
+    # Un solo porcentaje de IVA para todos los productos (12-ux-ui/quote-pricing.md): por confirmar (Q-014)
+    tax-rate: 19.00
   rate-limit:
     # TD-012: límites por IP y por correo. Las pruebas los apagan, salvo las suyas
     enabled: true

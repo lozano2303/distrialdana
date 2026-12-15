@@ -5,7 +5,11 @@ import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import co.distrialdana.quotes.QuoteCancelled;
+import co.distrialdana.quotes.QuotePriced;
+import co.distrialdana.quotes.QuoteReleased;
 import co.distrialdana.quotes.QuoteRequested;
+import co.distrialdana.quotes.QuoteTaken;
 import co.distrialdana.quotes.application.QuoteEvents;
 import co.distrialdana.quotes.domain.Quote;
 
@@ -23,6 +27,30 @@ class ModuleQuoteEvents implements QuoteEvents {
 	public void requested(Quote quote, String businessName) {
 		events.publishEvent(new QuoteRequested(UUID.randomUUID(), quote.quoteId(), quote.number(), quote.agencyId(),
 				businessName, quote.totalBoxes()));
+	}
+
+	@Override
+	public void taken(Quote quote) {
+		events.publishEvent(
+				new QuoteTaken(UUID.randomUUID(), quote.quoteId(), quote.number(), quote.agencyId(), quote.advisorId()));
+	}
+
+	@Override
+	public void released(Quote quote, String businessName, UUID releasedBy) {
+		events.publishEvent(new QuoteReleased(UUID.randomUUID(), quote.quoteId(), quote.number(), quote.agencyId(),
+				businessName, quote.totalBoxes(), releasedBy));
+	}
+
+	@Override
+	public void priced(Quote quote) {
+		events.publishEvent(new QuotePriced(UUID.randomUUID(), quote.quoteId(), quote.number(), quote.requestedBy(),
+				quote.amounts().total()));
+	}
+
+	@Override
+	public void cancelled(Quote quote, String businessName) {
+		events.publishEvent(new QuoteCancelled(UUID.randomUUID(), quote.quoteId(), quote.number(), businessName,
+				quote.advisorId()));
 	}
 
 }
