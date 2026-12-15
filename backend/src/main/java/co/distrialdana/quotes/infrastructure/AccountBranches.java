@@ -1,7 +1,10 @@
 package co.distrialdana.quotes.infrastructure;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 
@@ -30,6 +33,15 @@ class AccountBranches implements CustomerBranches {
 						case SUSPENDED -> Branch.Block.SUSPENDED;
 					})))
 			.toList();
+	}
+
+	@Override
+	public Map<UUID, BranchName> names(UUID userId, Set<UUID> customerIds) {
+		return accounts.branchNames(userId, customerIds)
+			.values()
+			.stream()
+			.collect(Collectors.toMap(CustomerAccounts.BranchName::customerId,
+					name -> new BranchName(name.businessName(), name.address(), name.municipalityName())));
 	}
 
 }

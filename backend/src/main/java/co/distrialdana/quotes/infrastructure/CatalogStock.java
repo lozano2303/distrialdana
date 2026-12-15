@@ -39,6 +39,16 @@ class CatalogStock implements Stock {
 	}
 
 	@Override
+	public void moveToReview(UUID cartId, UUID quoteId) {
+		stock.moveToReview(cartId, quoteId);
+	}
+
+	@Override
+	public void releaseQuote(UUID quoteId) {
+		stock.releaseQuote(quoteId);
+	}
+
+	@Override
 	public boolean isInCatalog(UUID presentationId) {
 		return stock.isVisible(presentationId);
 	}

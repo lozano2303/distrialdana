@@ -24,13 +24,16 @@ import co.distrialdana.platform.RateLimit;
 import co.distrialdana.platform.RateLimiter;
 import co.distrialdana.quotes.application.CartView.Line;
 import co.distrialdana.quotes.application.CartView.NamedAdjustment;
+import co.distrialdana.quotes.application.QuoteStore.NewItem;
 import co.distrialdana.quotes.domain.Adjustment;
 import co.distrialdana.quotes.domain.Branch;
 import co.distrialdana.quotes.domain.Cart;
 import co.distrialdana.quotes.domain.CartLimits;
 import co.distrialdana.quotes.domain.CartRuleBroken;
 import co.distrialdana.quotes.domain.LineStatus;
+import co.distrialdana.quotes.domain.QuoteActivity;
 import co.distrialdana.quotes.domain.StockLine;
+import co.distrialdana.quotes.domain.SubmitBlock;
 
 /**
  * Mi carrito (HU-QUO-001, 12-ux-ui/cart.md). Cada cambio, en una sola transacción: bloquea el carrito, revisa que la
@@ -48,6 +51,8 @@ public class MyCart {
 
 	private final Stock stock;
 
+	private final MyQuotes quotes;
+
 	private final CartWatchers watchers;
 
 	private final RateLimiter limiter;
@@ -58,14 +63,15 @@ public class MyCart {
 
 	private final Duration reservation;
 
-	MyCart(CartStore carts, CustomerBranches branches, Stock stock, CartWatchers watchers, RateLimiter limiter,
-			Clock clock,
+	MyCart(CartStore carts, CustomerBranches branches, Stock stock, MyQuotes quotes, CartWatchers watchers,
+			RateLimiter limiter, Clock clock,
 			@Value("${distrialdana.cart.max-boxes-per-presentation}") int maxBoxes,
 			@Value("${distrialdana.cart.max-products}") int maxProducts,
 			@Value("${distrialdana.cart.reservation}") Duration reservation) {
 		this.carts = carts;
 		this.branches = branches;
 		this.stock = stock;
+		this.quotes = quotes;
 		this.watchers = watchers;
 		this.limiter = limiter;
 		this.clock = clock;
@@ -78,7 +84,8 @@ public class MyCart {
 	public CartView see(UUID userId) {
 		// Sin carrito todavía: uno vacío que no se guarda
 		Cart cart = carts.find(userId).orElseGet(() -> new Cart(UUID.randomUUID(), null, Map.of(), 0));
-		return view(cart, cart.branch(branches.of(userId)), List.of(), cart.version());
+		return view(cart, cart.branch(branches.of(userId)), List.of(), cart.version(),
+				quotes.activity(userId));
 	}
 
 	@Transactional
@@ -89,11 +96,12 @@ public class MyCart {
 			throw new ApiException(HttpStatus.NOT_FOUND, "presentation_not_found", "Ya no está disponible",
 					"Este producto no está en el catálogo.");
 		}
+		int quoted = quotes.activity(userId).boxesOf(presentationId);
 		try {
-			cart.put(presentationId, boxes, limits);
+			cart.put(presentationId, boxes, limits.minusQuoted(quoted));
 		}
 		catch (CartRuleBroken broken) {
-			throw rejected(broken);
+			throw rejected(broken, quoted);
 		}
 		Map<UUID, Integer> granted = reserve(userId, cart, branch, Set.of(presentationId));
 		int available = granted.getOrDefault(presentationId, 0);
@@ -111,7 +119,7 @@ public class MyCart {
 			cart.remove(presentationId);
 		}
 		catch (CartRuleBroken broken) {
-			throw rejected(broken);
+			throw rejected(broken, 0);
 		}
 		Optional<Branch> branch = cart.branch(branches.of(userId));
 		stock.release(cart.cartId(), presentationId);
@@ -150,6 +158,60 @@ public class MyCart {
 		Cart cart = open(userId, ifMatch);
 		Branch branch = branchThatCanReserve(cart, branches.of(userId));
 		return save(userId, cart, branch, reserve(userId, cart, branch, cart.items().keySet()));
+	}
+
+	/**
+	 * Lo envía para cotizar (HU-QUO-002): renueva la reserva de todo y la pasa a la cotización, o no cambia nada. El
+	 * carrito queda vacío, con su sucursal.
+	 */
+	@Transactional
+	public QuoteView submit(UUID userId, String ifMatch) {
+		Cart cart = open(userId, ifMatch);
+		if (cart.isEmpty()) {
+			throw new ApiException(HttpStatus.CONFLICT, "cart_empty", "Tu carrito está vacío",
+					"Agrega productos antes de solicitar la cotización.");
+		}
+		Branch branch = branchThatCanReserve(cart, branches.of(userId));
+		quotes.activity(userId).block(quotes.limits()).ifPresent(block -> {
+			throw blocked(block);
+		});
+		reserve(userId, cart, branch, notFullyReserved(cart, lines(cart, branch.agencyId())));
+		// La reserva deja por fuera, sin avisar, lo agotado y lo que salió del catálogo: se revisa cómo quedó cada uno
+		Map<UUID, StockLine> ready = lines(cart, branch.agencyId());
+		if (!notFullyReserved(cart, ready).isEmpty()) {
+			throw new ApiException(HttpStatus.CONFLICT, "cart_not_available", "Algunas cajas ya no están",
+					"Revisa tu carrito y vuelve a enviarlo.");
+		}
+		List<NewItem> items = cart.items()
+			.entrySet()
+			.stream()
+			.map(item -> new NewItem(ready.get(item.getKey()), item.getValue()))
+			.toList();
+		QuoteView quote = quotes.create(userId, cart.cartId(), branch, items);
+		cart.clear();
+		cart.choose(branch);
+		carts.save(cart, clock.instant());
+		watchers.changed(userId, cart.version() + 1);
+		return quote;
+	}
+
+	/** Lo del carrito que no está en el catálogo o no tiene apartadas todas sus cajas. */
+	private static Set<UUID> notFullyReserved(Cart cart, Map<UUID, StockLine> lines) {
+		return cart.items().entrySet().stream().filter(item -> {
+			StockLine line = lines.get(item.getKey());
+			return line == null || !line.visible() || line.reservedBoxes() != item.getValue();
+		}).map(Map.Entry::getKey).collect(Collectors.toSet());
+	}
+
+	private ApiException blocked(SubmitBlock block) {
+		return switch (block) {
+			case OPEN_QUOTES_LIMIT -> new ApiException(HttpStatus.CONFLICT, "open_quotes_limit",
+					"Ya tienes cotizaciones abiertas", "Puedes tener hasta " + quotes.limits().maxOpen()
+							+ " abiertas. Cuando una termine, puedes enviar otra.");
+			case DAILY_CANCELLATIONS_LIMIT -> new ApiException(HttpStatus.CONFLICT, "daily_cancellations_limit",
+					"Llegaste al límite de cancelaciones de hoy",
+					"Mañana puedes enviar otra solicitud. Si es urgente, escríbele a tu asesor.");
+		};
 	}
 
 	/** El carrito bloqueado, si quien lo cambia vio la última versión. */
@@ -207,13 +269,18 @@ public class MyCart {
 			.with("availableBoxes", available);
 	}
 
-	private ApiException rejected(CartRuleBroken broken) {
+	/** @param quoted las cajas de ese producto que ya tiene en cotizaciones abiertas */
+	private ApiException rejected(CartRuleBroken broken, int quoted) {
 		return switch (broken.rule()) {
 			case BOX_LIMIT -> new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "box_limit_exceeded",
 					"Pasaste el máximo de cajas",
-					"Puedes pedir hasta " + limits.maxBoxes()
-							+ " cajas de este producto. Si necesitas más, escríbele a tu asesor.")
-				.with("maxBoxes", limits.maxBoxes());
+					quoted == 0
+							? "Puedes pedir hasta " + limits.maxBoxes()
+									+ " cajas de este producto. Si necesitas más, escríbele a tu asesor."
+							: "Puedes tener hasta " + limits.maxBoxes() + " cajas de este producto y ya tienes " + quoted
+									+ " en tus cotizaciones. Te quedan " + limits.minusQuoted(quoted).maxBoxes() + ".")
+				.with("maxBoxes", limits.maxBoxes())
+				.with("boxesInQuotes", quoted);
 			case TOO_MANY_PRODUCTS -> new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "cart_full",
 					"El carrito está lleno", "Caben hasta " + limits.maxProducts() + " productos distintos.");
 			case NOT_IN_CART -> new ApiException(HttpStatus.NOT_FOUND, "cart_item_not_found",
@@ -235,21 +302,27 @@ public class MyCart {
 		carts.save(cart, clock.instant());
 		long version = cart.version() + 1;
 		watchers.changed(userId, version);
-		return view(cart, branch, adjustments, version);
+		return view(cart, branch, adjustments, version, quotes.activity(userId));
 	}
 
-	private CartView view(Cart cart, Optional<Branch> branch, List<Adjustment> adjustments, long version) {
-		Integer agencyId = branch.map(Branch::agencyId).orElse(null);
-		Map<UUID, StockLine> known = stock.lines(cart.cartId(), agencyId, cart.items().keySet())
+	private Map<UUID, StockLine> lines(Cart cart, Integer agencyId) {
+		return stock.lines(cart.cartId(), agencyId, cart.items().keySet())
 			.stream()
 			.collect(Collectors.toMap(StockLine::presentationId, Function.identity()));
+	}
+
+	private CartView view(Cart cart, Optional<Branch> branch, List<Adjustment> adjustments, long version,
+			QuoteActivity activity) {
+		Integer agencyId = branch.map(Branch::agencyId).orElse(null);
+		Map<UUID, StockLine> known = lines(cart, agencyId);
 		List<Line> lines = cart.items()
 			.entrySet()
 			.stream()
 			.filter(item -> known.containsKey(item.getKey()))
 			.map(item -> {
 				StockLine line = known.get(item.getKey());
-				return new Line(line, item.getValue(), line.status(agencyId), line.maxBoxes(limits));
+				return new Line(line, item.getValue(), line.status(agencyId),
+						line.maxBoxes(limits.minusQuoted(activity.boxesOf(item.getKey()))));
 			})
 			.toList();
 		int totalBoxes = lines.stream().filter(line -> line.status().counts()).mapToInt(Line::boxes).sum();
@@ -262,7 +335,7 @@ public class MyCart {
 			.toList();
 		// PostgreSQL guarda microsegundos: con la misma precisión, el contador da justo
 		return new CartView(branch, lines, totalBoxes, reservedUntil, clock.instant().truncatedTo(ChronoUnit.MICROS),
-				named, version);
+				named, version, activity.block(quotes.limits()), activity.cancellationsLeft(quotes.limits()));
 	}
 
 }

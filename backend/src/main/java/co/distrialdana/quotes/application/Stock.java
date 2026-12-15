@@ -27,6 +27,11 @@ public interface Stock {
 
 	void release(UUID cartId, UUID presentationId);
 
+	/** Lo del carrito pasa a la cotización: sigue apartado y ya no vence. */
+	void moveToReview(UUID cartId, UUID quoteId);
+
+	void releaseQuote(UUID quoteId);
+
 	boolean isInCatalog(UUID presentationId);
 
 	/** @param agencyId null si todavía no hay sucursal */

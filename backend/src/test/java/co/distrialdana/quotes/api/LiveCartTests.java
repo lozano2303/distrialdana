@@ -37,6 +37,7 @@ import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.catalog.application.CartReservations;
 import co.distrialdana.quotes.application.CartView;
 import co.distrialdana.quotes.application.MyCart;
+import co.distrialdana.quotes.application.MyQuotes;
 import co.distrialdana.realtime.RealtimeSignals;
 import co.distrialdana.realtime.StompTestClient;
 import co.distrialdana.security.SecurityTestSupport;
@@ -69,6 +70,9 @@ class LiveCartTests {
 
 	@Autowired
 	private MyCart carts;
+
+	@Autowired
+	private MyQuotes quotes;
 
 	@Autowired
 	private CartReservations reservations;
@@ -210,6 +214,23 @@ class LiveCartTests {
 		carts.removeItem(buyer.userId(), tag(buyer), oats);
 		assertThat(data(next(north))).containsEntry("availableBoxes", 10);
 		nothingMore(north);
+	}
+
+	/** Enviar no cambia las cajas disponibles, porque ya estaban apartadas. Cancelar sí (12-ux-ui/quote-request.md). */
+	@Test
+	void sendingTellsNobodyAndCancellingGivesTheBoxesBack() throws Exception {
+		choose(buyer, 0);
+		put(buyer, oats, 3);
+		BlockingQueue<Map<String, Object>> north = subscribe(connectAs(shopper(NORTH)), stockOf(NORTH, oats));
+		BlockingQueue<Map<String, Object>> otherTab = subscribe(connectAs(buyer), "/user/queue/cart");
+		settle();
+
+		UUID quote = carts.submit(buyer.userId(), tag(buyer)).quote().quoteId();
+		assertThat(data(next(otherTab))).isEqualTo(Map.of("version", (int) carts.see(buyer.userId()).version()));
+		nothingMore(north);
+
+		quotes.cancel(buyer.userId(), quote, null);
+		assertThat(data(next(north))).containsEntry("availableBoxes", 10);
 	}
 
 	@Test

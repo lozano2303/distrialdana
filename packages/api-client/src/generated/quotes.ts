@@ -126,8 +126,9 @@ export interface paths {
         /**
          * Enviar el carrito como solicitud de cotización
          * @description Crea la cotización en revisión para la sucursal del carrito, pasa la reserva a en revisión y deja
-         *     el carrito vacío.
-         *     No se permite con el carrito vacío ni con 2 cotizaciones abiertas.
+         *     el carrito vacío. Si la reserva había vencido, vuelve a apartar todo antes de enviarlo.
+         *     Solo se envía completo: si algún producto no alcanza, se agotó o salió del catálogo, responde
+         *     409 cart_not_available y el carrito queda igual.
          */
         post: operations["submitCart"];
         delete?: never;
@@ -145,7 +146,7 @@ export interface paths {
         };
         /**
          * Listar cotizaciones
-         * @description El cliente ve solo las suyas. El asesor ve las de su agencia sin tomar (pendientes) y las que tomó.
+         * @description El cliente ve solo las de su cuenta, de todas sus sucursales, la más nueva primero. El asesor ve las de su agencia sin tomar (pendientes) y las que tomó.
          */
         get: operations["listQuotes"];
         put?: never;
@@ -224,7 +225,8 @@ export interface paths {
         put?: never;
         /**
          * Cancelar una cotización
-         * @description El cliente la cancela con customer_request. El asesor que la tomó, con customer_inactive o
+         * @description El cliente cancela la suya mientras esté en revisión o cotizada, y puede decir el motivo en motive;
+         *     queda con customer_request. El asesor que la tomó manda reason: customer_inactive o
          *     possible_false_order, solo si el cliente lleva 15 minutos sin responder en el chat; el segundo
          *     motivo suma al contador de abuso. Libera las cajas.
          */
@@ -570,6 +572,13 @@ export interface components {
                 /** @description 0 = no queda ninguna; el producto sigue en el carrito como sold_out. */
                 boxes: number;
             }[];
+            /**
+             * @description Por qué la cuenta no puede enviar otra solicitud ahora. Null si puede.
+             * @enum {string|null}
+             */
+            submitBlockedBy: "open_quotes_limit" | "daily_cancellations_limit" | null;
+            /** @description Cuántas cotizaciones puede cancelar hoy sin quedar esperando hasta mañana para enviar otra. */
+            cancellationsLeftToday: number;
         };
         CartBranch: {
             customerId: components["schemas"]["Uuid"];
@@ -597,7 +606,7 @@ export interface components {
              * @enum {string}
              */
             status: "reserved" | "not_reserved" | "sold_out" | "unavailable";
-            /** @description Hasta cuántas puede poner: las suyas más las disponibles, sin pasar del tope. */
+            /** @description Hasta cuántas puede poner: las suyas más las disponibles, sin pasar del tope, que cuenta también sus cotizaciones abiertas. */
             maxBoxes: number;
         };
         CartProblem: components["schemas"]["Problem"] & {
@@ -605,12 +614,21 @@ export interface components {
             availableBoxes?: number;
             /** @description En box_limit_exceeded: el tope. */
             maxBoxes?: number;
+            /** @description En box_limit_exceeded: las que ya tiene de ese producto en cotizaciones abiertas. */
+            boxesInQuotes?: number;
         };
         QuoteSummary: {
             quoteId: components["schemas"]["Uuid"];
             /** @example COT-2026-000123 */
             quoteNumber: string;
             status: components["schemas"]["QuoteStatus"];
+            /** @description La sucursal para la que es. */
+            branch: {
+                customerId: components["schemas"]["Uuid"];
+                address: string;
+                municipalityName: string;
+            };
+            totalBoxes: number;
             customerName?: string;
             totalAmount?: components["schemas"]["Money"] | null;
             requestedAt: components["schemas"]["Timestamp"];
@@ -623,13 +641,16 @@ export interface components {
             subtotalAmount?: components["schemas"]["Money"] | null;
             taxAmount?: components["schemas"]["Money"] | null;
             cancelReason?: string | null;
+            cancelledAt?: components["schemas"]["Timestamp"] | null;
             /** @description true si el cliente lleva 15 minutos sin responder. */
             canCancelForInactivity?: boolean;
             items: {
                 quoteItemId: number;
                 presentationId: components["schemas"]["Uuid"];
                 reference: string;
+                /** @description El nombre como estaba al enviarla. */
                 description: string;
+                unitsPerBox: number;
                 boxes: number;
                 pricePerBox?: components["schemas"]["Money"] | null;
                 lineTotal?: components["schemas"]["Money"] | null;
@@ -783,7 +804,21 @@ export interface components {
                 "application/problem+json": components["schemas"]["CartProblem"];
             };
         };
-        /** @description box_limit_exceeded (con maxBoxes) o cart_full. */
+        /**
+         * @description cart_empty (no hay nada que enviar), cart_not_available (algo no alcanza, se agotó o salió del
+         *     catálogo), open_quotes_limit (ya tiene 2 abiertas), daily_cancellations_limit (llegó al límite de
+         *     cancelaciones del día) o los de la sucursal: branch_required, registration_not_approved y
+         *     branch_cannot_reserve.
+         */
+        SubmitConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description box_limit_exceeded (con maxBoxes y boxesInQuotes) o cart_full. */
         CartLimit: {
             headers: {
                 [name: string]: unknown;
@@ -1099,7 +1134,10 @@ export interface operations {
     submitCart: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description La versión que se leyó en el ETag. Si cambió, la respuesta es 412. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -1115,8 +1153,12 @@ export interface operations {
                     "application/json": components["schemas"]["Quote"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
+            409: components["responses"]["SubmitConflict"];
+            412: components["responses"]["PreconditionFailed"];
+            428: components["responses"]["PreconditionRequired"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     listQuotes: {
@@ -1148,7 +1190,9 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getQuote: {
@@ -1172,6 +1216,9 @@ export interface operations {
                     "application/json": components["schemas"]["Quote"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -1246,25 +1293,50 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": {
-                    /** @enum {string} */
-                    reason: "customer_request" | "customer_inactive" | "possible_false_order";
+                    /**
+                     * @description Solo el cliente, y es opcional.
+                     * @enum {string}
+                     */
+                    motive?: "wrong_order" | "not_needed" | "slow_response" | "other";
+                    /**
+                     * @description Solo el asesor, y es obligatorio para él (HU-QUO-014).
+                     * @enum {string}
+                     */
+                    reason?: "customer_inactive" | "possible_false_order";
+                    /** @description Solo el asesor. */
                     note?: string;
                 };
             };
         };
         responses: {
             /** @description Cotización cancelada. */
-            204: {
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quote"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description quote_closed. Ya terminó; quoteStatus dice en qué quedó. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        quoteStatus?: components["schemas"]["QuoteStatus"];
+                    };
+                };
             };
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
         };
     };
     returnQuoteToCart: {

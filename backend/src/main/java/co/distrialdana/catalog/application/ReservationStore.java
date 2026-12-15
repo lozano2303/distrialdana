@@ -36,6 +36,12 @@ public interface ReservationStore {
 
 	List<StockItem> release(UUID cartId, UUID presentationId);
 
+	/** Lo del carrito pasa a la cotización: queda en revisión, sin vencimiento. */
+	void moveToReview(UUID cartId, UUID quoteId, Instant now);
+
+	/** Suelta todo lo de la cotización y devuelve qué tenía. */
+	List<StockItem> releaseQuote(UUID quoteId);
+
 	/** Borra reservas de carrito vencidas y devuelve de qué eran. Salta las que otra transacción está cambiando. */
 	List<StockItem> deleteExpired(Instant now);
 

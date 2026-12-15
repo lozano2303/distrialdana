@@ -32,7 +32,7 @@ class ContractRoutesTests {
 
 	private static final String ERP_LATER = "Otras tajadas de HU-ERP-001: ventas y aviso de datos viejos en v0.4; webhooks solo si el ERP los tiene (Q-030)";
 
-	private static final String QUOTES = "v0.2: las cotizaciones y su chat (HU-QUO-002 a 008)";
+	private static final String QUOTES = "v0.2: las cotizaciones y su chat (HU-QUO-003 a 005 y 008)";
 
 	private static final String QUOTE_SETTINGS = "v0.2: el horario laboral de los plazos (HU-QUO-013 a 015)";
 
@@ -41,12 +41,8 @@ class ContractRoutesTests {
 	private static final String PAYMENTS = "Formas de pago y pago en línea: después de las cotizaciones";
 
 	private static final Map<String, String> NOT_BUILT_YET = Map.ofEntries(
-			Map.entry("POST /api/v1/quotes/carts/me/submit", QUOTES),
-			Map.entry("GET /api/v1/quotes/quotes", QUOTES),
-			Map.entry("GET /api/v1/quotes/quotes/{}", QUOTES),
 			Map.entry("POST /api/v1/quotes/quotes/{}/take", QUOTES),
 			Map.entry("POST /api/v1/quotes/quotes/{}/price", QUOTES),
-			Map.entry("POST /api/v1/quotes/quotes/{}/cancel", QUOTES),
 			Map.entry("POST /api/v1/quotes/quotes/{}/return-to-cart", QUOTES),
 			Map.entry("POST /api/v1/quotes/quotes/{}/confirm", QUOTES),
 			Map.entry("GET /api/v1/quotes/quotes/{}/messages", QUOTES),

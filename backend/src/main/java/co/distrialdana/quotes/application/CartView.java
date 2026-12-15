@@ -8,10 +8,12 @@ import co.distrialdana.quotes.domain.Adjustment;
 import co.distrialdana.quotes.domain.Branch;
 import co.distrialdana.quotes.domain.LineStatus;
 import co.distrialdana.quotes.domain.StockLine;
+import co.distrialdana.quotes.domain.SubmitBlock;
 
 /** El carrito completo, como lo responde cada ruta. {@code adjustments} viene vacío al consultar. */
 public record CartView(Optional<Branch> branch, List<Line> lines, int totalBoxes, Optional<Instant> reservedUntil,
-		Instant serverTime, List<NamedAdjustment> adjustments, long version) {
+		Instant serverTime, List<NamedAdjustment> adjustments, long version,
+		Optional<SubmitBlock> submitBlock, int cancellationsLeftToday) {
 
 	public CartView {
 		lines = List.copyOf(lines);

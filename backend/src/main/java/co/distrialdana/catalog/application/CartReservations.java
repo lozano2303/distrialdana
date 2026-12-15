@@ -114,6 +114,21 @@ public class CartReservations {
 	}
 
 	/**
+	 * Lo que el carrito tiene apartado pasa a la cotización y deja de vencer (HU-QUO-002). Las cajas disponibles no
+	 * cambian, así que no hay nada que avisar.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void moveToReview(UUID cartId, UUID quoteId) {
+		store.moveToReview(cartId, quoteId, clock.instant());
+	}
+
+	/** Suelta las cajas de una cotización que terminó sin pedido. */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void releaseQuote(UUID quoteId) {
+		watchers.changed(store.releaseQuote(quoteId));
+	}
+
+	/**
 	 * Borra las reservas vencidas (RNF-CON-02) y avisa a quien mira esas cajas. Una vencida ya no contaba aunque siguiera
 	 * en la tabla, así que esto solo limpia y avisa.
 	 */
