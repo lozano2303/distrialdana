@@ -6,7 +6,7 @@ import { api, problemOf } from "../../api/api";
 import { Alert, Button, ProblemAlert } from "../../components/ui";
 import { usePageMeta } from "../../layout/usePageMeta";
 import { live } from "../../notifications/liveTopics";
-import { branchText, formatPesos, type QuoteSummary } from "../../quotes/queries";
+import { branchText, deadlineText, formatHour, formatMoment, formatPesos, isDueSoon, isToday, type QuoteSummary } from "../../quotes/queries";
 import { useSession } from "../../session/SessionProvider";
 import { canTakeQuotes } from "../access";
 import { boxesAndProducts, conflictText, DESK_STATUS, deskKeys, listQuery, store, type View } from "./queries";
@@ -31,6 +31,7 @@ export const REQUESTS = "/user/queue/quote-requests";
  */
 export function DeskPage() {
   usePageMeta({ title: "Cotizaciones", noindex: true });
+  const now = useNow();
   const { session } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
@@ -118,7 +119,10 @@ export function DeskPage() {
                   </Link>
                   {` · ${quote.customerName ?? ""} · ${boxesAndProducts(quote)}`}
                 </span>
-                <span className={styles.rowDetail}>{`${branchText(quote)} · ${waited(quote.requestedAt)}`}</span>
+                <span className={styles.rowDetail}>
+                  {`${branchText(quote)} · ${waited(quote.requestedAt)}`}
+                  <Due quote={quote} now={now} />
+                </span>
               </span>
               {view === "mine" && (
                 <span className={styles.rowSide}>
@@ -137,6 +141,37 @@ export function DeskPage() {
       )}
     </div>
   );
+}
+
+/**
+ * Cuándo vence (12-ux-ui/quote-deadlines.md, Q2): en revisión, el plazo del asesor, resaltado y con "vence pronto"
+ * faltando 30 minutos o menos; cotizada, hasta cuándo tiene el cliente.
+ */
+function Due({ quote, now }: { quote: QuoteSummary; now: number }) {
+  if (quote.status === "in_review" && quote.reviewExpiresAt) {
+    const at = quote.reviewExpiresAt;
+    const when = isToday(at, now) ? formatHour(at) : formatMoment(at);
+    return isDueSoon(at, now) ? (
+      <>
+        {" · "}
+        <strong className={styles.soon}>{`vence pronto, ${when}`}</strong>
+      </>
+    ) : (
+      ` · vence ${when}`
+    );
+  }
+  if (quote.status === "priced" && quote.offerExpiresAt) return ` · el cliente tiene hasta ${deadlineText(quote.offerExpiresAt, now)}`;
+  return null;
+}
+
+/** La hora del equipo, al minuto: para que "vence pronto" aparezca sin recargar. */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
 }
 
 const relative = new Intl.RelativeTimeFormat("es-CO", { numeric: "auto" });

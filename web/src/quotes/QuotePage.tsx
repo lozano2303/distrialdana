@@ -25,8 +25,8 @@ export interface SentState {
  * El detalle de una cotización (12-ux-ui/quote-request.md, S2) y cancelarla (HU-QUO-006, S3). Los productos quedan
  * como se pidieron. Cuando la toman dice quién la revisa, y con precios muestra los renglones y los totales
  * (12-ux-ui/quote-pricing.md, P4); cambia sola mientras está abierta. Cotizada, se confirma como pedido
- * (12-ux-ui/quote-confirm.md, C1); ya pedido, enlaza al recibo. La ruta usa el identificador; una ajena o que no existe
- * se ve igual.
+ * (12-ux-ui/quote-confirm.md, C1); ya pedido, enlaza al recibo. Abierta, dice hasta cuándo, y vencida, por qué se
+ * canceló (12-ux-ui/quote-deadlines.md, Q1). La ruta usa el identificador; una ajena o que no existe se ve igual.
  */
 export function QuotePage() {
   const { quoteId = "" } = useParams();
@@ -99,6 +99,9 @@ export function QuotePage() {
           </>
         )}
       </p>
+      <p role="status" className={styles.hint}>
+        {data.cancelReason ? (EXPIRED_TEXT[data.cancelReason] ?? "") : ""}
+      </p>
       {closed && <Alert tone="info">{closed}</Alert>}
       {data.orderId && data.orderNumber && (
         <p className={styles.orderLink}>
@@ -123,6 +126,14 @@ export function QuotePage() {
         isOpen(data.status) && (
           <div className={styles.actions}>
             {data.status === "in_review" && <p className={styles.hint}>Tus cajas están apartadas mientras te respondemos.</p>}
+            {data.status === "in_review" && data.reviewExpiresAt && (
+              <p className={styles.hint}>
+                {`Un asesor la revisa en horario laboral. Si no alcanzamos a responderte antes del ${formatMoment(data.reviewExpiresAt)}, se cancela y te avisamos.`}
+              </p>
+            )}
+            {data.status === "priced" && data.offerExpiresAt && (
+              <p className={styles.hint}>{`Confírmala antes del ${formatMoment(data.offerExpiresAt)}. Después se cancela y tus cajas quedan libres.`}</p>
+            )}
             {data.status === "priced" && <Button onClick={() => setConfirming(true)}>Confirmar como pedido</Button>}
             <Button variant="secondary" onClick={() => setCancelling(true)}>
               Cancelar solicitud
@@ -147,6 +158,12 @@ export function QuotePage() {
     </div>
   );
 }
+
+/** Por qué se canceló sola (12-ux-ui/quote-deadlines.md, Q1). La que canceló el cliente ya dice cuándo. */
+const EXPIRED_TEXT: Partial<Record<NonNullable<Quote["cancelReason"]>, string>> = {
+  review_expired: "Se canceló porque no alcanzamos a atenderla a tiempo. Tus cajas quedaron libres; puedes volver a pedirla.",
+  customer_no_response: "Se canceló porque no la confirmaste a tiempo. Tus cajas quedaron libres.",
+};
 
 const MOTIVES = [
   { value: "wrong_order", label: "Me equivoqué en el pedido" },

@@ -63,6 +63,19 @@ const timeFormat = new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "
 /** "14 dic 2026, 3:20 p. m." */
 export const formatMoment = (value: string) => `${formatDay(value)}, ${timeFormat.format(new Date(value))}`;
 
+/** "3:20 p. m." */
+export const formatHour = (value: string) => timeFormat.format(new Date(value));
+
+/** Si cae hoy en este equipo. */
+export const isToday = (value: string, now = Date.now()) => new Date(value).toDateString() === new Date(now).toDateString();
+
+/** Un plazo: "las 3:20 p. m." si es hoy y "el 16 dic 2026, 7:45 a. m." si no. */
+export const deadlineText = (value: string, now = Date.now()) =>
+  isToday(value, now) ? `las ${formatHour(value)}` : `el ${formatMoment(value)}`;
+
+/** Faltando 30 minutos o menos, por el reloj: la pantalla no conoce el horario laboral (quote-deadlines.md, Q2). */
+export const isDueSoon = (value: string, now = Date.now()) => new Date(value).getTime() - now <= 30 * 60_000;
+
 export const branchText = ({ branch }: QuoteSummary) => `${branch.address} · ${branch.municipalityName.split(",")[0]}`;
 
 /** "$ 152.320": pesos enteros con punto de miles, como se escriben en Colombia. */

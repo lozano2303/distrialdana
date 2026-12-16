@@ -62,8 +62,21 @@ export function fakeDesk(quotes: Quote[], orders: Order[] = []) {
   const version = (quoteId: string) => state.versions[quoteId] ?? 1;
   const bump = (quoteId: string) => (state.versions[quoteId] = version(quoteId) + 1);
   const summary = (q: Quote) => {
-    const { quoteId, quoteNumber, status, branch, totalBoxes, totalItems, agencyId, customerName, totalAmount, requestedAt } = q;
-    return { quoteId, quoteNumber, status, branch, totalBoxes, totalItems, agencyId, customerName, totalAmount, requestedAt };
+    const { quoteId, quoteNumber, status, branch, totalBoxes, totalItems, agencyId, customerName, totalAmount, requestedAt, reviewExpiresAt, offerExpiresAt } = q;
+    return {
+      quoteId,
+      quoteNumber,
+      status,
+      branch,
+      totalBoxes,
+      totalItems,
+      agencyId,
+      customerName,
+      totalAmount,
+      requestedAt,
+      reviewExpiresAt: reviewExpiresAt ?? null,
+      offerExpiresAt: offerExpiresAt ?? null,
+    };
   };
   const page = (items: Quote[]) => json(200, { items: items.map(summary), page: { number: 0, size: 20, totalElements: items.length, totalPages: 1 } });
   const one = (quote: Quote) => json(200, quote, { ETag: `"${version(quote.quoteId)}"` });
