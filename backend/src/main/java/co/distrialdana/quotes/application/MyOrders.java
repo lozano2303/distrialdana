@@ -56,6 +56,8 @@ public class MyOrders {
 
 	private final Places places;
 
+	private final PaymentStore payments;
+
 	private final Advisors advisors;
 
 	private final QuoteEvents events;
@@ -64,13 +66,14 @@ public class MyOrders {
 
 	private final Clock clock;
 
-	MyOrders(QuoteStore quotes, OrderStore orders, QuoteViews views, Stock stock, Places places, Advisors advisors,
-			QuoteEvents events, QuoteWatchers watchers, Clock clock) {
+	MyOrders(QuoteStore quotes, OrderStore orders, QuoteViews views, Stock stock, Places places, PaymentStore payments,
+			Advisors advisors, QuoteEvents events, QuoteWatchers watchers, Clock clock) {
 		this.quotes = quotes;
 		this.orders = orders;
 		this.views = views;
 		this.stock = stock;
 		this.places = places;
+		this.payments = payments;
 		this.advisors = advisors;
 		this.events = events;
 		this.watchers = watchers;
@@ -181,10 +184,12 @@ public class MyOrders {
 		return Delivery.elsewhere(address, municipality, note);
 	}
 
-	private OrderView view(Order order) {
+	/** Con la cotización y el pago, como se muestra. */
+	OrderView view(Order order) {
 		QuoteView quote = views.of(quotes.findAny(order.quoteId()).orElseThrow());
 		Integer municipality = order.delivery().municipalityId();
-		return new OrderView(order, quote, municipality == null ? null : places.name(municipality));
+		return new OrderView(order, quote, municipality == null ? null : places.name(municipality),
+				payments.latest(order.orderId()).orElse(null), payments.approved(order.orderId()).orElse(null));
 	}
 
 	private static ApiException invalidDelivery(String detail) {
@@ -200,7 +205,7 @@ public class MyOrders {
 				"No existe o no es de tu cuenta.");
 	}
 
-	private static ApiException orderNotFound() {
+	static ApiException orderNotFound() {
 		return new ApiException(HttpStatus.NOT_FOUND, "order_not_found", "No encontramos ese pedido",
 				"No existe o no es de tu cuenta.");
 	}

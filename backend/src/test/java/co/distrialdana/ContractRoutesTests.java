@@ -38,8 +38,6 @@ class ContractRoutesTests {
 
 	private static final String ORDERS = "v0.6: el ciclo del pedido (HU-QUO-009 a 012)";
 
-	private static final String PAYMENTS = "Formas de pago y pago en línea: después de las cotizaciones";
-
 	private static final Map<String, String> NOT_BUILT_YET = Map.ofEntries(
 			Map.entry("POST /api/v1/quotes/quotes/{}/return-to-cart", QUOTES),
 			Map.entry("GET /api/v1/quotes/quotes/{}/messages", QUOTES),
@@ -50,8 +48,6 @@ class ContractRoutesTests {
 			Map.entry("POST /api/v1/quotes/orders/{}/delivery-rejection", ORDERS),
 			Map.entry("POST /api/v1/quotes/orders/{}/cancellation-requests", ORDERS),
 			Map.entry("POST /api/v1/quotes/orders/{}/cancellation-requests/{}/decide", ORDERS),
-			Map.entry("POST /api/v1/quotes/orders/{}/payments", PAYMENTS),
-			Map.entry("POST /api/v1/quotes/payments/webhooks/{}", PAYMENTS),
 			Map.entry("GET /api/v1/quotes/business-hours", QUOTE_SETTINGS),
 			Map.entry("PUT /api/v1/quotes/business-hours", QUOTE_SETTINGS),
 			Map.entry("GET /api/v1/quotes/non-working-days", QUOTE_SETTINGS),

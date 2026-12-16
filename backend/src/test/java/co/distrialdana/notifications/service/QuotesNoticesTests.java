@@ -22,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.quotes.OrderDeliveryConfirmed;
+import co.distrialdana.quotes.OrderPaid;
 import co.distrialdana.quotes.OrderPlaced;
 import co.distrialdana.quotes.QuoteCancelled;
 import co.distrialdana.quotes.QuotePriced;
@@ -196,6 +197,30 @@ class QuotesNoticesTests {
 					"Tienda de Ejemplo confirmó el pedido PED-2026-000046 por $ 50.000, pago pendiente.");
 		assertThat(notices(advisor, "order_placed")).extracting(notice -> notice.get("link_path"))
 			.contains("/panel/cotizaciones/" + cash);
+	}
+
+	@Test
+	void theAdvisorAndTheCustomerHearOnceThatThePaymentWasApproved() {
+		UUID advisor = staff("sales_advisor", agency());
+		UUID customer = UUID.randomUUID();
+		UUID quoteId = UUID.randomUUID();
+		UUID orderId = UUID.randomUUID();
+		OrderPaid event = new OrderPaid(UUID.randomUUID(), orderId, "PED-2026-000048", quoteId, advisor, customer,
+				"Tienda de Ejemplo");
+
+		tx.executeWithoutResult(t -> events.publishEvent(event));
+		tx.executeWithoutResult(t -> events.publishEvent(event));
+
+		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+			assertThat(notices(advisor, "order_paid")).hasSize(1);
+			assertThat(notices(customer, "order_payment_received")).hasSize(1);
+		});
+		assertThat(notices(advisor, "order_paid").getFirst())
+			.containsEntry("body", "Tienda de Ejemplo pagó el pedido PED-2026-000048.")
+			.containsEntry("link_path", "/panel/cotizaciones/" + quoteId);
+		assertThat(notices(customer, "order_payment_received").getFirst())
+			.containsEntry("body", "Recibimos tu pago del pedido PED-2026-000048.")
+			.containsEntry("link_path", "/pedidos/" + orderId);
 	}
 
 	@Test
