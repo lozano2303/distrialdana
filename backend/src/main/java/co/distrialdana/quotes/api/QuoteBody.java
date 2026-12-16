@@ -17,7 +17,8 @@ import co.distrialdana.quotes.domain.Quote;
 record QuoteBody(UUID quoteId, String quoteNumber, String status, BranchBody branch, int totalBoxes, int totalItems,
 		int agencyId, String customerName, String subtotalAmount, String taxAmount, String totalAmount, String taxRate,
 		Instant requestedAt, String advisorName, Instant takenAt, Instant pricedAt, String cancelReason,
-		Instant cancelledAt, UUID orderId, String orderNumber, List<ItemBody> items) {
+		Instant cancelledAt, UUID orderId, String orderNumber, Instant reviewExpiresAt, Instant offerExpiresAt,
+		List<ItemBody> items) {
 
 	QuoteBody {
 		items = List.copyOf(items);
@@ -44,7 +45,8 @@ record QuoteBody(UUID quoteId, String quoteNumber, String status, BranchBody bra
 				amounts == null ? null : money(amounts.subtotal()), amounts == null ? null : money(amounts.tax()),
 				total(quote), money(view.taxRate()), quote.requestedAt(),
 				view.advisorName(), quote.takenAt(), quote.pricedAt(), quote.cancelReason(), quote.cancelledAt(),
-				orderId(view), orderNumber(view), items(quote));
+				orderId(view), orderNumber(view), quote.deadlines().reviewExpiresAt(),
+				quote.deadlines().offerExpiresAt(), items(quote));
 	}
 
 	static List<ItemBody> items(Quote quote) {

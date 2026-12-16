@@ -33,7 +33,8 @@ class JdbcQuoteStore implements QuoteStore {
 	private static final String COLUMNS = """
 			select q.quote_id, q.quote_number, s.code as status, q.customer_id, q.requested_by, q.agency_id,
 			       q.requested_at, q.advisor_id, q.taken_at, q.priced_at, q.subtotal_amount, q.tax_amount,
-			       q.total_amount, q.tax_rate, q.cancel_reason, q.cancelled_at, q.version
+			       q.total_amount, q.tax_rate, q.cancel_reason, q.cancelled_at, q.version, q.next_reminder_at,
+			       q.reminders_sent, q.review_expires_at, q.offer_reminder_at, q.offer_expires_at
 			from quotes.quote q join quotes.quote_status s on s.quote_status_id = q.quote_status_id
 			""";
 
@@ -44,6 +45,10 @@ class JdbcQuoteStore implements QuoteStore {
 	private static final String PENDING = "\n" + """
 			 where q.advisor_id is null and s.code = 'in_review'
 			   and (cast(:agencyId as integer) is null or q.agency_id = :agencyId)""";
+
+	/** Cada plazo se pone en null al salir del estado que lo usa. */
+	private static final String NO_DEADLINES = " next_reminder_at = null, review_expires_at = null,"
+			+ " offer_reminder_at = null, offer_expires_at = null ";
 
 	private final NamedParameterJdbcTemplate jdbc;
 
@@ -141,7 +146,7 @@ class JdbcQuoteStore implements QuoteStore {
 		jdbc.update("""
 				update quotes.quote
 				set quote_status_id = (select quote_status_id from quotes.quote_status where code = 'ordered'),
-				    version = version + 1, updated_at = :now
+				    version = version + 1, updated_at = :now, """ + NO_DEADLINES + """
 				where quote_id = :quoteId""",
 				new MapSqlParameterSource("quoteId", quoteId).addValue("now", Timestamp.from(now)));
 		addToHistory(quoteId, userId, null, now);
@@ -160,7 +165,8 @@ class JdbcQuoteStore implements QuoteStore {
 				set quote_status_id = (select quote_status_id from quotes.quote_status where code = 'cancelled'),
 				    cancel_reason = 'customer_request',
 				    customer_cancel_motive = cast(:motive as quotes.customer_cancel_motive_enum),
-				    cancelled_by = :userId, cancelled_at = :now, version = version + 1, updated_at = :now
+				    cancelled_by = :userId, cancelled_at = :now, version = version + 1, updated_at = :now,
+				    """ + NO_DEADLINES + """
 				where quote_id = :quoteId""",
 				new MapSqlParameterSource("quoteId", quoteId).addValue("userId", userId)
 					.addValue("motive", motive == null ? null : motive.name().toLowerCase(Locale.ROOT))
@@ -262,6 +268,88 @@ class JdbcQuoteStore implements QuoteStore {
 		addToHistory(quoteId, advisorId, null, now);
 	}
 
+	// ------------------------------------------------------------------ los plazos
+
+	@Override
+	public void startReview(UUID quoteId, Instant reminderAt, Instant expiresAt) {
+		jdbc.update("""
+				update quotes.quote
+				set next_reminder_at = :reminderAt, reminders_sent = 0, review_expires_at = :expiresAt
+				where quote_id = :quoteId""", new MapSqlParameterSource("quoteId", quoteId)
+			.addValue("reminderAt", Timestamp.from(reminderAt))
+			.addValue("expiresAt", Timestamp.from(expiresAt)));
+	}
+
+	@Override
+	public void startOffer(UUID quoteId, Instant reminderAt, Instant expiresAt) {
+		jdbc.update("""
+				update quotes.quote
+				set next_reminder_at = null, review_expires_at = null, offer_reminder_at = :reminderAt,
+				    offer_reminder_sent = false, offer_expires_at = :expiresAt
+				where quote_id = :quoteId""", new MapSqlParameterSource("quoteId", quoteId)
+			.addValue("reminderAt", Timestamp.from(reminderAt))
+			.addValue("expiresAt", Timestamp.from(expiresAt)));
+	}
+
+	@Override
+	public Optional<Quote> lockWithoutDeadlines() {
+		return lockSkipping("""
+				select q.quote_id from quotes.quote q join quotes.quote_status s on s.quote_status_id = q.quote_status_id
+				where (s.code = 'in_review' and q.review_expires_at is null)
+				   or (s.code = 'priced' and q.offer_expires_at is null)
+				limit 1 for update of q skip locked""", new MapSqlParameterSource());
+	}
+
+	@Override
+	public Optional<Quote> lockDue(Due due, Instant now) {
+		String column = switch (due) {
+			case REVIEW_EXPIRY -> "review_expires_at";
+			case OFFER_EXPIRY -> "offer_expires_at";
+			case REVIEW_REMINDER -> "next_reminder_at";
+			case OFFER_REMINDER -> "offer_reminder_at";
+		};
+		return lockSkipping("select quote_id from quotes.quote where " + column + " <= :now order by " + column
+				+ " limit 1 for update skip locked", new MapSqlParameterSource("now", Timestamp.from(now)));
+	}
+
+	private Optional<Quote> lockSkipping(String sql, MapSqlParameterSource params) {
+		List<UUID> ids = jdbc.queryForList(sql, params, UUID.class);
+		return ids.isEmpty() ? Optional.empty() : findAny(ids.getFirst());
+	}
+
+	@Override
+	public void reminded(UUID quoteId, Instant nextReminderAt) {
+		jdbc.update("""
+				update quotes.quote set reminders_sent = reminders_sent + 1, next_reminder_at = :next
+				where quote_id = :quoteId""", new MapSqlParameterSource("quoteId", quoteId).addValue("next",
+				nextReminderAt == null ? null : Timestamp.from(nextReminderAt)));
+	}
+
+	@Override
+	public void offerReminded(UUID quoteId) {
+		jdbc.update("""
+				update quotes.quote set offer_reminder_at = null, offer_reminder_sent = true
+				where quote_id = :quoteId""", new MapSqlParameterSource("quoteId", quoteId));
+	}
+
+	@Override
+	public void expire(UUID quoteId, String reason, String note, Instant now) {
+		jdbc.update("""
+				update quotes.quote
+				set quote_status_id = (select quote_status_id from quotes.quote_status where code = 'cancelled'),
+				    cancel_reason = cast(:reason as quotes.quote_cancel_reason_enum), cancelled_by = null,
+				    cancelled_at = :now, version = version + 1, updated_at = :now, """ + NO_DEADLINES + """
+				where quote_id = :quoteId""", new MapSqlParameterSource("quoteId", quoteId).addValue("reason", reason)
+			.addValue("now", Timestamp.from(now)));
+		addToHistory(quoteId, null, note, now);
+	}
+
+	@Override
+	public void stopDeadlines(UUID quoteId) {
+		jdbc.update("update quotes.quote set " + NO_DEADLINES + " where quote_id = :quoteId",
+				new MapSqlParameterSource("quoteId", quoteId));
+	}
+
 	// ------------------------------------------------------------------ lectura
 
 	private void lockRow(String sql, MapSqlParameterSource params) {
@@ -296,7 +384,7 @@ class JdbcQuoteStore implements QuoteStore {
 			.map(row -> new Quote(row.quoteId(), row.number(), row.status(), row.customerId(), row.requestedBy(),
 					row.agencyId(), row.requestedAt(), row.advisorId(), row.takenAt(), row.pricedAt(), row.amounts(),
 					row.cancelReason(), row.cancelledAt(), items.getOrDefault(row.quoteId(), List.of()),
-					row.version()))
+					row.version(), row.deadlines()))
 			.toList();
 	}
 
@@ -311,7 +399,10 @@ class JdbcQuoteStore implements QuoteStore {
 				total == null ? null
 						: new Quote.Amounts(rs.getBigDecimal("subtotal_amount"), rs.getBigDecimal("tax_amount"), total,
 								rs.getBigDecimal("tax_rate")),
-				rs.getString("cancel_reason"), instant(rs, "cancelled_at"), List.of(), rs.getLong("version"));
+				rs.getString("cancel_reason"), instant(rs, "cancelled_at"), List.of(), rs.getLong("version"),
+				new Quote.Deadlines(instant(rs, "next_reminder_at"), rs.getInt("reminders_sent"),
+						instant(rs, "review_expires_at"), instant(rs, "offer_reminder_at"),
+						instant(rs, "offer_expires_at")));
 	}
 
 	private static Instant instant(ResultSet rs, String column) throws SQLException {

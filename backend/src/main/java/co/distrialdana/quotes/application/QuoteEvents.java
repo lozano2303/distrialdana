@@ -1,5 +1,6 @@
 package co.distrialdana.quotes.application;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import org.jmolecules.architecture.hexagonal.SecondaryPort;
@@ -30,5 +31,14 @@ public interface QuoteEvents {
 
 	/** El asesor confirmó la otra dirección del pedido. */
 	void deliveryConfirmed(Order order, Quote quote, String advisorName);
+
+	/** @param reminder 1 a los 15 minutos, 2 a la hora */
+	void reviewOverdue(Quote quote, String businessName, int reminder, Instant remindedAt);
+
+	void reviewExpired(Quote quote, String businessName);
+
+	void offerOverdue(Quote quote, Instant remindedAt);
+
+	void offerExpired(Quote quote, String businessName);
 
 }

@@ -33,6 +33,7 @@ import co.distrialdana.quotes.application.AdvisorQuotes;
 import co.distrialdana.quotes.application.MyCart;
 import co.distrialdana.quotes.application.MyOrders;
 import co.distrialdana.quotes.application.MyQuotes;
+import co.distrialdana.quotes.application.QuoteDeadlines;
 import co.distrialdana.quotes.application.QuoteView;
 import co.distrialdana.quotes.domain.QuotePricing.PriceLine;
 import co.distrialdana.realtime.RealtimeSignals;
@@ -75,6 +76,9 @@ class LiveQuotesTests {
 
 	@Autowired
 	private MutableClock clock;
+
+	@Autowired
+	private QuoteDeadlines deadlines;
 
 	private StompTestClient client;
 
@@ -221,6 +225,24 @@ class LiveQuotesTests {
 		nothingMore(pending);
 		nothingMore(otherAgency);
 		nothingMore(customer);
+	}
+
+	/** HU-QUO-013: la que vence sin que nadie la tome sale de pendientes, igual que si el cliente la cancela. */
+	@Test
+	void anUntakenRequestThatExpiresLeavesThePendingOnes() throws Exception {
+		UUID quote = request();
+		BlockingQueue<Map<String, Object>> pending = subscribe(connectAs(advisor(agency), "sales_advisor"), REQUESTS);
+		BlockingQueue<Map<String, Object>> customer = subscribe(connectAs(buyer, "customer"), "/topic/quotes/" + quote);
+		settle();
+
+		jdbc.update("update quotes.quote set review_expires_at = ? where quote_id = ?",
+				Timestamp.from(clock.instant().minusSeconds(1)), quote);
+		deadlines.run();
+
+		Map<String, Object> cancelled = next(pending);
+		assertThat(cancelled).containsEntry("type", "quote_request_cancelled");
+		assertThat(data(cancelled)).containsEntry("quoteId", quote.toString());
+		assertThat(next(customer)).containsEntry("type", "quote_status_changed");
 	}
 
 	@Test

@@ -25,6 +25,13 @@ public interface QuoteStore {
 	record NewItem(StockLine product, int boxes) {
 	}
 
+	/** Los plazos que el worker revisa, cada uno con su columna. */
+	enum Due {
+
+		REVIEW_EXPIRY, OFFER_EXPIRY, REVIEW_REMINDER, OFFER_REMINDER
+
+	}
+
 	/** @param dayStart desde cuándo cuentan las cancelaciones de hoy */
 	QuoteActivity activity(UUID userId, Instant dayStart);
 
@@ -80,5 +87,31 @@ public interface QuoteStore {
 
 	/** Guarda los precios y los montos, la deja cotizada y lo anota. */
 	void price(UUID quoteId, UUID advisorId, Priced priced, Instant now);
+
+	// ------------------------------------------------------------------ los plazos
+
+	/** Arranca los del asesor: el primer recordatorio y el vencimiento. */
+	void startReview(UUID quoteId, Instant reminderAt, Instant expiresAt);
+
+	/** Detiene los del asesor y arranca los del cliente. */
+	void startOffer(UUID quoteId, Instant reminderAt, Instant expiresAt);
+
+	/** Bloquea una abierta sin plazos, de las de antes del despliegue. Las que otro bloqueó se saltan. */
+	Optional<Quote> lockWithoutDeadlines();
+
+	/** Bloquea una a la que ya le llegó ese plazo. Las que otro bloqueó se saltan. */
+	Optional<Quote> lockDue(Due due, Instant now);
+
+	/** Anota el recordatorio al asesor. {@code nextReminderAt} null si ya no queda otro. */
+	void reminded(UUID quoteId, Instant nextReminderAt);
+
+	/** Anota el recordatorio al cliente. */
+	void offerReminded(UUID quoteId);
+
+	/** La cancela por tiempo: sin quién la canceló, con su motivo y sin plazos. */
+	void expire(UUID quoteId, String reason, String note, Instant now);
+
+	/** Le quita los plazos que le queden. */
+	void stopDeadlines(UUID quoteId);
 
 }
