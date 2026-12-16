@@ -115,7 +115,7 @@ services:
 
   # Crea el bucket de respaldos si no existe y se detiene (perfil backup)
   backup-bucket:
-    image: curlimages/curl:8.23.0
+    image: curlimages/curl:8.24.0
     profiles: [backup]
     depends_on:
       rustfs:
