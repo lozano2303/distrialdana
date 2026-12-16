@@ -6,7 +6,7 @@ import { api, problemOf } from "../../api/api";
 import { Dialog, dialogActions } from "../../components/Dialog";
 import { Alert, Button, ProblemAlert } from "../../components/ui";
 import { usePageMeta } from "../../layout/usePageMeta";
-import { branchText, formatMoment, formatPesos, taxOf, type Quote } from "../../quotes/queries";
+import { branchText, deadlineText, formatMoment, formatPesos, taxOf, type Quote } from "../../quotes/queries";
 import { QuoteLines, SavedTotals, Totals } from "../../quotes/QuoteParts";
 import { orderKeys } from "../../quotes/orders";
 import { useLiveQuote } from "../../quotes/useLiveQuote";
@@ -115,6 +115,13 @@ export function DeskQuotePage() {
       </p>
       {notice && <Alert tone="info">{notice}</Alert>}
       {failed !== null && <ProblemAlert problem={problemOf(failed)} />}
+      {pricing && data.reviewExpiresAt && (
+        <p className={styles.deadline}>{`Ponle precios antes ${before(data.reviewExpiresAt)} o se cancela.`}</p>
+      )}
+      {data.status === "priced" && data.offerExpiresAt && (
+        <p className={styles.deadline}>{`El cliente tiene hasta ${deadlineText(data.offerExpiresAt)}.`}</p>
+      )}
+      {data.cancelReason && EXPIRED[data.cancelReason] && <p className={styles.deadline}>{EXPIRED[data.cancelReason]}</p>}
       {pricing ? (
         <PricingForm
           quote={data}
@@ -143,6 +150,18 @@ export function DeskQuotePage() {
     </div>
   );
 }
+
+/** "antes de las 3:20 p. m." o "antes del 16 dic 2026, 7:45 a. m.". */
+const before = (value: string) => {
+  const text = deadlineText(value);
+  return text.startsWith("el ") ? `del ${text.slice(3)}` : `de ${text}`;
+};
+
+/** Por qué se canceló sola (12-ux-ui/quote-deadlines.md). */
+const EXPIRED: Partial<Record<NonNullable<Quote["cancelReason"]>, string>> = {
+  review_expired: "Venció sin precios.",
+  customer_no_response: "Venció sin respuesta del cliente.",
+};
 
 function statusText(quote: Quote, takenByMe: boolean): string {
   if (quote.status === "in_review" && quote.advisorName) return takenByMe ? "Tomada por ti" : `Tomada por ${quote.advisorName}`;

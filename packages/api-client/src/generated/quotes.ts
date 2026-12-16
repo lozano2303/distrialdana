@@ -693,19 +693,25 @@ export interface components {
             /** @example PED-2026-000045 */
             orderNumber?: string | null;
             requestedAt: components["schemas"]["Timestamp"];
+            /** @description En revisión: a qué hora se cancela si sigue sin precios (2 horas en horario laboral desde que se envió, aunque la hayan tomado). Null en los demás estados (12-ux-ui/quote-deadlines.md). */
+            reviewExpiresAt?: components["schemas"]["Timestamp"] | null;
+            /** @description Cotizada: a qué hora se cancela si el cliente no la confirma (2 horas en horario laboral desde que se cotizó). Null en los demás estados. */
+            offerExpiresAt?: components["schemas"]["Timestamp"] | null;
         };
         Quote: components["schemas"]["QuoteSummary"] & {
             /** @description Solo el nombre del asesor que la tomó, sin apellido. */
             advisorName?: string | null;
             takenAt?: components["schemas"]["Timestamp"] | null;
-            reviewExpiresAt?: components["schemas"]["Timestamp"] | null;
-            offerExpiresAt?: components["schemas"]["Timestamp"] | null;
             subtotalAmount?: components["schemas"]["Money"] | null;
             taxAmount?: components["schemas"]["Money"] | null;
             /** @description El porcentaje de IVA con que se cotizó, por ejemplo 19.00. En revisión, el que se usará si se cotiza ahora, para que la web calcule mientras el asesor escribe. Null si terminó sin precios. */
             taxRate?: string | null;
             pricedAt?: components["schemas"]["Timestamp"] | null;
-            cancelReason?: string | null;
+            /**
+             * @description Por qué se canceló. customer_request la canceló el cliente; review_expired venció sin precios; customer_no_response venció cotizada sin respuesta; customer_inactive y possible_false_order las cancela el asesor (HU-QUO-014). Null si no está cancelada.
+             * @enum {string|null}
+             */
+            cancelReason?: "customer_request" | "review_expired" | "customer_no_response" | "customer_inactive" | "possible_false_order" | null;
             cancelledAt?: components["schemas"]["Timestamp"] | null;
             /** @description true si el cliente lleva 15 minutos sin responder. */
             canCancelForInactivity?: boolean;

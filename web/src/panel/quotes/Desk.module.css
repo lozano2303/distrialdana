@@ -83,6 +83,17 @@
   overflow-wrap: anywhere;
 }
 
+/* "vence pronto": el texto lo dice, el color solo acompaña */
+.soon {
+  color: var(--color-warning);
+  font-weight: 600;
+}
+
+.deadline {
+  margin: var(--space-3) 0;
+  font-weight: 600;
+}
+
 .rowSide {
   display: flex;
   flex-direction: column;
