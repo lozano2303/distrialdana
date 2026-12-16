@@ -11,6 +11,7 @@ import { Alert, Button, checkClass, ProblemAlert } from "../components/ui";
 import { usePageMeta } from "../layout/usePageMeta";
 import { useSession } from "../session/SessionProvider";
 import { branchText, formatMoment, isOpen, quoteKeys, quoteQuery, STATUS_TEXT, type Quote } from "./queries";
+import { ConfirmOrder } from "./ConfirmOrder";
 import { QuoteLines, SavedTotals } from "./QuoteParts";
 import { useLiveQuote } from "./useLiveQuote";
 import styles from "./Quotes.module.css";
@@ -23,8 +24,9 @@ export interface SentState {
 /**
  * El detalle de una cotización (12-ux-ui/quote-request.md, S2) y cancelarla (HU-QUO-006, S3). Los productos quedan
  * como se pidieron. Cuando la toman dice quién la revisa, y con precios muestra los renglones y los totales
- * (12-ux-ui/quote-pricing.md, P4); cambia sola mientras está abierta. La ruta usa el identificador; una ajena o que no
- * existe se ve igual.
+ * (12-ux-ui/quote-pricing.md, P4); cambia sola mientras está abierta. Cotizada, se confirma como pedido
+ * (12-ux-ui/quote-confirm.md, C1); ya pedido, enlaza al recibo. La ruta usa el identificador; una ajena o que no existe
+ * se ve igual.
  */
 export function QuotePage() {
   const { quoteId = "" } = useParams();
@@ -32,6 +34,7 @@ export function QuotePage() {
   const quote = useQuery(quoteQuery(quoteId));
   const [sent] = useState(() => (location.state as SentState | null)?.sent === true);
   const [cancelling, setCancelling] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [closed, setClosed] = useState<string | null>(null);
   const received = useRef<HTMLDivElement>(null);
   const status = useRef<HTMLSpanElement>(null);
@@ -97,18 +100,35 @@ export function QuotePage() {
         )}
       </p>
       {closed && <Alert tone="info">{closed}</Alert>}
+      {data.orderId && data.orderNumber && (
+        <p className={styles.orderLink}>
+          <Link to={`/pedidos/${data.orderId}`}>{`Ver el pedido ${data.orderNumber}`}</Link>
+        </p>
+      )}
       <QuoteLines quote={data} />
       <SavedTotals quote={data} />
       <p className={styles.total}>{`${boxesText(data.totalBoxes)} · ${data.items.length === 1 ? "1 producto" : `${data.items.length} productos`}`}</p>
-      {isOpen(data.status) && (
-        <>
-          {data.status === "in_review" && <p className={styles.hint}>Tus cajas están apartadas mientras te respondemos.</p>}
-          {/* Confirmarla como pedido llega con HU-QUO-004 */}
-          {data.status === "priced" && <p className={styles.hint}>Pronto podrás confirmarla aquí. Si la necesitas ya, escríbele a tu asesor.</p>}
-          <Button variant="secondary" onClick={() => setCancelling(true)}>
-            Cancelar solicitud
-          </Button>
-        </>
+      {confirming && data.status === "priced" ? (
+        <ConfirmOrder
+          quote={data}
+          onClosed={(reason) => {
+            setConfirming(false);
+            if (reason) {
+              setClosed(reason);
+              focusStatus.current = true;
+            }
+          }}
+        />
+      ) : (
+        isOpen(data.status) && (
+          <div className={styles.actions}>
+            {data.status === "in_review" && <p className={styles.hint}>Tus cajas están apartadas mientras te respondemos.</p>}
+            {data.status === "priced" && <Button onClick={() => setConfirming(true)}>Confirmar como pedido</Button>}
+            <Button variant="secondary" onClick={() => setCancelling(true)}>
+              Cancelar solicitud
+            </Button>
+          </div>
+        )
       )}
       <p>
         <Link to="/cotizaciones">Ver mis cotizaciones</Link>

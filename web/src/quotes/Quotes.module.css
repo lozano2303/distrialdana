@@ -221,3 +221,134 @@
     gap: var(--space-2);
   }
 }
+
+/* ---- Confirmar como pedido y el recibo (12-ux-ui/quote-confirm.md) ---- */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+}
+
+.actions .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.orderLink {
+  margin: var(--space-2) 0;
+  font-weight: 600;
+}
+
+.confirm {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-4) 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.confirmHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.confirmHead h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.confirmHead strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.missing {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-error-bg);
+  color: var(--color-error);
+  font-weight: 600;
+}
+
+.choices {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+
+.choices .hint {
+  margin: 0;
+}
+
+.otherAddress {
+  display: grid;
+  gap: var(--space-3);
+  margin-left: var(--space-5, 1.75rem);
+  max-width: 480px;
+}
+
+.confirmActions,
+.payActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.payActions {
+  margin: var(--space-4) 0;
+}
+
+.payActions .hint {
+  margin: 0;
+}
+
+.receipt dl {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+  max-width: 520px;
+}
+
+.receipt dl > div {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: var(--space-3);
+}
+
+.receipt dt {
+  color: var(--color-text-muted);
+}
+
+.receipt dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.receiptMethod,
+.receiptNote {
+  display: block;
+  font-weight: 400;
+}
+
+.receiptMethod {
+  color: var(--color-text-muted);
+}
+
+.receiptNote {
+  margin-top: var(--space-1);
+  color: var(--color-text-soft);
+}

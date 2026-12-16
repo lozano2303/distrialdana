@@ -3,6 +3,7 @@ import type { QuotesSchemas } from "@distrialdana/api-client";
 import { json } from "./fakeServer";
 
 type Quote = QuotesSchemas["Quote"];
+type Order = QuotesSchemas["Order"];
 
 // Las cotizaciones del lado del asesor, como las responde la API (07-quotes.yaml, HU-QUO-003): pendientes, mías,
 // tomar, devolver y poner precios con If-Match. Todos los datos son ficticios.
@@ -45,9 +46,13 @@ export function requestOf(number: number, overrides: Partial<Quote> = {}): Quote
 
 const money = (value: number) => value.toFixed(2);
 
-export function fakeDesk(quotes: Quote[]) {
+/** @param orders los pedidos de las cotizaciones que ya son pedido */
+export function fakeDesk(quotes: Quote[], orders: Order[] = []) {
   const state = {
     quotes: quotes.map((quote) => ({ ...quote })),
+    orders: orders.map((order) => ({ ...order })),
+    /** Las direcciones que confirmó el asesor. */
+    confirmedAddresses: [] as string[],
     versions: {} as Record<string, number>,
     /** Lo que mandó la web al poner precios. */
     priced: [] as { ifMatch: string | null; body: unknown }[],
@@ -71,6 +76,7 @@ export function fakeDesk(quotes: Quote[]) {
 
   async function handler(request: Request): Promise<Response | undefined> {
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/v1/quotes/orders")) return order(request, url.pathname);
     if (!url.pathname.startsWith("/api/v1/quotes/quotes")) return undefined;
     const [quoteId, action] = url.pathname.replace("/api/v1/quotes/quotes", "").split("/").filter(Boolean);
     if (request.method === "POST") {
@@ -137,6 +143,21 @@ export function fakeDesk(quotes: Quote[]) {
       return one(quote);
     }
     return undefined;
+  }
+
+  /** El pedido, y confirmar su otra dirección: solo el asesor que la cotizó. */
+  function order(request: Request, pathname: string) {
+    const [orderId, ...action] = pathname.replace("/api/v1/quotes/orders", "").split("/").filter(Boolean);
+    const found = state.orders.find((o) => o.orderId === orderId);
+    if (!found) return problem(404, "order_not_found", "No existe.");
+    if (request.method === "POST" && action.join("/") === "delivery-address/confirm") {
+      if (found.advisorName !== ME) return problem(403, "forbidden", "Solo la confirma el asesor que cotizó la cotización.");
+      if (found.deliveryType !== "other_address") return problem(409, "not_other_address", "El pedido va a la dirección registrada.");
+      state.confirmedAddresses.push(found.orderId);
+      found.deliveryConfirmed = true;
+      found.deliveryConfirmedAt ??= "2026-12-16T15:00:00Z";
+    }
+    return json(200, found, { ETag: '"1"' });
   }
 
   return { state, handler };

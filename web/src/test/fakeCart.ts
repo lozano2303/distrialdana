@@ -5,6 +5,7 @@ import { json } from "./fakeServer";
 type Cart = QuotesSchemas["Cart"];
 type Item = Cart["items"][number];
 type Quote = QuotesSchemas["Quote"];
+type Order = QuotesSchemas["Order"];
 
 // Un carrito falso que se porta como la API (07-quotes.yaml): versión con If-Match, cajas que alcanzan o no, y la
 // reserva de 5 minutos. Las pruebas cambian lo que haya en la bodega con {@code stock}.
@@ -65,6 +66,8 @@ interface Options {
   registration?: object | null;
   /** Las cotizaciones que ya tiene la cuenta, la más nueva primero. */
   quotes?: Quote[];
+  /** Sus pedidos. */
+  orders?: Order[];
   submitBlockedBy?: Cart["submitBlockedBy"];
   cancellationsLeftToday?: number;
 }
@@ -76,6 +79,7 @@ export function quoteOf(number: number, overrides: Partial<Quote> = {}): Quote {
     quoteId: `0190a000-0000-7000-8000-${id}`,
     quoteNumber: `COT-2026-${String(number).padStart(6, "0")}`,
     status: "in_review",
+    agencyId: 1,
     branch: { customerId: centro.customerId, address: centro.address, municipalityName: "Neiva" },
     totalBoxes: 3,
     totalAmount: null,
@@ -86,6 +90,38 @@ export function quoteOf(number: number, overrides: Partial<Quote> = {}): Quote {
       { quoteItemId: number * 10, presentationId: avena, reference: "REF-0001", description: "Galletas de avena", unitsPerBox: 12, boxes: 2, pricePerBox: null, lineTotal: null },
       { quoteItemId: number * 10 + 1, presentationId: jabon, reference: "REF-0003", description: "Jabón de barra", unitsPerBox: 50, boxes: 1, pricePerBox: null, lineTotal: null },
     ],
+    ...overrides,
+  };
+}
+
+/** El pedido de una cotización cotizada, como lo responde la API: contra entrega a la sucursal, de Laura. */
+export function orderOf(quote: Quote, overrides: Partial<Order> = {}): Order {
+  const number = quote.quoteNumber.slice(-6);
+  return {
+    orderId: `0190b000-0000-7000-8000-000000${number}`,
+    orderNumber: `PED-2026-${number}`,
+    quoteId: quote.quoteId,
+    quoteNumber: quote.quoteNumber,
+    status: "confirmed",
+    customerName: "Tienda de Ejemplo",
+    branch: quote.branch,
+    advisorName: quote.advisorName ?? "Laura",
+    paymentMethod: "cash_on_delivery",
+    payment: { state: "on_delivery", lastAttemptStatus: null, paidAt: null },
+    deliveryType: "registered_address",
+    deliveryAddress: null,
+    deliveryMunicipalityName: null,
+    deliveryNote: null,
+    deliveryConfirmed: true,
+    deliveryConfirmedAt: null,
+    subtotalAmount: quote.subtotalAmount ?? "0.00",
+    taxAmount: quote.taxAmount ?? "0.00",
+    taxRate: quote.taxRate ?? "19.00",
+    totalAmount: quote.totalAmount ?? "0.00",
+    items: quote.items.map((item) => ({ ...item, pricePerBox: item.pricePerBox ?? "0.00", lineTotal: item.lineTotal ?? "0.00" })),
+    rejectionReason: null,
+    history: [{ status: "confirmed", note: null, createdAt: "2026-12-16T14:10:00Z" }],
+    createdAt: "2026-12-16T14:10:00Z",
     ...overrides,
   };
 }
@@ -105,6 +141,10 @@ export function fakeCart(options: Options = {}) {
     /** Para que el siguiente cambio llegue después de uno de otra pestaña. */
     beforeNextChange: undefined as (() => void) | undefined,
     quotes: [...(options.quotes ?? [])],
+    orders: [...(options.orders ?? [])],
+    /** Lo que mandó al confirmar, y los pagos que abrió en la pasarela. */
+    confirmed: [] as unknown[],
+    payments: [] as string[],
     submitBlockedBy: options.submitBlockedBy ?? null,
     cancellationsLeftToday: options.cancellationsLeftToday ?? 3,
     /** "after": el envío llega, pero la respuesta se pierde. "before": no alcanza a llegar. */
@@ -156,6 +196,7 @@ export function fakeCart(options: Options = {}) {
       return state.registration ? json(200, state.registration) : json(404, { status: 404, code: "not_found", title: "No está" });
     }
     if (pathname.startsWith("/api/v1/quotes/quotes")) return quotes(request, pathname);
+    if (pathname.startsWith("/api/v1/quotes/orders")) return orders(pathname);
     if (!pathname.startsWith("/api/v1/quotes/carts/me")) return undefined;
     if (request.method === "GET") return view();
 
@@ -214,11 +255,12 @@ export function fakeCart(options: Options = {}) {
       const url = new URL(request.url);
       const page = Number(url.searchParams.get("page") ?? 0);
       const size = Number(url.searchParams.get("size") ?? 20);
-      const items = state.quotes.slice(page * size, (page + 1) * size).map(({ quoteId, quoteNumber, status, branch, totalBoxes, totalAmount, requestedAt }) => ({ quoteId, quoteNumber, status, branch, totalBoxes, totalAmount, requestedAt }));
+      const items = state.quotes.slice(page * size, (page + 1) * size).map(({ quoteId, quoteNumber, status, branch, totalBoxes, totalAmount, orderId, orderNumber, requestedAt }) => ({ quoteId, quoteNumber, status, branch, totalBoxes, totalAmount, orderId, orderNumber, requestedAt }));
       return json(200, { items, page: { number: page, size, totalElements: state.quotes.length, totalPages: Math.ceil(state.quotes.length / size) } });
     }
     const quote = state.quotes.find((q) => q.quoteId === quoteId);
     if (!quote) return problem(404, "quote_not_found", "No existe o no es de tu cuenta.");
+    if (action === "confirm") return confirm(quote, (await request.json()) as Record<string, unknown>);
     if (action === "cancel") {
       if (quote.status !== "in_review" && quote.status !== "priced") return problem(409, "quote_closed", "Esta cotización ya no se puede cancelar.", { quoteStatus: quote.status });
       quote.status = "cancelled";
@@ -228,6 +270,46 @@ export function fakeCart(options: Options = {}) {
       if (state.cancellationsLeftToday === 0) state.submitBlockedBy = "daily_cancellations_limit";
     }
     return json(200, quote, { ETag: '"1"' });
+  }
+
+  /** Como la API: solo una cotizada, y el pedido copia sus montos. */
+  function confirm(quote: Quote, body: Record<string, unknown>) {
+    state.confirmed.push(body);
+    if (quote.status !== "priced") {
+      const existing = state.orders.find((o) => o.quoteId === quote.quoteId);
+      return problem(409, "quote_not_priced", "Solo se confirma una cotización con precios.", { quoteStatus: quote.status, ...(existing ? { orderId: existing.orderId } : {}) });
+    }
+    const other = body.deliveryType === "other_address";
+    const transfer = body.paymentMethod === "bank_transfer";
+    const order = orderOf(quote, {
+      paymentMethod: transfer ? "bank_transfer" : "cash_on_delivery",
+      payment: { state: transfer ? "awaiting" : "on_delivery", lastAttemptStatus: null, paidAt: null },
+      deliveryType: other ? "other_address" : "registered_address",
+      deliveryAddress: other ? (body.deliveryAddress as string) : null,
+      deliveryMunicipalityName: other ? "Neiva, Huila" : null,
+      deliveryNote: other ? ((body.deliveryNote as string | undefined) ?? null) : null,
+      deliveryConfirmed: !other,
+    });
+    state.orders.push(order);
+    quote.status = "ordered";
+    quote.orderId = order.orderId;
+    quote.orderNumber = order.orderNumber;
+    return json(201, order, { Location: `/api/v1/quotes/orders/${order.orderId}`, ETag: '"0"' });
+  }
+
+  function orders(pathname: string) {
+    const [orderId, action] = pathname.replace("/api/v1/quotes/orders", "").split("/").filter(Boolean);
+    const order = state.orders.find((o) => o.orderId === orderId);
+    if (!order) return problem(404, "order_not_found", "No existe o no es de tu cuenta.");
+    if (action === "payments") {
+      if (order.paymentMethod !== "bank_transfer") return problem(409, "not_an_online_payment", "Se paga cuando lo recibes.");
+      if (order.payment.state === "paid") return problem(409, "order_already_paid", "Recibimos tu pago.");
+      const paymentId = `fake_${state.payments.length + 1}`;
+      state.payments.push(paymentId);
+      order.payment = { state: "awaiting", lastAttemptStatus: "pending", paidAt: null };
+      return json(201, { paymentId, redirectUrl: `http://localhost:4001/pay.html?id=${paymentId}` });
+    }
+    return json(200, order, { ETag: '"0"' });
   }
 
   return { state, handler };
