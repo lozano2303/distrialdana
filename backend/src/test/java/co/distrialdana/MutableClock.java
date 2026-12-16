@@ -33,9 +33,38 @@ public final class MutableClock extends Clock {
 		return ZoneOffset.UTC;
 	}
 
+	/** El mismo instante en otra zona: sigue a este reloj cuando se adelanta. */
 	@Override
 	public Clock withZone(ZoneId zone) {
-		return this;
+		return new Zoned(this, zone);
+	}
+
+	private static final class Zoned extends Clock {
+
+		private final MutableClock source;
+
+		private final ZoneId zone;
+
+		Zoned(MutableClock source, ZoneId zone) {
+			this.source = source;
+			this.zone = zone;
+		}
+
+		@Override
+		public Instant instant() {
+			return source.instant();
+		}
+
+		@Override
+		public ZoneId getZone() {
+			return zone;
+		}
+
+		@Override
+		public Clock withZone(ZoneId other) {
+			return source.withZone(other);
+		}
+
 	}
 
 }
