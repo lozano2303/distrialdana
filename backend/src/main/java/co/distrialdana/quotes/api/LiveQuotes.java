@@ -66,7 +66,7 @@ class LiveQuotes implements RealtimeRoute, RealtimeDestination {
 			case REQUESTED, RELEASED -> "quote_request_created";
 			case TAKEN -> "quote_request_taken";
 			case CANCELLED -> Boolean.parseBoolean(ids.get("wasPending")) ? "quote_request_cancelled" : null;
-			case PRICED -> null;
+			case PRICED, ORDERED, DELIVERY_CONFIRMED -> null;
 		};
 		if (type != null) {
 			int agencyId = Integer.parseInt(ids.get("agencyId"));

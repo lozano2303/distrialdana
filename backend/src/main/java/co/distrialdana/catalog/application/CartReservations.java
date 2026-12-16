@@ -122,6 +122,15 @@ public class CartReservations {
 		store.moveToReview(cartId, quoteId, clock.instant());
 	}
 
+	/**
+	 * La cotización se volvió pedido: sus cajas apartadas pasan a vendidas. Lo disponible no cambia, porque ya no las
+	 * contaba.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void sellQuote(UUID quoteId) {
+		store.sellQuote(quoteId, clock.instant());
+	}
+
 	/** Suelta las cajas de una cotización que terminó sin pedido. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void releaseQuote(UUID quoteId) {

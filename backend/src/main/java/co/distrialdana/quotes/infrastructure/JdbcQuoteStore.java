@@ -137,6 +137,23 @@ class JdbcQuoteStore implements QuoteStore {
 	}
 
 	@Override
+	public void markOrdered(UUID quoteId, UUID userId, Instant now) {
+		jdbc.update("""
+				update quotes.quote
+				set quote_status_id = (select quote_status_id from quotes.quote_status where code = 'ordered'),
+				    version = version + 1, updated_at = :now
+				where quote_id = :quoteId""",
+				new MapSqlParameterSource("quoteId", quoteId).addValue("now", Timestamp.from(now)));
+		addToHistory(quoteId, userId, null, now);
+	}
+
+	@Override
+	public void touch(UUID quoteId, Instant now) {
+		jdbc.update("update quotes.quote set version = version + 1, updated_at = :now where quote_id = :quoteId",
+				new MapSqlParameterSource("quoteId", quoteId).addValue("now", Timestamp.from(now)));
+	}
+
+	@Override
 	public void cancelByCustomer(UUID quoteId, UUID userId, CancelMotive motive, Instant now) {
 		jdbc.update("""
 				update quotes.quote

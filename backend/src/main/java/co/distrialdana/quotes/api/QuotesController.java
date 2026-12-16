@@ -1,6 +1,7 @@
 package co.distrialdana.quotes.api;
 
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -8,6 +9,7 @@ import java.util.UUID;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -22,7 +24,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import co.distrialdana.platform.ApiException;
 import co.distrialdana.quotes.application.AdvisorQuotes;
+import co.distrialdana.quotes.application.MyOrders;
 import co.distrialdana.quotes.application.MyQuotes;
+import co.distrialdana.quotes.application.OrderView;
 import co.distrialdana.quotes.application.QuoteView;
 import co.distrialdana.quotes.domain.CancelMotive;
 import co.distrialdana.quotes.domain.QuotePricing.PriceLine;
@@ -32,6 +36,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 /**
  * Las cotizaciones (07-api/contracts/07-quotes.yaml). El cliente ve y cancela las suyas (HU-QUO-006 y HU-QUO-007); el
@@ -56,9 +61,20 @@ class QuotesController {
 
 	private final AdvisorQuotes advisors;
 
-	QuotesController(MyQuotes quotes, AdvisorQuotes advisors) {
+	private final MyOrders orders;
+
+	QuotesController(MyQuotes quotes, AdvisorQuotes advisors, MyOrders orders) {
 		this.quotes = quotes;
 		this.advisors = advisors;
+		this.orders = orders;
+	}
+
+	record ConfirmRequest(@NotNull(message = "Escoge cómo pagas.") String paymentMethod,
+			@NotNull(message = "Escoge dónde lo recibes.") @Pattern(regexp = "registered_address|other_address",
+					message = "Escoge la dirección registrada u otra.") String deliveryType,
+			@Size(max = 200, message = "La dirección va hasta 200 caracteres.") String deliveryAddress,
+			Integer deliveryMunicipalityId,
+			@Size(max = 250, message = "La nota va hasta 250 caracteres.") String deliveryNote) {
 	}
 
 	record CancelRequest(@Pattern(regexp = "wrong_order|not_needed|slow_response|other",
@@ -78,13 +94,14 @@ class QuotesController {
 	}
 
 	record SummaryBody(UUID quoteId, String quoteNumber, String status, QuoteBody.BranchBody branch, int totalBoxes,
-			int totalItems, int agencyId, String customerName, String totalAmount, Instant requestedAt) {
+			int totalItems, int agencyId, String customerName, String totalAmount, UUID orderId, String orderNumber,
+			Instant requestedAt) {
 
 		static SummaryBody of(QuoteView view) {
 			return new SummaryBody(view.quote().quoteId(), view.quote().number(), QuoteBody.status(view.quote()),
 					QuoteBody.BranchBody.of(view), view.quote().totalBoxes(), view.quote().items().size(),
 					view.quote().agencyId(), view.branch().businessName(), QuoteBody.total(view.quote()),
-					view.quote().requestedAt());
+					QuoteBody.orderId(view), QuoteBody.orderNumber(view), view.quote().requestedAt());
 		}
 
 	}
@@ -156,6 +173,19 @@ class QuotesController {
 		return body(quotes.cancel(userId(auth), quoteId, motive), response);
 	}
 
+	/** El cliente la confirma como pedido (HU-QUO-004). */
+	@PostMapping("/{quoteId}/confirm")
+	@PreAuthorize("hasRole('customer')")
+	ResponseEntity<OrderBody> confirm(Authentication auth, @PathVariable UUID quoteId,
+			@Valid @RequestBody ConfirmRequest request) {
+		OrderView order = orders.confirm(userId(auth), quoteId,
+				new MyOrders.Confirmation(request.paymentMethod(), "other_address".equals(request.deliveryType()),
+						request.deliveryAddress(), request.deliveryMunicipalityId(), request.deliveryNote()));
+		return ResponseEntity.created(URI.create(OrdersController.ORDERS + "/" + order.order().orderId()))
+			.eTag("\"" + order.order().version() + "\"")
+			.body(OrderBody.of(order));
+	}
+
 	@PostMapping("/{quoteId}/take")
 	@PreAuthorize("hasRole('sales_advisor')")
 	QuoteBody take(Authentication auth, @PathVariable UUID quoteId, HttpServletResponse response) {
@@ -194,7 +224,7 @@ class QuotesController {
 		return QuoteBody.of(view);
 	}
 
-	private static UUID userId(Authentication auth) {
+	static UUID userId(Authentication auth) {
 		if (!(auth.getPrincipal() instanceof Jwt jwt)) {
 			throw new ApiException(HttpStatus.UNAUTHORIZED, "unauthorized", "Inicia sesión",
 					"El token de acceso no es válido.");
@@ -202,7 +232,7 @@ class QuotesController {
 		return CurrentUser.id(jwt);
 	}
 
-	private static boolean has(Authentication auth, String authority) {
+	static boolean has(Authentication auth, String authority) {
 		return auth.getAuthorities().stream().anyMatch(granted -> authority.equals(granted.getAuthority()));
 	}
 

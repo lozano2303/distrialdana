@@ -32,6 +32,9 @@ public interface Stock {
 
 	void releaseQuote(UUID quoteId);
 
+	/** La cotización se volvió pedido: sus cajas apartadas salen del stock. */
+	void sellQuote(UUID quoteId);
+
 	boolean isInCatalog(UUID presentationId);
 
 	/** @param agencyId null si todavía no hay sucursal */

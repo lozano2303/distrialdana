@@ -163,6 +163,19 @@ class JdbcReservationStore implements ReservationStore {
 	}
 
 	@Override
+	public void sellQuote(UUID quoteId, Instant now) {
+		MapSqlParameterSource params = new MapSqlParameterSource("quoteId", quoteId).addValue("now", Timestamp.from(now));
+		// Si una importación del ERP ya bajó el stock por debajo de lo apartado, queda en cero: el ERP manda
+		jdbc.update("""
+				update catalog.presentation_stock s
+				set boxes_in_stock = greatest(s.boxes_in_stock - r.boxes, 0), updated_at = :now
+				from (select presentation_id, agency_id, sum(boxes) as boxes from catalog.stock_reservation
+				      where quote_id = :quoteId group by presentation_id, agency_id) r
+				where s.presentation_id = r.presentation_id and s.agency_id = r.agency_id""", params);
+		jdbc.update("delete from catalog.stock_reservation where quote_id = :quoteId", params);
+	}
+
+	@Override
 	public List<StockItem> deleteExpired(Instant now) {
 		return jdbc.query("""
 				delete from catalog.stock_reservation where stock_reservation_id in (

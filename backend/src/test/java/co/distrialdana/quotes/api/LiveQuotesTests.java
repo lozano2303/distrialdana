@@ -31,6 +31,7 @@ import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
 import co.distrialdana.quotes.application.AdvisorQuotes;
 import co.distrialdana.quotes.application.MyCart;
+import co.distrialdana.quotes.application.MyOrders;
 import co.distrialdana.quotes.application.MyQuotes;
 import co.distrialdana.quotes.application.QuoteView;
 import co.distrialdana.quotes.domain.QuotePricing.PriceLine;
@@ -68,6 +69,9 @@ class LiveQuotesTests {
 
 	@Autowired
 	private AdvisorQuotes advisors;
+
+	@Autowired
+	private MyOrders orders;
 
 	@Autowired
 	private MutableClock clock;
@@ -241,6 +245,38 @@ class LiveQuotesTests {
 
 		quotes.cancel(buyer, quote, null);
 		assertThat(next(advisor)).containsEntry("type", "quote_status_changed");
+	}
+
+	@Test
+	void theAdvisorSeesTheOrderAndTheCustomerTheConfirmedAddressWithoutTouchingThePendingOnes() throws Exception {
+		UUID quote = request();
+		QuoteView taken = advisors.take(laura, quote);
+		long itemId = taken.quote().items().getFirst().quoteItemId();
+		advisors.price(laura, quote, "\"" + taken.quote().version() + "\"",
+				List.of(new PriceLine(itemId, new BigDecimal("45000"))));
+		BlockingQueue<Map<String, Object>> advisor = subscribe(connectAs(laura, "sales_advisor"), "/topic/quotes/" + quote);
+		BlockingQueue<Map<String, Object>> customer = subscribe(connectAs(buyer, "customer"), "/topic/quotes/" + quote);
+		BlockingQueue<Map<String, Object>> pending = subscribe(connectAs(advisor(agency), "sales_advisor"), REQUESTS);
+		settle();
+
+		int town = jdbc.queryForObject("""
+				insert into locations.agency_coverage (agency_id, municipality_id)
+				select ?, municipality_id from locations.municipality m
+				where not exists (select 1 from locations.agency_coverage c where c.municipality_id = m.municipality_id)
+				order by random() limit 1
+				returning municipality_id""", Integer.class, agency);
+		UUID order = orders.confirm(buyer, quote,
+				new MyOrders.Confirmation("bank_transfer", true, "Carrera 9 # 10-11", town, null))
+			.order()
+			.orderId();
+		assertThat(next(advisor)).containsEntry("type", "quote_status_changed");
+		assertThat(next(customer)).containsEntry("type", "quote_status_changed");
+
+		QuoteView confirmed = orders.confirmDelivery(laura, order).quote();
+		Map<String, Object> message = next(customer);
+		assertThat(message).containsEntry("type", "quote_status_changed");
+		assertThat(data(message)).containsEntry("version", (int) confirmed.quote().version());
+		nothingMore(pending);
 	}
 
 	@Test

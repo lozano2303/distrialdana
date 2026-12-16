@@ -41,6 +41,12 @@ public interface QuoteStore {
 
 	long count(UUID userId, QuoteStatus status);
 
+	/** Se volvió pedido: la deja en ordered y lo anota. */
+	void markOrdered(UUID quoteId, UUID userId, Instant now);
+
+	/** Le sube la versión, para que quien la mira vuelva a pedirla: cambió su pedido. */
+	void touch(UUID quoteId, Instant now);
+
 	/** El cliente la cancela. {@code motive} null si no quiso decirlo. */
 	void cancelByCustomer(UUID quoteId, UUID userId, CancelMotive motive, Instant now);
 

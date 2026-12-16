@@ -49,6 +49,11 @@ class CatalogStock implements Stock {
 	}
 
 	@Override
+	public void sellQuote(UUID quoteId) {
+		stock.sellQuote(quoteId);
+	}
+
+	@Override
 	public boolean isInCatalog(UUID presentationId) {
 		return stock.isVisible(presentationId);
 	}

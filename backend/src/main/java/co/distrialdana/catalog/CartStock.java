@@ -67,6 +67,11 @@ public class CartStock {
 		reservations.moveToReview(cartId, quoteId);
 	}
 
+	/** La cotización se volvió pedido: sus cajas salen del stock (HU-QUO-004). */
+	public void sellQuote(UUID quoteId) {
+		reservations.sellQuote(quoteId);
+	}
+
 	/** Suelta lo de una cotización. */
 	public void releaseQuote(UUID quoteId) {
 		reservations.releaseQuote(quoteId);

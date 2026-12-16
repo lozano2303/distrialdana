@@ -14,6 +14,8 @@ import org.springframework.stereotype.Component;
 import co.distrialdana.locations.AgencyStaff;
 import co.distrialdana.notifications.Notifications;
 import co.distrialdana.notifications.Notifications.Notice;
+import co.distrialdana.quotes.OrderDeliveryConfirmed;
+import co.distrialdana.quotes.OrderPlaced;
 import co.distrialdana.quotes.QuoteCancelled;
 import co.distrialdana.quotes.QuotePriced;
 import co.distrialdana.quotes.QuoteReleased;
@@ -21,9 +23,10 @@ import co.distrialdana.quotes.QuoteRequested;
 import co.distrialdana.security.Accounts;
 
 /**
- * Los avisos de las cotizaciones (12-ux-ui/quote-request.md y 12-ux-ui/quote-pricing.md#avisos). La solicitud nueva, o
- * la que vuelve a pendientes, les llega a los asesores de la agencia y a los que no tienen agencia (Q-054). Los precios,
- * al cliente; y que el cliente canceló, al asesor que la había tomado.
+ * Los avisos de las cotizaciones (12-ux-ui/quote-request.md, quote-pricing.md#avisos y quote-confirm.md#avisos). La
+ * solicitud nueva, o la que vuelve a pendientes, les llega a los asesores de la agencia y a los que no tienen agencia
+ * (Q-054). Los precios, al cliente; que el cliente canceló o confirmó el pedido, al asesor que la había tomado; y que
+ * el asesor confirmó la otra dirección, al cliente.
  */
 @Component
 class QuotesNotices {
@@ -72,6 +75,25 @@ class QuotesNotices {
 		notifications.send(new Notice("quote_cancelled", event.advisorId(),
 				Map.of("quoteNumber", event.quoteNumber(), "businessName", event.businessName()),
 				panel(event.quoteId()), SOURCE, event.quoteId().toString(), event.eventId()));
+	}
+
+	@ApplicationModuleListener
+	void on(OrderPlaced event) {
+		if (event.advisorId() == null) {
+			return;
+		}
+		String payment = "cash_on_delivery".equals(event.paymentMethod()) ? "contra entrega" : "pago pendiente";
+		notifications.send(new Notice("order_placed", event.advisorId(),
+				Map.of("businessName", event.businessName(), "orderNumber", event.orderNumber(), "total",
+						pesos(event.totalAmount()), "payment", payment),
+				panel(event.quoteId()), SOURCE, event.orderId().toString(), event.eventId()));
+	}
+
+	@ApplicationModuleListener
+	void on(OrderDeliveryConfirmed event) {
+		notifications.send(new Notice("order_delivery_confirmed", event.customerUserId(),
+				Map.of("advisorName", event.advisorName(), "orderNumber", event.orderNumber()),
+				"/pedidos/" + event.orderId(), SOURCE, event.orderId().toString(), event.eventId()));
 	}
 
 	private void announce(UUID eventId, UUID quoteId, String quoteNumber, int agencyId, String businessName,
