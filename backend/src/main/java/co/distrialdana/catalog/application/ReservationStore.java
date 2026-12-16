@@ -42,6 +42,9 @@ public interface ReservationStore {
 	/** Suelta todo lo de la cotización y devuelve qué tenía. */
 	List<StockItem> releaseQuote(UUID quoteId);
 
+	/** Las cajas apartadas de la cotización salen del stock de su agencia y se borran sus reservas. */
+	void sellQuote(UUID quoteId, Instant now);
+
 	/** Borra reservas de carrito vencidas y devuelve de qué eran. Salta las que otra transacción está cambiando. */
 	List<StockItem> deleteExpired(Instant now);
 

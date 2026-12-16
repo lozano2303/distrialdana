@@ -17,7 +17,7 @@ import co.distrialdana.quotes.domain.Quote;
 record QuoteBody(UUID quoteId, String quoteNumber, String status, BranchBody branch, int totalBoxes, int totalItems,
 		int agencyId, String customerName, String subtotalAmount, String taxAmount, String totalAmount, String taxRate,
 		Instant requestedAt, String advisorName, Instant takenAt, Instant pricedAt, String cancelReason,
-		Instant cancelledAt, List<ItemBody> items) {
+		Instant cancelledAt, UUID orderId, String orderNumber, List<ItemBody> items) {
 
 	QuoteBody {
 		items = List.copyOf(items);
@@ -44,12 +44,23 @@ record QuoteBody(UUID quoteId, String quoteNumber, String status, BranchBody bra
 				amounts == null ? null : money(amounts.subtotal()), amounts == null ? null : money(amounts.tax()),
 				total(quote), money(view.taxRate()), quote.requestedAt(),
 				view.advisorName(), quote.takenAt(), quote.pricedAt(), quote.cancelReason(), quote.cancelledAt(),
-				quote.items()
-					.stream()
-					.map(item -> new ItemBody(item.quoteItemId(), item.presentationId(), item.reference(),
-							item.description(), item.unitsPerBox(), item.boxes(), money(item.pricePerBox()),
-							money(item.lineTotal())))
-					.toList());
+				orderId(view), orderNumber(view), items(quote));
+	}
+
+	static List<ItemBody> items(Quote quote) {
+		return quote.items()
+			.stream()
+			.map(item -> new ItemBody(item.quoteItemId(), item.presentationId(), item.reference(), item.description(),
+					item.unitsPerBox(), item.boxes(), money(item.pricePerBox()), money(item.lineTotal())))
+			.toList();
+	}
+
+	static UUID orderId(QuoteView view) {
+		return view.order() == null ? null : view.order().orderId();
+	}
+
+	static String orderNumber(QuoteView view) {
+		return view.order() == null ? null : view.order().number();
 	}
 
 	static String status(Quote quote) {

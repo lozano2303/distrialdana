@@ -21,6 +21,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import co.distrialdana.MutableClock;
 import co.distrialdana.TestcontainersConfiguration;
+import co.distrialdana.quotes.OrderDeliveryConfirmed;
+import co.distrialdana.quotes.OrderPlaced;
 import co.distrialdana.quotes.QuoteCancelled;
 import co.distrialdana.quotes.QuotePriced;
 import co.distrialdana.quotes.QuoteReleased;
@@ -172,6 +174,43 @@ class QuotesNoticesTests {
 		assertThat(notices(advisor, "quote_cancelled").getFirst())
 			.containsEntry("body", "Tienda de Ejemplo canceló la cotización COT-2026-000132.")
 			.containsEntry("link_path", "/panel/cotizaciones/" + quoteId);
+	}
+
+	@Test
+	void theAdvisorHearsAboutTheOrderOnceWithHowItIsPaid() {
+		UUID advisor = staff("sales_advisor", agency());
+		UUID cash = UUID.randomUUID();
+		OrderPlaced event = new OrderPlaced(UUID.randomUUID(), UUID.randomUUID(), "PED-2026-000045", cash, advisor,
+				"Tienda de Ejemplo", new BigDecimal("152320.00"), "cash_on_delivery");
+
+		tx.executeWithoutResult(t -> events.publishEvent(event));
+		tx.executeWithoutResult(t -> events.publishEvent(event));
+		tx.executeWithoutResult(t -> events.publishEvent(new OrderPlaced(UUID.randomUUID(), UUID.randomUUID(),
+				"PED-2026-000046", UUID.randomUUID(), advisor, "Tienda de Ejemplo", new BigDecimal("50000.00"),
+				"bank_transfer")));
+
+		await().atMost(Duration.ofSeconds(10))
+			.untilAsserted(() -> assertThat(notices(advisor, "order_placed")).hasSize(2));
+		assertThat(notices(advisor, "order_placed")).extracting(notice -> notice.get("body"))
+			.containsExactlyInAnyOrder("Tienda de Ejemplo confirmó el pedido PED-2026-000045 por $ 152.320, contra entrega.",
+					"Tienda de Ejemplo confirmó el pedido PED-2026-000046 por $ 50.000, pago pendiente.");
+		assertThat(notices(advisor, "order_placed")).extracting(notice -> notice.get("link_path"))
+			.contains("/panel/cotizaciones/" + cash);
+	}
+
+	@Test
+	void theCustomerHearsThatTheAddressWasConfirmed() {
+		UUID customer = UUID.randomUUID();
+		UUID orderId = UUID.randomUUID();
+
+		tx.executeWithoutResult(t -> events.publishEvent(
+				new OrderDeliveryConfirmed(UUID.randomUUID(), orderId, "PED-2026-000047", customer, "Laura")));
+
+		await().atMost(Duration.ofSeconds(10))
+			.untilAsserted(() -> assertThat(notices(customer, "order_delivery_confirmed")).hasSize(1));
+		assertThat(notices(customer, "order_delivery_confirmed").getFirst())
+			.containsEntry("body", "Laura confirmó la dirección de entrega de tu pedido PED-2026-000047.")
+			.containsEntry("link_path", "/pedidos/" + orderId);
 	}
 
 }

@@ -5,12 +5,15 @@ import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
+import co.distrialdana.quotes.OrderDeliveryConfirmed;
+import co.distrialdana.quotes.OrderPlaced;
 import co.distrialdana.quotes.QuoteCancelled;
 import co.distrialdana.quotes.QuotePriced;
 import co.distrialdana.quotes.QuoteReleased;
 import co.distrialdana.quotes.QuoteRequested;
 import co.distrialdana.quotes.QuoteTaken;
 import co.distrialdana.quotes.application.QuoteEvents;
+import co.distrialdana.quotes.domain.Order;
 import co.distrialdana.quotes.domain.Quote;
 
 /** Los eventos del módulo: salen por el Outbox, solo si la transacción se confirma (ADR-002). */
@@ -51,6 +54,18 @@ class ModuleQuoteEvents implements QuoteEvents {
 	public void cancelled(Quote quote, String businessName) {
 		events.publishEvent(new QuoteCancelled(UUID.randomUUID(), quote.quoteId(), quote.number(), businessName,
 				quote.advisorId()));
+	}
+
+	@Override
+	public void ordered(Order order, Quote quote, String businessName) {
+		events.publishEvent(new OrderPlaced(UUID.randomUUID(), order.orderId(), order.number(), quote.quoteId(),
+				quote.advisorId(), businessName, order.total(), order.paymentMethod().code()));
+	}
+
+	@Override
+	public void deliveryConfirmed(Order order, Quote quote, String advisorName) {
+		events.publishEvent(new OrderDeliveryConfirmed(UUID.randomUUID(), order.orderId(), order.number(),
+				quote.requestedBy(), advisorName));
 	}
 
 }
