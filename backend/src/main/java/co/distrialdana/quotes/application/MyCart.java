@@ -27,6 +27,8 @@ import co.distrialdana.quotes.application.CartView.NamedAdjustment;
 import co.distrialdana.quotes.application.QuoteStore.NewItem;
 import co.distrialdana.quotes.domain.Adjustment;
 import co.distrialdana.quotes.domain.Branch;
+import co.distrialdana.quotes.domain.QuoteItem;
+import co.distrialdana.quotes.domain.Quote;
 import co.distrialdana.quotes.domain.Cart;
 import co.distrialdana.quotes.domain.CartLimits;
 import co.distrialdana.quotes.domain.CartRuleBroken;
@@ -193,6 +195,43 @@ public class MyCart {
 		carts.save(cart, clock.instant());
 		watchers.changed(userId, cart.version() + 1);
 		return quote;
+	}
+
+	/**
+	 * Devuelve una cotización abierta al carrito para ajustar las cantidades (HU-QUO-005, 12-ux-ui/quote-adjust.md). Solo
+	 * con el carrito vacío: queda con la sucursal y las cajas de la cotización, apartadas otra vez por el tiempo de la
+	 * reserva, sin soltarlas. Bloquea primero el carrito y después la cotización, como al enviarla. Si algo se rechaza,
+	 * todo queda como estaba.
+	 */
+	@Transactional
+	public CartView returnQuote(UUID userId, UUID quoteId) {
+		limiter.check(CHANGES_PER_USER, userId.toString());
+		Cart cart = carts.lockOrCreate(userId);
+		Quote quote = quotes.lockToReturn(userId, quoteId);
+		if (!cart.isEmpty()) {
+			throw new ApiException(HttpStatus.CONFLICT, "cart_not_empty", "Tu carrito tiene productos",
+					"Envíalo o vacíalo para ajustar esta cotización.");
+		}
+		List<Branch> all = branches.of(userId);
+		requireApproved(all);
+		Branch branch = all.stream()
+			.filter(candidate -> candidate.customerId().equals(quote.customerId()))
+			.findFirst()
+			.orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "branch_cannot_reserve",
+					"Esta sucursal no puede pedir", "Esta sucursal ya no es de tu negocio. Escríbele a tu asesor."));
+		cart.choose(branch);
+		branchThatCanReserve(cart, all);
+		for (QuoteItem item : quote.items()) {
+			try {
+				// Ya cupo al enviarla, y lo que tiene en las demás cotizaciones no cambió
+				cart.put(item.presentationId(), item.boxes(), limits);
+			}
+			catch (CartRuleBroken broken) {
+				throw rejected(broken, 0);
+			}
+		}
+		quotes.returnToCart(userId, quote, cart.cartId(), reservation);
+		return save(userId, cart, Optional.of(branch), List.of());
 	}
 
 	/** Lo del carrito que no está en el catálogo o no tiene apartadas todas sus cajas. */

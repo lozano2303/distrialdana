@@ -123,6 +123,16 @@ public class CartReservations {
 	}
 
 	/**
+	 * Lo que la cotización tenía apartado vuelve al carrito y vence en {@code duration}, como al armarlo (HU-QUO-005).
+	 * Las cajas no se sueltan en ningún momento, así que lo disponible no cambia y no hay nada que avisar.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void moveToCart(UUID quoteId, UUID cartId, Duration duration) {
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+		store.moveToCart(quoteId, cartId, now.plus(duration), now);
+	}
+
+	/**
 	 * La cotización se volvió pedido: sus cajas apartadas pasan a vendidas. Lo disponible no cambia, porque ya no las
 	 * contaba.
 	 */

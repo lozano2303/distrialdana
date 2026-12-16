@@ -39,6 +39,9 @@ public interface ReservationStore {
 	/** Lo del carrito pasa a la cotización: queda en revisión, sin vencimiento. */
 	void moveToReview(UUID cartId, UUID quoteId, Instant now);
 
+	/** Lo de la cotización vuelve al carrito, que vence en {@code expiresAt}. */
+	void moveToCart(UUID quoteId, UUID cartId, Instant expiresAt, Instant now);
+
 	/** Suelta todo lo de la cotización y devuelve qué tenía. */
 	List<StockItem> releaseQuote(UUID quoteId);
 

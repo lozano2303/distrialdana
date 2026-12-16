@@ -33,7 +33,7 @@ class JdbcQuoteStore implements QuoteStore {
 	private static final String COLUMNS = """
 			select q.quote_id, q.quote_number, s.code as status, q.customer_id, q.requested_by, q.agency_id,
 			       q.requested_at, q.advisor_id, q.taken_at, q.priced_at, q.subtotal_amount, q.tax_amount,
-			       q.total_amount, q.tax_rate, q.cancel_reason, q.cancelled_at, q.version, q.next_reminder_at,
+			       q.total_amount, q.tax_rate, q.cancel_reason, q.cancelled_at, q.returned_at, q.version, q.next_reminder_at,
 			       q.reminders_sent, q.review_expires_at, q.offer_reminder_at, q.offer_expires_at
 			from quotes.quote q join quotes.quote_status s on s.quote_status_id = q.quote_status_id
 			""";
@@ -171,6 +171,18 @@ class JdbcQuoteStore implements QuoteStore {
 				new MapSqlParameterSource("quoteId", quoteId).addValue("userId", userId)
 					.addValue("motive", motive == null ? null : motive.name().toLowerCase(Locale.ROOT))
 					.addValue("now", Timestamp.from(now)));
+		addToHistory(quoteId, userId, null, now);
+	}
+
+	@Override
+	public void returnToCart(UUID quoteId, UUID userId, Instant now) {
+		jdbc.update("""
+				update quotes.quote
+				set quote_status_id = (select quote_status_id from quotes.quote_status where code = 'returned_to_cart'),
+				    returned_at = :now, version = version + 1, updated_at = :now,
+				    """ + NO_DEADLINES + """
+				where quote_id = :quoteId""",
+				new MapSqlParameterSource("quoteId", quoteId).addValue("now", Timestamp.from(now)));
 		addToHistory(quoteId, userId, null, now);
 	}
 
@@ -383,7 +395,7 @@ class JdbcQuoteStore implements QuoteStore {
 		return rows.stream()
 			.map(row -> new Quote(row.quoteId(), row.number(), row.status(), row.customerId(), row.requestedBy(),
 					row.agencyId(), row.requestedAt(), row.advisorId(), row.takenAt(), row.pricedAt(), row.amounts(),
-					row.cancelReason(), row.cancelledAt(), items.getOrDefault(row.quoteId(), List.of()),
+					row.cancelReason(), row.cancelledAt(), row.returnedAt(), items.getOrDefault(row.quoteId(), List.of()),
 					row.version(), row.deadlines()))
 			.toList();
 	}
@@ -399,7 +411,8 @@ class JdbcQuoteStore implements QuoteStore {
 				total == null ? null
 						: new Quote.Amounts(rs.getBigDecimal("subtotal_amount"), rs.getBigDecimal("tax_amount"), total,
 								rs.getBigDecimal("tax_rate")),
-				rs.getString("cancel_reason"), instant(rs, "cancelled_at"), List.of(), rs.getLong("version"),
+				rs.getString("cancel_reason"), instant(rs, "cancelled_at"), instant(rs, "returned_at"), List.of(),
+				rs.getLong("version"),
 				new Quote.Deadlines(instant(rs, "next_reminder_at"), rs.getInt("reminders_sent"),
 						instant(rs, "review_expires_at"), instant(rs, "offer_reminder_at"),
 						instant(rs, "offer_expires_at")));

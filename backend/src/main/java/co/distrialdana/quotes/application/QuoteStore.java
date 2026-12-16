@@ -57,6 +57,9 @@ public interface QuoteStore {
 	/** El cliente la cancela. {@code motive} null si no quiso decirlo. */
 	void cancelByCustomer(UUID quoteId, UUID userId, CancelMotive motive, Instant now);
 
+	/** Queda devuelta al carrito, sin plazos (HU-QUO-005). */
+	void returnToCart(UUID quoteId, UUID userId, Instant now);
+
 	// ------------------------------------------------------------------ el personal
 
 	/** Sin revisar el dueño. */

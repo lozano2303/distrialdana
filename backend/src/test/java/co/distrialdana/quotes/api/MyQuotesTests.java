@@ -247,6 +247,19 @@ class MyQuotesTests {
 		return (body == null ? request : request.contentType(MediaType.APPLICATION_JSON).content(body)).exchange();
 	}
 
+	private MvcTestResult returnToCart(Shopper shopper, JsonNode quote) {
+		return mvc.post()
+			.uri(QUOTES + "/" + id(quote) + "/return-to-cart")
+			.header(HttpHeaders.AUTHORIZATION, shopper.token())
+			.exchange();
+	}
+
+	private String statusOf(JsonNode quote) {
+		return jdbc.queryForObject("""
+				select s.code from quotes.quote q join quotes.quote_status s using (quote_status_id)
+				where q.quote_id = ?::uuid""", String.class, id(quote));
+	}
+
 	private static String id(JsonNode quote) {
 		return quote.get("quoteId").asString();
 	}
@@ -543,6 +556,132 @@ class MyQuotesTests {
 		assertThat(reserved(oats, NORTH)).isEqualTo(1);
 	}
 
+	// ------------------------------------------------------------------ ajustar (HU-QUO-005)
+
+	@Test
+	void adjustingPutsTheQuoteBackInTheCartWithItsBoxesStillHeld() {
+		change(HttpMethod.PUT, "/branch", both, "{\"customerId\": \"" + both.branches().getLast() + "\"}");
+		put(both, oats, 2);
+		put(both, soap, 1);
+		JsonNode quote = request(both);
+		clock.advance(Duration.ofHours(1));
+
+		MvcTestResult returned = returnToCart(both, quote);
+
+		JsonNode cart = read(returned);
+		assertThat(returned.getResponse().getHeader(HttpHeaders.ETAG))
+			.isEqualTo(get(both).getResponse().getHeader(HttpHeaders.ETAG));
+		assertThat(cart.get("branch").get("customerId").asString()).isEqualTo(both.branches().getLast().toString());
+		assertThat(item(cart, oats).get("boxes").asInt()).isEqualTo(2);
+		assertThat(item(cart, oats).get("status").asString()).isEqualTo("reserved");
+		assertThat(item(cart, soap).get("boxes").asInt()).isEqualTo(1);
+		assertThat(cart.get("totalBoxes").asInt()).isEqualTo(3);
+		assertThat(Instant.parse(cart.get("reservationExpiresAt").asString()))
+			.isEqualTo(clock.instant().plus(Duration.ofMinutes(5)).truncatedTo(java.time.temporal.ChronoUnit.MICROS));
+		// Las cajas nunca se soltaron: pasaron del estado en revisión al carrito
+		assertThat(reserved(oats, SOUTH)).isEqualTo(2);
+		assertThat(jdbc.queryForObject("""
+				select count(*) from catalog.stock_reservation
+				where quote_id is null and status = 'in_cart' and cart_id is not null and presentation_id in (?, ?)""",
+				Integer.class, oats, soap)).isEqualTo(2);
+
+		JsonNode seen = read(quotes(both, "/" + id(quote)));
+		assertThat(seen.get("status").asString()).isEqualTo("returned_to_cart");
+		assertThat(Instant.parse(seen.get("returnedAt").asString())).isEqualTo(clock.instant());
+		assertThat(seen.get("cancelReason").isNull()).isTrue();
+		assertThat(seen.get("reviewExpiresAt").isNull()).isTrue();
+		assertThat(jdbc.queryForObject("""
+				select count(*) from quotes.quote where quote_id = ?::uuid and next_reminder_at is null
+				  and review_expires_at is null and offer_reminder_at is null and offer_expires_at is null""",
+				Integer.class, id(quote))).isEqualTo(1);
+		assertThat(jdbc.queryForList("""
+				select s.code from quotes.quote_status_history h join quotes.quote_status s using (quote_status_id)
+				where h.quote_id = ?::uuid and h.changed_by = ? order by h.quote_status_history_id""", String.class,
+				id(quote), both.userId()))
+			.containsExactly("in_review", "returned_to_cart");
+
+		// Desde ahí es un carrito como cualquiera: cambia las cajas y la envía de nuevo, con otro número
+		read(put(both, oats, 1));
+		JsonNode again = request(both);
+		assertThat(again.get("quoteNumber").asString()).isNotEqualTo(quote.get("quoteNumber").asString());
+		assertThat(reserved(oats, SOUTH)).isEqualTo(1);
+	}
+
+	@Test
+	void aPricedQuoteCanBeAdjustedAndItCountsNeitherAsACancellationNorAsOpen() {
+		JsonNode quote = request(single, oats, 1);
+		request(single, soap, 1);
+		setStatus(quote, "priced");
+
+		read(returnToCart(single, quote));
+
+		JsonNode cart = read(get(single));
+		assertThat(cart.get("cancellationsLeftToday").asInt()).isEqualTo(3);
+		assertThat(cart.get("submitBlockedBy").isNull()).isTrue();
+		assertThat(statusOf(quote)).isEqualTo("returned_to_cart");
+		request(single);
+	}
+
+	@Test
+	void onlyAnOpenQuoteOfMineCanBeAdjusted() {
+		JsonNode quote = request(single, oats, 1);
+		assertThat(returnToCart(both, quote)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(mvc.post().uri(QUOTES + "/" + id(quote) + "/return-to-cart")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(mvc.post()
+			.uri(QUOTES + "/" + id(quote) + "/return-to-cart")
+			.header(HttpHeaders.AUTHORIZATION, token(UUID.randomUUID(), "sales_advisor"))).hasStatus(HttpStatus.FORBIDDEN);
+
+		for (String status : List.of("ordered", "cancelled", "returned_to_cart")) {
+			setStatus(quote, status);
+			MvcTestResult rejected = returnToCart(single, quote);
+			assertProblem(rejected, HttpStatus.CONFLICT, "quote_closed");
+			assertThat(rejected).bodyJson().extractingPath("$.quoteStatus").isEqualTo(status);
+		}
+		assertThat(read(get(single)).get("items").size()).isZero();
+		assertThat(reserved(oats, NORTH)).isEqualTo(1);
+	}
+
+	@Test
+	void onlyAnEmptyCartTakesTheQuoteBack() {
+		JsonNode quote = request(single, oats, 1);
+		read(put(single, soap, 2));
+
+		assertProblem(returnToCart(single, quote), HttpStatus.CONFLICT, "cart_not_empty");
+
+		assertThat(statusOf(quote)).isEqualTo("in_review");
+		JsonNode cart = read(get(single));
+		assertThat(cart.get("items").size()).isEqualTo(1);
+		assertThat(item(cart, soap).get("boxes").asInt()).isEqualTo(2);
+		assertThat(reserved(oats, NORTH)).isEqualTo(1);
+	}
+
+	@Test
+	void aBranchThatCannotReserveCannotTakeTheQuoteBack() {
+		JsonNode quote = request(single, oats, 1);
+		jdbc.update("update customers.customer set is_active = false, deactivated_at = now() where customer_id = ?",
+				single.branches().getFirst());
+
+		assertProblem(returnToCart(single, quote), HttpStatus.CONFLICT, "branch_cannot_reserve");
+
+		assertThat(statusOf(quote)).isEqualTo("in_review");
+		assertThat(reserved(oats, NORTH)).isEqualTo(1);
+		// Puede cancelarla
+		assertThat(cancel(single, quote, null)).hasStatusOk();
+	}
+
+	@Test
+	void aProductThatLeftTheCatalogComesBackUnavailable() {
+		put(single, oats, 1);
+		JsonNode quote = request(single, soap, 2);
+		jdbc.update("update catalog.presentation set is_active = false where presentation_id = ?", soap);
+
+		JsonNode cart = read(returnToCart(single, quote));
+
+		assertThat(item(cart, soap).get("status").asString()).isEqualTo("unavailable");
+		assertThat(item(cart, oats).get("status").asString()).isEqualTo("reserved");
+		assertProblem(submit(single), HttpStatus.CONFLICT, "cart_not_available");
+	}
+
 	// ------------------------------------------------------------------ a la vez
 
 	@Test
@@ -580,6 +719,30 @@ class MyQuotesTests {
 			.containsExactlyInAnyOrder(200, 409);
 		assertThat(read(get(single)).get("cancellationsLeftToday").asInt()).isEqualTo(2);
 		assertThat(reserved(oats, NORTH)).isZero();
+	}
+
+	@Test
+	void adjustingTwiceAtOnceFillsTheCartOnce() throws Exception {
+		JsonNode quote = request(single, oats, 2);
+		Callable<MvcTestResult> click = () -> returnToCart(single, quote);
+
+		assertThat(atTheSameTime(List.of(click, click)).stream().map(r -> r.getResponse().getStatus()))
+			.containsExactlyInAnyOrder(200, 409);
+		assertThat(item(read(get(single)), oats).get("boxes").asInt()).isEqualTo(2);
+		assertThat(reserved(oats, NORTH)).isEqualTo(2);
+	}
+
+	@Test
+	void adjustingAndCancellingAtOnceDoOnlyOne() throws Exception {
+		JsonNode quote = request(single, oats, 2);
+
+		List<MvcTestResult> results = atTheSameTime(
+				List.of(() -> returnToCart(single, quote), () -> cancel(single, quote, null)));
+
+		assertThat(results.stream().map(r -> r.getResponse().getStatus())).containsExactlyInAnyOrder(200, 409);
+		boolean adjusted = statusOf(quote).equals("returned_to_cart");
+		assertThat(read(get(single)).get("items").size()).isEqualTo(adjusted ? 1 : 0);
+		assertThat(reserved(oats, NORTH)).isEqualTo(adjusted ? 2 : 0);
 	}
 
 	private static List<MvcTestResult> atTheSameTime(List<Callable<MvcTestResult>> calls) throws Exception {

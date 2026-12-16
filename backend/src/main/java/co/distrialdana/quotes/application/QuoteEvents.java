@@ -23,6 +23,9 @@ public interface QuoteEvents {
 	/** El cliente la canceló. */
 	void cancelled(Quote quote, String businessName);
 
+	/** El cliente la devolvió a su carrito para ajustar las cantidades. */
+	void returnedToCart(Quote quote, String businessName);
+
 	/** El cliente la confirmó como pedido. */
 	void ordered(Order order, Quote quote, String businessName);
 

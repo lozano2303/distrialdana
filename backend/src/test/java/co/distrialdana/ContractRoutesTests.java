@@ -39,7 +39,6 @@ class ContractRoutesTests {
 	private static final String ORDERS = "v0.6: el ciclo del pedido (HU-QUO-009 a 012)";
 
 	private static final Map<String, String> NOT_BUILT_YET = Map.ofEntries(
-			Map.entry("POST /api/v1/quotes/quotes/{}/return-to-cart", QUOTES),
 			Map.entry("GET /api/v1/quotes/quotes/{}/messages", QUOTES),
 			Map.entry("POST /api/v1/quotes/quotes/{}/messages", QUOTES),
 			Map.entry("POST /api/v1/quotes/quotes/{}/messages/read", QUOTES),

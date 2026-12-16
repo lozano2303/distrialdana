@@ -39,6 +39,11 @@ class CatalogStock implements Stock {
 	}
 
 	@Override
+	public void moveToCart(UUID quoteId, UUID cartId, Duration duration) {
+		stock.moveToCart(quoteId, cartId, duration);
+	}
+
+	@Override
 	public void moveToReview(UUID cartId, UUID quoteId) {
 		stock.moveToReview(cartId, quoteId);
 	}

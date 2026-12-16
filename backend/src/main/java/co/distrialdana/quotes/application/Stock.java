@@ -32,6 +32,9 @@ public interface Stock {
 
 	void releaseQuote(UUID quoteId);
 
+	/** Lo de la cotización vuelve al carrito: sigue apartado y vence en {@code duration}, como al armarlo (HU-QUO-005). */
+	void moveToCart(UUID quoteId, UUID cartId, Duration duration);
+
 	/** La cotización se volvió pedido: sus cajas apartadas salen del stock. */
 	void sellQuote(UUID quoteId);
 

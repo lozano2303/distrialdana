@@ -1,6 +1,7 @@
 package co.distrialdana.quotes.application;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -105,12 +106,7 @@ public class MyQuotes {
 	 */
 	@Transactional
 	public QuoteView cancel(UUID userId, UUID quoteId, CancelMotive motive) {
-		Quote quote = quotes.lock(userId, quoteId).orElseThrow(MyQuotes::notFound);
-		if (!quote.status().isOpen()) {
-			throw new ApiException(HttpStatus.CONFLICT, "quote_closed", "La cotización ya terminó",
-					"Esta cotización ya no se puede cancelar.")
-				.with("quoteStatus", quote.status().name().toLowerCase(Locale.ROOT));
-		}
+		Quote quote = lockOpen(userId, quoteId, "Esta cotización ya no se puede cancelar.");
 		quotes.cancelByCustomer(quoteId, userId, motive, clock.instant());
 		stock.releaseQuote(quoteId);
 		QuoteView cancelled = views.of(quotes.find(userId, quoteId).orElseThrow());
@@ -118,6 +114,38 @@ public class MyQuotes {
 		watchers.changed(cancelled.quote(), QuoteChange.CANCELLED,
 				quote.advisorId() == null && quote.status() == QuoteStatus.IN_REVIEW);
 		return cancelled;
+	}
+
+	/**
+	 * La bloquea para devolverla al carrito (HU-QUO-005), si sigue abierta. Quien llama ya tiene bloqueado el carrito: el
+	 * mismo orden que al enviarla.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Quote lockToReturn(UUID userId, UUID quoteId) {
+		return lockOpen(userId, quoteId, "Esta cotización ya no se puede ajustar.");
+	}
+
+	/**
+	 * Queda devuelta al carrito, sin plazos, y sus cajas pasan apartadas al carrito por {@code reservation}. No cuenta
+	 * como cancelación. Si un asesor la había tomado, le llega el aviso.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void returnToCart(UUID userId, Quote quote, UUID cartId, Duration reservation) {
+		quotes.returnToCart(quote.quoteId(), userId, clock.instant());
+		stock.moveToCart(quote.quoteId(), cartId, reservation);
+		QuoteView returned = views.of(quotes.find(userId, quote.quoteId()).orElseThrow());
+		events.returnedToCart(returned.quote(), returned.branch().businessName());
+		watchers.changed(returned.quote(), QuoteChange.RETURNED_TO_CART,
+				quote.advisorId() == null && quote.status() == QuoteStatus.IN_REVIEW);
+	}
+
+	private Quote lockOpen(UUID userId, UUID quoteId, String detail) {
+		Quote quote = quotes.lock(userId, quoteId).orElseThrow(MyQuotes::notFound);
+		if (!quote.status().isOpen()) {
+			throw new ApiException(HttpStatus.CONFLICT, "quote_closed", "La cotización ya terminó", detail)
+				.with("quoteStatus", quote.status().name().toLowerCase(Locale.ROOT));
+		}
+		return quote;
 	}
 
 	private static ApiException notFound() {
