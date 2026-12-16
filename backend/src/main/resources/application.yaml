@@ -108,6 +108,9 @@ distrialdana:
     max-cancellations-per-day: 3
     # Un solo porcentaje de IVA para todos los productos (12-ux-ui/quote-pricing.md): por confirmar (Q-014)
     tax-rate: 19.00
+    deadlines:
+      # Cada cuánto el worker pone, recuerda y vence los plazos en horario laboral (12-ux-ui/quote-deadlines.md)
+      every: 1m
   payments:
     # La pasarela de prueba, CapySoft Payment Sandbox (ADR-007, 10-devops/environments.md)
     sandbox:

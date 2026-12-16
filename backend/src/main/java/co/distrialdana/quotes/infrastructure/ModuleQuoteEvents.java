@@ -1,5 +1,6 @@
 package co.distrialdana.quotes.infrastructure;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import org.springframework.context.ApplicationEventPublisher;
@@ -9,9 +10,13 @@ import co.distrialdana.quotes.OrderDeliveryConfirmed;
 import co.distrialdana.quotes.OrderPaid;
 import co.distrialdana.quotes.OrderPlaced;
 import co.distrialdana.quotes.QuoteCancelled;
+import co.distrialdana.quotes.QuoteOfferExpired;
+import co.distrialdana.quotes.QuoteOfferOverdue;
 import co.distrialdana.quotes.QuotePriced;
 import co.distrialdana.quotes.QuoteReleased;
 import co.distrialdana.quotes.QuoteRequested;
+import co.distrialdana.quotes.QuoteReviewExpired;
+import co.distrialdana.quotes.QuoteReviewOverdue;
 import co.distrialdana.quotes.QuoteTaken;
 import co.distrialdana.quotes.application.QuoteEvents;
 import co.distrialdana.quotes.domain.Order;
@@ -73,6 +78,31 @@ class ModuleQuoteEvents implements QuoteEvents {
 	public void deliveryConfirmed(Order order, Quote quote, String advisorName) {
 		events.publishEvent(new OrderDeliveryConfirmed(UUID.randomUUID(), order.orderId(), order.number(),
 				quote.requestedBy(), advisorName));
+	}
+
+	@Override
+	public void reviewOverdue(Quote quote, String businessName, int reminder, Instant remindedAt) {
+		events.publishEvent(new QuoteReviewOverdue(UUID.randomUUID(), quote.quoteId(), quote.number(),
+				quote.agencyId(), businessName, quote.advisorId(), reminder, remindedAt,
+				quote.deadlines().reviewExpiresAt()));
+	}
+
+	@Override
+	public void reviewExpired(Quote quote, String businessName) {
+		events.publishEvent(new QuoteReviewExpired(UUID.randomUUID(), quote.quoteId(), quote.number(), businessName,
+				quote.advisorId(), quote.requestedBy()));
+	}
+
+	@Override
+	public void offerOverdue(Quote quote, Instant remindedAt) {
+		events.publishEvent(new QuoteOfferOverdue(UUID.randomUUID(), quote.quoteId(), quote.number(),
+				quote.requestedBy(), remindedAt, quote.deadlines().offerExpiresAt()));
+	}
+
+	@Override
+	public void offerExpired(Quote quote, String businessName) {
+		events.publishEvent(new QuoteOfferExpired(UUID.randomUUID(), quote.quoteId(), quote.number(), businessName,
+				quote.advisorId(), quote.requestedBy()));
 	}
 
 }

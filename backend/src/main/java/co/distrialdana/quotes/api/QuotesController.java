@@ -95,13 +95,14 @@ class QuotesController {
 
 	record SummaryBody(UUID quoteId, String quoteNumber, String status, QuoteBody.BranchBody branch, int totalBoxes,
 			int totalItems, int agencyId, String customerName, String totalAmount, UUID orderId, String orderNumber,
-			Instant requestedAt) {
+			Instant requestedAt, Instant reviewExpiresAt, Instant offerExpiresAt) {
 
 		static SummaryBody of(QuoteView view) {
 			return new SummaryBody(view.quote().quoteId(), view.quote().number(), QuoteBody.status(view.quote()),
 					QuoteBody.BranchBody.of(view), view.quote().totalBoxes(), view.quote().items().size(),
 					view.quote().agencyId(), view.branch().businessName(), QuoteBody.total(view.quote()),
-					QuoteBody.orderId(view), QuoteBody.orderNumber(view), view.quote().requestedAt());
+					QuoteBody.orderId(view), QuoteBody.orderNumber(view), view.quote().requestedAt(),
+					view.quote().deadlines().reviewExpiresAt(), view.quote().deadlines().offerExpiresAt());
 		}
 
 	}

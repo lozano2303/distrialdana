@@ -49,7 +49,10 @@ public class MyQuotes {
 
 	private final QuoteLimits limits;
 
+	private final QuoteDeadlines deadlines;
+
 	MyQuotes(QuoteStore quotes, QuoteViews views, Stock stock, QuoteEvents events, QuoteWatchers watchers, Clock clock,
+			QuoteDeadlines deadlines,
 			@Value("${distrialdana.quotes.max-open}") int maxOpen,
 			@Value("${distrialdana.quotes.max-cancellations-per-day}") int maxCancellations) {
 		this.quotes = quotes;
@@ -59,6 +62,7 @@ public class MyQuotes {
 		this.watchers = watchers;
 		this.clock = clock;
 		this.limits = new QuoteLimits(maxOpen, maxCancellations);
+		this.deadlines = deadlines;
 	}
 
 	public QuoteLimits limits() {
@@ -76,8 +80,8 @@ public class MyQuotes {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public QuoteView create(UUID userId, UUID cartId, Branch branch, List<NewItem> items) {
 		Instant now = clock.instant();
-		Quote quote = quotes.create(userId, branch.customerId(), branch.agencyId(), items,
-				now.atZone(COLOMBIA).getYear(), now);
+		Quote quote = deadlines.startReview(quotes.create(userId, branch.customerId(), branch.agencyId(), items,
+				now.atZone(COLOMBIA).getYear(), now), now);
 		stock.moveToReview(cartId, quote.quoteId());
 		QuoteView view = views.of(quote);
 		events.requested(quote, view.branch().businessName());

@@ -2,6 +2,7 @@ package co.distrialdana.quotes.application;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.OptionalInt;
@@ -43,16 +44,19 @@ public class AdvisorQuotes {
 
 	private final Clock clock;
 
+	private final QuoteDeadlines deadlines;
+
 	private final BigDecimal taxRate;
 
 	AdvisorQuotes(QuoteStore quotes, QuoteViews views, Advisors advisors, QuoteEvents events, QuoteWatchers watchers,
-			Clock clock, @Value("${distrialdana.quotes.tax-rate}") BigDecimal taxRate) {
+			Clock clock, QuoteDeadlines deadlines, @Value("${distrialdana.quotes.tax-rate}") BigDecimal taxRate) {
 		this.quotes = quotes;
 		this.views = views;
 		this.advisors = advisors;
 		this.events = events;
 		this.watchers = watchers;
 		this.clock = clock;
+		this.deadlines = deadlines;
 		this.taxRate = taxRate;
 	}
 
@@ -144,7 +148,9 @@ public class AdvisorQuotes {
 		catch (PricesRejected rejected) {
 			throw invalidPrices(rejected.getMessage());
 		}
-		quotes.price(quoteId, advisorId, priced, clock.instant());
+		Instant now = clock.instant();
+		quotes.price(quoteId, advisorId, priced, now);
+		deadlines.startOffer(quote, now);
 		Quote done = quotes.findAny(quoteId).orElseThrow();
 		events.priced(done);
 		watchers.changed(done, QuoteChange.PRICED, false);
