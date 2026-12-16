@@ -41,6 +41,11 @@ export function QuotesPage() {
                 <span className={`${styles.status} ${styles[quote.status]}`}>{STATUS_TEXT[quote.status]}</span>
                 {quote.totalAmount && <strong className={styles.rowTotal}>{formatPesos(quote.totalAmount)}</strong>}
               </span>
+              {quote.orderId && quote.orderNumber && (
+                <span className={styles.rowDetail}>
+                  Pedido <Link to={`/pedidos/${quote.orderId}`}>{quote.orderNumber}</Link>
+                </span>
+              )}
               <span className={styles.rowDetail}>{`${boxesText(quote.totalBoxes)} · ${branchText(quote)}`}</span>
             </li>
           ))}

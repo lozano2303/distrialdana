@@ -63,7 +63,7 @@ describe("Lo que ve el cliente (P4)", () => {
     expect(totals).toHaveTextContent("Subtotal$ 128.000");
     expect(totals).toHaveTextContent("IVA 19 %$ 24.320");
     expect(totals).toHaveTextContent("Total$ 152.320");
-    expect(screen.getByText("Pronto podrás confirmarla aquí. Si la necesitas ya, escríbele a tu asesor.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Confirmar como pedido" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancelar solicitud" })).toBeInTheDocument();
   });
 

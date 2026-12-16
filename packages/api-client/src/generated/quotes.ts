@@ -294,7 +294,11 @@ export interface paths {
         put?: never;
         /**
          * Confirmar la cotización como pedido
-         * @description Solo una cotización cotizada. Descuenta el stock y crea el pedido. Un pedido por cotización.
+         * @description Solo el cliente de la cuenta, sin suspensión, y solo una cotización cotizada. Crea el pedido con los
+         *     montos de la cotización, descuenta del stock las cajas reservadas y deja la cotización en ordered, en
+         *     una sola transacción. Un pedido por cotización: si se confirma dos veces, la segunda recibe 409 con el
+         *     pedido que ya existe. Con bank_transfer el pedido queda esperando el pago (startOrderPayment)
+         *     (12-ux-ui/quote-confirm.md#c1-confirmar).
          */
         post: operations["confirmQuote"];
         delete?: never;
@@ -371,7 +375,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Ver un pedido */
+        /**
+         * Ver un pedido
+         * @description El cliente del pedido, el asesor que cotizó la cotización y el administrador. Es el recibo del cliente
+         *     (12-ux-ui/quote-confirm.md#c2-el-recibo).
+         */
         get: operations["getOrder"];
         put?: never;
         post?: never;
@@ -431,7 +439,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirmar la otra dirección de entrega */
+        /**
+         * Confirmar la otra dirección de entrega
+         * @description Solo el asesor que cotizó la cotización, después de hablar con el cliente. Confirmarla otra vez no
+         *     cambia nada (12-ux-ui/quote-confirm.md#c4-lo-que-ve-el-asesor).
+         */
         post: operations["confirmDeliveryAddress"];
         delete?: never;
         options?: never;
@@ -489,8 +501,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Iniciar el pago en línea de un pedido
-         * @description Devuelve la dirección de la pasarela. En pruebas, CapySoft Payment Sandbox (ADR-007).
+         * Pagar un pedido por transferencia
+         * @description Solo el cliente del pedido, con bank_transfer y sin un pago aprobado. Crea el pago en la pasarela por el
+         *     total, en COP y por PSE, y devuelve la dirección de su página de pago. En pruebas, CapySoft Payment Sandbox
+         *     (ADR-007). Si hay un intento pendiente, primero lo cancela en la pasarela; si la pasarela ya lo está
+         *     procesando, responde payment_in_progress. Si la pasarela no responde, no se guarda nada
+         *     (12-ux-ui/quote-confirm.md#c3-pagar-por-transferencia).
          */
         post: operations["startOrderPayment"];
         delete?: never;
@@ -510,7 +526,11 @@ export interface paths {
         put?: never;
         /**
          * Aviso de la pasarela de pagos
-         * @description Público, pero solo acepta avisos con la firma válida de la pasarela. La referencia es única.
+         * @description Público, pero solo acepta avisos con la firma válida: X-Signature es el HMAC-SHA256 en hexadecimal del
+         *     cuerpo crudo con el secreto compartido, y se compara en tiempo constante. Un eventId repetido, un aviso
+         *     más viejo que el último aplicado del mismo pago (sequence menor) o un paymentId que no conoce se guardan
+         *     y se responden 204 sin cambiar nada. Si el monto no es el del pedido, el pago no se aprueba y se registra
+         *     el error. La pasarela reintenta lo que no reciba 2xx (12-ux-ui/quote-confirm.md#cómo-se-confirma-y-se-cobra-sin-equivocarse).
          */
         post: operations["receivePaymentWebhook"];
         delete?: never;
@@ -526,7 +546,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Formas de pago activas */
+        /**
+         * Formas de pago activas
+         * @description Contra entrega y transferencia (Q-013): cash_on_delivery y bank_transfer, que es en línea.
+         */
         get: operations["listPaymentMethods"];
         put?: never;
         post?: never;
@@ -665,6 +688,10 @@ export interface components {
             /** @description El nombre del negocio. */
             customerName?: string;
             totalAmount?: components["schemas"]["Money"] | null;
+            /** @description El pedido, cuando la cotización ya es pedido. Null si no. */
+            orderId?: components["schemas"]["Uuid"] | null;
+            /** @example PED-2026-000045 */
+            orderNumber?: string | null;
             requestedAt: components["schemas"]["Timestamp"];
         };
         Quote: components["schemas"]["QuoteSummary"] & {
@@ -675,7 +702,7 @@ export interface components {
             offerExpiresAt?: components["schemas"]["Timestamp"] | null;
             subtotalAmount?: components["schemas"]["Money"] | null;
             taxAmount?: components["schemas"]["Money"] | null;
-            /** @description El porcentaje de IVA con que se cotizó, por ejemplo 19.00. Null mientras no tiene precios. */
+            /** @description El porcentaje de IVA con que se cotizó, por ejemplo 19.00. En revisión, el que se usará si se cotiza ahora, para que la web calcule mientras el asesor escribe. Null si terminó sin precios. */
             taxRate?: string | null;
             pricedAt?: components["schemas"]["Timestamp"] | null;
             cancelReason?: string | null;
@@ -695,13 +722,21 @@ export interface components {
             }[];
         };
         ConfirmQuote: {
-            /** @example cash_on_delivery */
-            paymentMethod: string;
-            /** @enum {string} */
+            /**
+             * @description Un code activo de listPaymentMethods.
+             * @enum {string}
+             */
+            paymentMethod: "cash_on_delivery" | "bank_transfer";
+            /**
+             * @description registered_address = la sucursal de la cotización.
+             * @enum {string}
+             */
             deliveryType: "registered_address" | "other_address";
-            /** @description Obligatoria con other_address. Dato personal. */
+            /** @description Obligatoria con other_address; se ignora con registered_address. Dato personal. */
             deliveryAddress?: string;
+            /** @description Obligatorio con other_address: un municipio que atiende la agencia de la cotización. */
             deliveryMunicipalityId?: number;
+            /** @description Opcional, solo con other_address. */
             deliveryNote?: string;
         };
         Message: {
@@ -718,22 +753,89 @@ export interface components {
             /** @example PED-2026-000045 */
             orderNumber: string;
             quoteId: components["schemas"]["Uuid"];
+            /** @example COT-2026-000124 */
+            quoteNumber: string;
             status: components["schemas"]["OrderStatus"];
-            paymentMethod: string;
+            /** @description El nombre del negocio. */
+            customerName: string;
+            /** @description La sucursal de la cotización. */
+            branch: {
+                customerId: components["schemas"]["Uuid"];
+                address: string;
+                municipalityName: string;
+            };
+            /** @description Solo el nombre del asesor que la cotizó, sin apellido. */
+            advisorName: string;
+            /** @enum {string} */
+            paymentMethod: "cash_on_delivery" | "bank_transfer";
+            payment: components["schemas"]["OrderPayment"];
             /** @enum {string} */
             deliveryType: "registered_address" | "other_address";
+            /** @description Solo con other_address. */
             deliveryAddress?: string | null;
-            deliveryConfirmed?: boolean;
+            /** @description Solo con other_address. */
+            deliveryMunicipalityName?: string | null;
+            deliveryNote?: string | null;
+            /** @description true con registered_address; con other_address, cuando el asesor la confirma. */
+            deliveryConfirmed: boolean;
+            deliveryConfirmedAt?: components["schemas"]["Timestamp"] | null;
             subtotalAmount: components["schemas"]["Money"];
             taxAmount: components["schemas"]["Money"];
+            /** @description El porcentaje de IVA de la cotización. */
+            taxRate: string;
             totalAmount: components["schemas"]["Money"];
+            /** @description Los renglones de la cotización, con sus precios. */
+            items: {
+                quoteItemId: number;
+                presentationId: components["schemas"]["Uuid"];
+                reference: string;
+                description: string;
+                unitsPerBox: number;
+                boxes: number;
+                pricePerBox: components["schemas"]["Money"];
+                lineTotal: components["schemas"]["Money"];
+            }[];
             rejectionReason?: string | null;
             history?: {
                 status: components["schemas"]["OrderStatus"];
                 note?: string | null;
                 createdAt: components["schemas"]["Timestamp"];
             }[];
+            /** @description Cuándo se confirmó. */
             createdAt: components["schemas"]["Timestamp"];
+        };
+        OrderPayment: {
+            /**
+             * @description on_delivery: contra entrega. awaiting: transferencia sin pago aprobado. paid: tiene un pago aprobado.
+             * @enum {string}
+             */
+            state: "on_delivery" | "awaiting" | "paid";
+            /**
+             * @description El último intento en la pasarela; con él la web dice qué pasó. Null si no hay intentos.
+             * @enum {string|null}
+             */
+            lastAttemptStatus: "pending" | "approved" | "declined" | "failed" | "cancelled" | "refunded" | null;
+            paidAt: components["schemas"]["Timestamp"] | null;
+        };
+        /** @description El aviso de CapySoft Payment Sandbox 1.1 o posterior. Se acepta con campos de más. */
+        PaymentWebhook: {
+            /**
+             * Format: uuid
+             * @description Único por aviso: con él se descartan los repetidos.
+             */
+            eventId: string;
+            /** @example payment.approved */
+            event: string;
+            paymentId: string;
+            /** @description Consecutivo del aviso dentro del pago. */
+            sequence: number;
+            /** @enum {string} */
+            status: "PENDING" | "PROCESSING" | "APPROVED" | "DECLINED" | "FAILED" | "CANCELLED" | "REFUNDED";
+            amount: number;
+            /** @example COP */
+            currency: string;
+            /** Format: date-time */
+            timestamp: string;
         };
         CancellationRequest: {
             requestId: number;
@@ -1476,14 +1578,41 @@ export interface operations {
             201: {
                 headers: {
                     Location: components["headers"]["Location"];
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Order"];
                 };
             };
-            409: components["responses"]["Conflict"];
-            422: components["responses"]["UnprocessableEntity"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description quote_not_priced. No está cotizada: quoteStatus dice en qué quedó y, si ya es pedido, orderId dice cuál. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        quoteStatus?: components["schemas"]["QuoteStatus"];
+                        orderId?: components["schemas"]["Uuid"];
+                    };
+                };
+            };
+            /**
+             * @description invalid_payment_method (no existe o no está activa) o invalid_delivery (otra dirección sin dirección o
+             *     sin municipio, o un municipio que la agencia no atiende); detail dice cuál.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listQuoteMessages: {
@@ -1609,7 +1738,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description El pedido con su historial de estados. */
+            /** @description El pedido con su pago, sus renglones y su historial de estados. */
             200: {
                 headers: {
                     ETag: components["headers"]["ETag"];
@@ -1619,6 +1748,9 @@ export interface operations {
                     "application/json": components["schemas"]["Order"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -1695,13 +1827,28 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Dirección confirmada. */
-            204: {
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description not_other_address. El pedido va a la dirección registrada; no hay nada que confirmar. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
             };
-            409: components["responses"]["Conflict"];
         };
     };
     requestOrderCancellation: {
@@ -1782,31 +1929,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        paymentId: number;
-                        /** Format: uri */
+                        /** @description El identificador que da la pasarela. */
+                        paymentId: string;
+                        /**
+                         * Format: uri
+                         * @description La página de pago de la pasarela.
+                         */
                         redirectUrl: string;
                     };
                 };
             };
-            409: components["responses"]["Conflict"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /**
+             * @description order_already_paid (ya tiene un pago aprobado), payment_in_progress (la pasarela está procesando un
+             *     intento) o not_an_online_payment (el pedido es contra entrega).
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description payment_gateway_unavailable. La pasarela no respondió o respondió con error; se puede intentar otra vez. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     receivePaymentWebhook: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-Signature": string;
+            };
             path: {
-                gateway: string;
+                gateway: "capysoft_sandbox";
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": components["schemas"]["PaymentWebhook"];
             };
         };
         responses: {
-            /** @description Aviso recibido. */
+            /** @description Aviso recibido: aplicado, repetido o viejo. */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1815,6 +1992,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     listPaymentMethods: {
@@ -1826,7 +2004,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Formas de pago (por confirmar con la gerencia). */
+            /** @description Formas de pago activas. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1838,6 +2016,7 @@ export interface operations {
                             code: string;
                             /** @example Contra entrega */
                             name: string;
+                            /** @description true = se paga en línea con la pasarela. */
                             isOnline: boolean;
                         }[];
                     };

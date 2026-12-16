@@ -8,10 +8,12 @@ import { Alert, Button, ProblemAlert } from "../../components/ui";
 import { usePageMeta } from "../../layout/usePageMeta";
 import { branchText, formatMoment, formatPesos, taxOf, type Quote } from "../../quotes/queries";
 import { QuoteLines, SavedTotals, Totals } from "../../quotes/QuoteParts";
+import { orderKeys } from "../../quotes/orders";
 import { useLiveQuote } from "../../quotes/useLiveQuote";
 import { useSession } from "../../session/SessionProvider";
 import { canTakeQuotes } from "../access";
 import type { DeskState, TakenState } from "./DeskPage";
+import { DeskOrder } from "./DeskOrder";
 import { parsePesos, priceError } from "./prices";
 import { boxesAndProducts, conflictText, DESK_STATUS, deskKeys, deskQuoteQuery, mineQuery, store } from "./queries";
 import styles from "./Desk.module.css";
@@ -20,7 +22,8 @@ const LIST = "/panel/cotizaciones";
 
 /**
  * Una cotización en el panel (12-ux-ui/quote-pricing.md, P2 y P3). Antes de tomarla ya muestra el cliente, la sucursal y
- * los productos. Quien la tomó le pone precios o la devuelve a pendientes; los demás solo la ven.
+ * los productos. Quien la tomó le pone precios o la devuelve a pendientes; los demás solo la ven. Ya pedido, muestra el
+ * pedido (12-ux-ui/quote-confirm.md, C4), que cambia solo cuando se paga.
  */
 export function DeskQuotePage() {
   const { quoteId = "" } = useParams();
@@ -40,7 +43,12 @@ export function DeskQuotePage() {
 
   const data = quote.data?.quote;
   const takenByMe = takes && data?.advisorName != null && (justTaken || (mine.data?.items.some((q) => q.quoteId === quoteId) ?? false));
-  useLiveQuote(quoteId, [deskKeys.one(quoteId)], takenByMe && data?.status === "in_review");
+  const orderId = data?.orderId ?? null;
+  useLiveQuote(
+    quoteId,
+    orderId ? [deskKeys.one(quoteId), orderKeys.one(orderId)] : [deskKeys.one(quoteId)],
+    takenByMe && (data?.status === "in_review" || data?.status === "ordered"),
+  );
 
   if (quote.error) {
     const problem = problemOf(quote.error);
@@ -122,6 +130,7 @@ export function DeskQuotePage() {
         />
       ) : (
         <>
+          {orderId && <DeskOrder orderId={orderId} mine={takenByMe} />}
           <QuoteLines quote={data} references />
           <SavedTotals quote={data} />
           {takes && data.status === "in_review" && !data.advisorName && (
