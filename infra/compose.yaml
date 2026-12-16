@@ -134,7 +134,7 @@ services:
 
   # Atrapa los correos en local: nada sale a internet. Se ven en http://localhost:8025
   mailpit:
-    image: axllent/mailpit:v1.34.1
+    image: axllent/mailpit:v1.35.0
     # Vuelve sola si se cae o si se reinicia Docker (hallazgo F-02 de las pruebas de ruptura)
     restart: unless-stopped
     ports:
