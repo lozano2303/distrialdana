@@ -15,6 +15,7 @@ import co.distrialdana.locations.AgencyStaff;
 import co.distrialdana.notifications.Notifications;
 import co.distrialdana.notifications.Notifications.Notice;
 import co.distrialdana.quotes.OrderDeliveryConfirmed;
+import co.distrialdana.quotes.OrderPaid;
 import co.distrialdana.quotes.OrderPlaced;
 import co.distrialdana.quotes.QuoteCancelled;
 import co.distrialdana.quotes.QuotePriced;
@@ -87,6 +88,19 @@ class QuotesNotices {
 				Map.of("businessName", event.businessName(), "orderNumber", event.orderNumber(), "total",
 						pesos(event.totalAmount()), "payment", payment),
 				panel(event.quoteId()), SOURCE, event.orderId().toString(), event.eventId()));
+	}
+
+	/** Al asesor que la cotizó y al cliente; un pago rechazado no avisa. */
+	@ApplicationModuleListener
+	void on(OrderPaid event) {
+		if (event.advisorId() != null) {
+			notifications.send(new Notice("order_paid", event.advisorId(),
+					Map.of("businessName", event.businessName(), "orderNumber", event.orderNumber()),
+					panel(event.quoteId()), SOURCE, event.orderId().toString(), event.eventId()));
+		}
+		notifications.send(new Notice("order_payment_received", event.customerUserId(),
+				Map.of("orderNumber", event.orderNumber()), "/pedidos/" + event.orderId(), SOURCE,
+				event.orderId().toString(), event.eventId()));
 	}
 
 	@ApplicationModuleListener

@@ -6,6 +6,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import co.distrialdana.quotes.OrderDeliveryConfirmed;
+import co.distrialdana.quotes.OrderPaid;
 import co.distrialdana.quotes.OrderPlaced;
 import co.distrialdana.quotes.QuoteCancelled;
 import co.distrialdana.quotes.QuotePriced;
@@ -60,6 +61,12 @@ class ModuleQuoteEvents implements QuoteEvents {
 	public void ordered(Order order, Quote quote, String businessName) {
 		events.publishEvent(new OrderPlaced(UUID.randomUUID(), order.orderId(), order.number(), quote.quoteId(),
 				quote.advisorId(), businessName, order.total(), order.paymentMethod().code()));
+	}
+
+	@Override
+	public void paid(Order order, Quote quote, String businessName) {
+		events.publishEvent(new OrderPaid(UUID.randomUUID(), order.orderId(), order.number(), quote.quoteId(),
+				quote.advisorId(), quote.requestedBy(), businessName));
 	}
 
 	@Override

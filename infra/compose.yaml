@@ -3,6 +3,7 @@
 #   docker compose --env-file .env -f infra/compose.yaml up -d postgres flyway rustfs mailpit
 # El respaldo con pgBackRest se prueba con el perfil backup (13-operations/runbooks.md).
 # Las trazas se prueban con el perfil observability (13-operations/observability.md#trazas).
+# El pago por transferencia, con el perfil payments: la pasarela de prueba en http://localhost:4001 (ADR-007).
 name: distrialdana
 
 services:
@@ -158,7 +159,49 @@ services:
     volumes:
       - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
 
+  # La pasarela de prueba (CapySoft Payment Sandbox, ADR-007) y su base, perfil payments:
+  #   docker compose --env-file .env -f infra/compose.yaml --profile payments up -d
+  # Les avisa a la API que corre en el equipo, en el 8080 (10-devops/environments.md)
+  payment-sandbox-db:
+    image: postgres:17-alpine
+    profiles: [payments]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fake_gateway_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - payment-sandbox-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d fake_gateway_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  payment-sandbox:
+    image: ghcr.io/lozano2303/capysoft-payment-sandbox:1.2
+    profiles: [payments]
+    restart: unless-stopped
+    ports:
+      - "4001:4001"
+    environment:
+      POSTGRES_HOST: payment-sandbox-db
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: fake_gateway_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      PAYMENT_CALLBACK_URL: http://host.docker.internal:8080/api/v1/quotes/payments/webhooks/capysoft_sandbox
+      WEBHOOK_SECRET: ${DISTRIALDANA_PAYMENTS_WEBHOOK_SECRET}
+      ADMIN_API_KEY: ${DISTRIALDANA_PAYMENTS_SANDBOX_KEY}
+    # host.docker.internal también en Linux
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      payment-sandbox-db:
+        condition: service_healthy
+
 volumes:
+  payment-sandbox-data:
   postgres-data:
   postgres-restore-data:
   rustfs-data:

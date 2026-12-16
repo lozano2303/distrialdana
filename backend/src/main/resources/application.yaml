@@ -108,6 +108,17 @@ distrialdana:
     max-cancellations-per-day: 3
     # Un solo porcentaje de IVA para todos los productos (12-ux-ui/quote-pricing.md): por confirmar (Q-014)
     tax-rate: 19.00
+  payments:
+    # La pasarela de prueba, CapySoft Payment Sandbox (ADR-007, 10-devops/environments.md)
+    sandbox:
+      # Con esta la API crea y cancela pagos
+      url: ${DISTRIALDANA_PAYMENTS_SANDBOX_URL:http://localhost:4001}
+      # La que abre el navegador: {public-url}/pay.html?id={paymentId}
+      public-url: ${DISTRIALDANA_PAYMENTS_SANDBOX_PUBLIC_URL:http://localhost:4001}
+      # Igual a ADMIN_API_KEY de la pasarela. Sin valor por defecto
+      key: ${DISTRIALDANA_PAYMENTS_SANDBOX_KEY:}
+    # Igual a WEBHOOK_SECRET de la pasarela. Vacío: se rechazan todos los avisos
+    webhook-secret: ${DISTRIALDANA_PAYMENTS_WEBHOOK_SECRET:}
   rate-limit:
     # TD-012: límites por IP y por correo. Las pruebas los apagan, salvo las suyas
     enabled: true

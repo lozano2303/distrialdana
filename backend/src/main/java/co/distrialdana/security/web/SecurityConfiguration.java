@@ -71,6 +71,9 @@ class SecurityConfiguration {
 			.requestMatchers(HttpMethod.GET, "/api/v1/catalog/lines", "/api/v1/catalog/lines/showcase", "/api/v1/catalog/partners",
 					"/api/v1/catalog/products", "/api/v1/catalog/products/*", "/api/v1/catalog/product-pages/*")
 			.permitAll()
+			// Los avisos de la pasarela de pagos: valen por su firma, no por una sesión (contracts/07-quotes.yaml)
+			.requestMatchers(HttpMethod.POST, "/api/v1/quotes/payments/webhooks/*")
+			.permitAll()
 			.requestMatchers("/actuator/health/**", "/error")
 			.permitAll()
 			// El tiempo real autentica dentro de STOMP, en el CONNECT (07-api/realtime.md)

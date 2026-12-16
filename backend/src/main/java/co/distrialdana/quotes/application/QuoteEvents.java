@@ -25,6 +25,9 @@ public interface QuoteEvents {
 	/** El cliente la confirmó como pedido. */
 	void ordered(Order order, Quote quote, String businessName);
 
+	/** La pasarela aprobó el pago del pedido. */
+	void paid(Order order, Quote quote, String businessName);
+
 	/** El asesor confirmó la otra dirección del pedido. */
 	void deliveryConfirmed(Order order, Quote quote, String advisorName);
 

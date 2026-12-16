@@ -10,8 +10,7 @@ import co.distrialdana.quotes.domain.PaymentMethod;
 import co.distrialdana.quotes.domain.Quote;
 
 /**
- * Un pedido, como lo responden confirmar, ver y confirmar la dirección (Order en 07-quotes.yaml). El pago en línea
- * llega con su entrega: por ahora la transferencia siempre está esperando.
+ * Un pedido, como lo responden confirmar, ver y confirmar la dirección (Order en 07-quotes.yaml).
  */
 record OrderBody(UUID orderId, String orderNumber, UUID quoteId, String quoteNumber, String status,
 		String customerName, QuoteBody.BranchBody branch, String advisorName, String paymentMethod, PaymentBody payment,
@@ -35,11 +34,20 @@ record OrderBody(UUID orderId, String orderNumber, UUID quoteId, String quoteNum
 	record ChangeBody(String status, String note, Instant createdAt) {
 	}
 
+	/** Contra entrega no tiene intentos; con transferencia, está pagado cuando tiene uno aprobado. */
+	private static PaymentBody payment(OrderView view) {
+		String last = view.lastAttempt() == null ? null : view.lastAttempt().status().code();
+		if (view.order().paymentMethod() == PaymentMethod.CASH_ON_DELIVERY) {
+			return new PaymentBody("on_delivery", last, null);
+		}
+		return view.paid() == null ? new PaymentBody("awaiting", last, null)
+				: new PaymentBody("paid", last, view.paid().paidAt());
+	}
+
 	static OrderBody of(OrderView view) {
 		Order order = view.order();
 		Quote quote = view.quote().quote();
-		PaymentBody payment = order.paymentMethod() == PaymentMethod.CASH_ON_DELIVERY
-				? new PaymentBody("on_delivery", null, null) : new PaymentBody("awaiting", null, null);
+		PaymentBody payment = payment(view);
 		return new OrderBody(order.orderId(), order.number(), quote.quoteId(), quote.number(), order.status(),
 				view.quote().branch().businessName(), QuoteBody.BranchBody.of(view.quote()), view.quote().advisorName(),
 				order.paymentMethod().code(), payment,
