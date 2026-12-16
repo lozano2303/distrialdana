@@ -33,7 +33,7 @@ jobs:
       - name: Buscar secretos
         run: >
           docker run --rm -v "$PWD:/repo" -w /repo
-          zricethezav/gitleaks:v8.30.1
+          ghcr.io/gitleaks/gitleaks:v8.30.1
           git --redact --verbose --exit-code 1 .
 
   dependencies:
@@ -61,5 +61,5 @@ jobs:
       - name: Revisar dependencias con vulnerabilidades conocidas
         run: >
           docker run --rm -v "$PWD:/repo" -v "$HOME/.m2:/root/.m2:ro" -w /repo
-          aquasec/trivy:0.76.2
+          ghcr.io/aquasecurity/trivy:0.76.2
           fs --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --offline-scan --exit-code 1 .
