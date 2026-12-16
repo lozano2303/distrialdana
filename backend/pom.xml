@@ -21,9 +21,9 @@
 		<findsecbugs.version>1.14.0</findsecbugs.version>
 		<bouncycastle.version>1.87</bouncycastle.version>
 		<bucket4j.version>8.23.0</bucket4j.version>
-		<awssdk.version>2.60.0</awssdk.version>
+		<awssdk.version>2.60.4</awssdk.version>
 		<json-schema-validator.version>3.0.9</json-schema-validator.version>
-		<fastexcel.version>0.20.3</fastexcel.version>
+		<fastexcel.version>0.20.4</fastexcel.version>
 		<jmolecules-bom.version>2026.0.0</jmolecules-bom.version>
 	</properties>
 	<dependencies>
