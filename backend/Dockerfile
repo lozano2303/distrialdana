@@ -13,8 +13,10 @@ RUN ./mvnw -B -q package -DskipTests -Djacoco.skip=true -Dspotbugs.skip=true \
  && java -Djarmode=tools -jar target/*.jar extract --layers --launcher --destination extracted
 
 FROM eclipse-temurin:25-jre
-# Parches de seguridad del sistema que la imagen base todavía no trae (Trivy falla con un HIGH que ya tiene arreglo)
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+# Parches de seguridad del sistema que la imagen base todavía no trae (Trivy falla con un HIGH que ya tiene arreglo).
+# pebble, el gestor de servicios de Ubuntu, viene suelto (sin paquete), así que apt no lo actualiza; no lo usamos
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
+ && rm -f /usr/bin/pebble
 RUN useradd --system --uid 10001 app
 USER app
 WORKDIR /app
