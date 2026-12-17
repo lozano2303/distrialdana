@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 
 import { problemOf } from "../api/api";
 import { PlaceholderImage, productPath } from "../catalog/CatalogParts";
@@ -7,6 +7,7 @@ import { Dialog, dialogActions } from "../components/Dialog";
 import { Alert, Button, ProblemAlert } from "../components/ui";
 import { useMyRegistration } from "../customers/queries";
 import { usePageMeta } from "../layout/usePageMeta";
+import type { ReturnedState } from "../quotes/QuotePage";
 import { BlockedPanel } from "./Blocked";
 import { BoxStepper, parseBoxes } from "./BoxStepper";
 import { BranchLine } from "./Branch";
@@ -19,14 +20,20 @@ const LAST_MINUTE = 60;
 
 /**
  * HU-QUO-001: el carrito del cliente, con las cajas apartadas 5 minutos (12-ux-ui/cart.md, C3 y C4). Al vencer, los
- * productos siguen aquí sin cajas apartadas. Sin precios: los pone el asesor en la cotización.
+ * productos siguen aquí sin cajas apartadas. Sin precios: los pone el asesor en la cotización. Al llegar de ajustar una
+ * cotización, lo anuncia y el foco va al título (12-ux-ui/quote-adjust.md, A1).
  */
 export function CartPage() {
   const { state, error, adjustments, clear } = useCart();
   const registration = useMyRegistration();
   const title = useRef<HTMLHeadingElement>(null);
   const [clearing, setClearing] = useState(false);
+  const location = useLocation();
+  const [returned] = useState(() => (location.state as ReturnedState | null)?.returnedQuote ?? null);
   usePageMeta({ title: "Carrito", noindex: true });
+  useEffect(() => {
+    if (returned) title.current?.focus();
+  }, [returned]);
 
   const items = state?.cart.items ?? [];
   const counted = items.filter((item) => item.status === "reserved" || item.status === "not_reserved").length;
@@ -37,6 +44,7 @@ export function CartPage() {
       <h1 ref={title} tabIndex={-1}>
         Carrito
       </h1>
+      {returned && <Alert tone="success">{`Los productos de ${returned} volvieron a tu carrito. Cambia las cajas y envíala de nuevo.`}</Alert>}
       {error !== null && <ProblemAlert problem={problemOf(error)} />}
       {!state && error === null && <p>Cargando…</p>}
       {state && (

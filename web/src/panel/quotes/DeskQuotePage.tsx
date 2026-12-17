@@ -122,6 +122,7 @@ export function DeskQuotePage() {
         <p className={styles.deadline}>{`El cliente tiene hasta ${deadlineText(data.offerExpiresAt)}.`}</p>
       )}
       {data.cancelReason && EXPIRED[data.cancelReason] && <p className={styles.deadline}>{EXPIRED[data.cancelReason]}</p>}
+      {data.status === "returned_to_cart" && <p className={styles.deadline}>El cliente la devolvió a su carrito para ajustar las cantidades.</p>}
       {pricing ? (
         <PricingForm
           quote={data}

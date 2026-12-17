@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { api, problemOf } from "../api/api";
 import { useCart } from "../cart/CartProvider";
-import { boxesText, cartQuery } from "../cart/queries";
+import { boxesText, cartQuery, cartState } from "../cart/queries";
 import { catalogKeys } from "../catalog/queries";
 import { Dialog, dialogActions } from "../components/Dialog";
 import { Alert, Button, checkClass, ProblemAlert } from "../components/ui";
@@ -21,12 +21,18 @@ export interface SentState {
   sent: true;
 }
 
+/** Lo que llega al carrito justo después de ajustar una cotización: su número. */
+export interface ReturnedState {
+  returnedQuote: string;
+}
+
 /**
  * El detalle de una cotización (12-ux-ui/quote-request.md, S2) y cancelarla (HU-QUO-006, S3). Los productos quedan
  * como se pidieron. Cuando la toman dice quién la revisa, y con precios muestra los renglones y los totales
  * (12-ux-ui/quote-pricing.md, P4); cambia sola mientras está abierta. Cotizada, se confirma como pedido
  * (12-ux-ui/quote-confirm.md, C1); ya pedido, enlaza al recibo. Abierta, dice hasta cuándo, y vencida, por qué se
- * canceló (12-ux-ui/quote-deadlines.md, Q1). La ruta usa el identificador; una ajena o que no existe se ve igual.
+ * canceló (12-ux-ui/quote-deadlines.md, Q1). Abierta, también se ajusta: vuelve al carrito (12-ux-ui/quote-adjust.md, A1).
+ * La ruta usa el identificador; una ajena o que no existe se ve igual.
  */
 export function QuotePage() {
   const { quoteId = "" } = useParams();
@@ -34,6 +40,7 @@ export function QuotePage() {
   const quote = useQuery(quoteQuery(quoteId));
   const [sent] = useState(() => (location.state as SentState | null)?.sent === true);
   const [cancelling, setCancelling] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [closed, setClosed] = useState<string | null>(null);
   const received = useRef<HTMLDivElement>(null);
@@ -48,11 +55,11 @@ export function QuotePage() {
     if (sent && data) received.current?.focus();
   }, [sent, data]);
   useEffect(() => {
-    if (focusStatus.current && data && !cancelling) {
+    if (focusStatus.current && data && !cancelling && !adjusting) {
       focusStatus.current = false;
       status.current?.focus();
     }
-  }, [data, cancelling]);
+  }, [data, cancelling, adjusting]);
 
   if (quote.error) {
     const problem = problemOf(quote.error);
@@ -98,6 +105,12 @@ export function QuotePage() {
             Cancelada el {formatMoment(data.cancelledAt)}
           </>
         )}
+        {data.returnedAt && (
+          <>
+            <br />
+            La devolviste a tu carrito el {formatMoment(data.returnedAt)}
+          </>
+        )}
       </p>
       <p role="status" className={styles.hint}>
         {data.cancelReason ? (EXPIRED_TEXT[data.cancelReason] ?? "") : ""}
@@ -135,6 +148,9 @@ export function QuotePage() {
               <p className={styles.hint}>{`Confírmala antes del ${formatMoment(data.offerExpiresAt)}. Después se cancela y tus cajas quedan libres.`}</p>
             )}
             {data.status === "priced" && <Button onClick={() => setConfirming(true)}>Confirmar como pedido</Button>}
+            <Button variant="secondary" onClick={() => setAdjusting(true)}>
+              Ajustar cantidades
+            </Button>
             <Button variant="secondary" onClick={() => setCancelling(true)}>
               Cancelar solicitud
             </Button>
@@ -144,6 +160,17 @@ export function QuotePage() {
       <p>
         <Link to="/cotizaciones">Ver mis cotizaciones</Link>
       </p>
+      {adjusting && (
+        <AdjustDialog
+          quote={data}
+          onClose={() => setAdjusting(false)}
+          onClosed={(reason) => {
+            setClosed(reason);
+            focusStatus.current = true;
+            setAdjusting(false);
+          }}
+        />
+      )}
       {cancelling && (
         <CancelDialog
           quote={data}
@@ -164,6 +191,79 @@ const EXPIRED_TEXT: Partial<Record<NonNullable<Quote["cancelReason"]>, string>> 
   review_expired: "Se canceló porque no alcanzamos a atenderla a tiempo. Tus cajas quedaron libres; puedes volver a pedirla.",
   customer_no_response: "Se canceló porque no la confirmaste a tiempo. Tus cajas quedaron libres.",
 };
+
+/**
+ * Devuelve la cotización al carrito para cambiar las cajas (12-ux-ui/quote-adjust.md, A1). Solo con el carrito vacío:
+ * si tiene productos, no pregunta. Empieza en "Volver".
+ */
+function AdjustDialog({ quote, onClose, onClosed }: { quote: Quote; onClose: () => void; onClosed: (closed: string) => void }) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { state } = useCart();
+  const { session } = useSession();
+  const [full, setFull] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<unknown>(null);
+  const backId = useId();
+  useEffect(() => document.getElementById(backId)?.focus(), [backId, full]);
+  const userId = session.status === "authenticated" ? session.me.userId : null;
+  const blocked = full || (state?.cart.items.length ?? 0) > 0;
+
+  const adjust = async () => {
+    setSaving(true);
+    setFailed(null);
+    const { data, error, response } = await api.quotes
+      .POST("/quotes/{quoteId}/return-to-cart", { params: { path: { quoteId: quote.quoteId } } })
+      .catch((reason: unknown) => ({ data: undefined, error: reason, response: undefined }));
+    setSaving(false);
+    void queryClient.invalidateQueries({ queryKey: quoteKeys.all });
+    if (data && response && userId) {
+      // El carrito ya viene lleno en la respuesta: se muestra sin pedirlo otra vez
+      queryClient.setQueryData(cartQuery(userId).queryKey, cartState(data, response));
+      const returned: ReturnedState = { returnedQuote: quote.quoteNumber };
+      return navigate("/carrito", { state: returned });
+    }
+    const problem = problemOf(error);
+    if (problem.code === "quote_closed") return onClosed(problem.detail ?? problem.title);
+    if (problem.code === "cart_not_empty") {
+      if (userId) void queryClient.invalidateQueries({ queryKey: cartQuery(userId).queryKey });
+      return setFull(true);
+    }
+    setFailed(error);
+  };
+
+  return (
+    <Dialog title="¿Ajustar las cantidades?" onClose={onClose}>
+      {blocked ? (
+        <>
+          <p>Tu carrito tiene productos. Envíalo o vacíalo para ajustar esta cotización.</p>
+          <p>
+            <Link to="/carrito">Ver mi carrito</Link>
+          </p>
+          <div className={dialogActions}>
+            <Button id={backId} variant="ghost" onClick={onClose}>
+              Volver
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p>Esta solicitud se cierra y sus productos vuelven a tu carrito, con las cajas apartadas por 5 minutos. Para seguir, la envías de nuevo.</p>
+          {quote.status === "priced" && <Alert tone="info">Los precios de esta cotización se pierden: el asesor la cotiza de nuevo.</Alert>}
+          {failed !== null && <ProblemAlert problem={problemOf(failed)} />}
+          <div className={dialogActions}>
+            <Button id={backId} variant="ghost" onClick={onClose}>
+              Volver
+            </Button>
+            <Button onClick={adjust} disabled={saving}>
+              {saving ? "Ajustando…" : "Ajustar"}
+            </Button>
+          </div>
+        </>
+      )}
+    </Dialog>
+  );
+}
 
 const MOTIVES = [
   { value: "wrong_order", label: "Me equivoqué en el pedido" },
