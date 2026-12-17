@@ -272,4 +272,34 @@ describe("En vivo en el detalle", () => {
     expect(await screen.findByText("Cancelada")).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
+
+  // HU-QUO-005 (12-ux-ui/quote-adjust.md, A3)
+  it("si el cliente la devuelve al carrito mientras la mira, lo dice sin recargar", async () => {
+    const desk = fakeDesk([requestOf(1, { advisorName: "Laura", takenAt: "2026-12-15T13:05:00Z" })]);
+    open(`${LIST}/${first.quoteId}`, desk);
+
+    await screen.findByRole("textbox", { name: "Precio por caja de Galletas de avena" });
+    await waitFor(() => expect(realtime.destinations()).toContain(`/topic/quotes/${first.quoteId}`));
+    desk.state.quotes[0]!.status = "returned_to_cart";
+    desk.state.versions[first.quoteId] = 2;
+    realtime.send(`/topic/quotes/${first.quoteId}`, "quote_status_changed", { quoteId: first.quoteId, version: 2 });
+
+    expect(await screen.findByText("Devuelta al carrito")).toBeInTheDocument();
+    expect(screen.getByText("El cliente la devolvió a su carrito para ajustar las cantidades.")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("si la devolvió mientras le ponía precios, al enviar ve que terminó y por qué", async () => {
+    const desk = fakeDesk([requestOf(1, { advisorName: "Laura", takenAt: "2026-12-15T13:05:00Z" })]);
+    open(`${LIST}/${first.quoteId}`, desk);
+
+    await userEvent.type(await screen.findByRole("textbox", { name: "Precio por caja de Galletas de avena" }), "45000");
+    await userEvent.type(price("Jabón de barra"), "38000");
+    await userEvent.click(screen.getByRole("button", { name: "Enviar cotización" }));
+    desk.state.beforeNext = () => (desk.state.quotes[0]!.status = "returned_to_cart");
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Enviar cotización" }));
+
+    expect(await screen.findByText("Esta solicitud ya terminó.")).toBeInTheDocument();
+    expect(await screen.findByText("El cliente la devolvió a su carrito para ajustar las cantidades.")).toBeInTheDocument();
+  });
 });

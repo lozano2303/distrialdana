@@ -275,7 +275,14 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Devolver la cotización al carrito para ajustar cantidades */
+        /**
+         * Devolver la cotización al carrito para ajustar cantidades
+         * @description El cliente devuelve la suya mientras esté en revisión o cotizada, y solo con el carrito vacío.
+         *     El carrito queda con la sucursal, los productos y las cajas de la cotización, y las cajas pasan
+         *     apartadas al carrito con 5 minutos nuevos, sin liberarse. La cotización queda returned_to_cart,
+         *     sin plazos, y no cuenta como cancelación del día. Sin If-Match: la cotización se revisa bloqueada
+         *     (12-ux-ui/quote-adjust.md).
+         */
         post: operations["returnQuoteToCart"];
         delete?: never;
         options?: never;
@@ -713,6 +720,8 @@ export interface components {
              */
             cancelReason?: "customer_request" | "review_expired" | "customer_no_response" | "customer_inactive" | "possible_false_order" | null;
             cancelledAt?: components["schemas"]["Timestamp"] | null;
+            /** @description Cuándo el cliente la devolvió al carrito para ajustar las cantidades (HU-QUO-005). Null salvo en returned_to_cart. */
+            returnedAt?: components["schemas"]["Timestamp"] | null;
             /** @description true si el cliente lleva 15 minutos sin responder. */
             canCancelForInactivity?: boolean;
             items: {
@@ -977,6 +986,21 @@ export interface components {
             };
             content: {
                 "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description quote_closed (ya terminó; quoteStatus dice en qué quedó), cart_not_empty (el carrito tiene
+         *     productos: el cliente lo envía o lo vacía primero) o los de la sucursal: registration_not_approved
+         *     y branch_cannot_reserve. En todos, nada cambia.
+         */
+        ReturnToCartConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    quoteStatus?: components["schemas"]["QuoteStatus"];
+                };
             };
         };
         /** @description box_limit_exceeded (con maxBoxes y boxesInQuotes) o cart_full. */
@@ -1556,13 +1580,17 @@ export interface operations {
             /** @description Productos de vuelta en el carrito, con reserva nueva de 5 minutos. */
             200: {
                 headers: {
+                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Cart"];
                 };
             };
-            409: components["responses"]["Conflict"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["ReturnToCartConflict"];
         };
     };
     confirmQuote: {

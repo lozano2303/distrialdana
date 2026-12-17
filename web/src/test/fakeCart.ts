@@ -261,6 +261,7 @@ export function fakeCart(options: Options = {}) {
     const quote = state.quotes.find((q) => q.quoteId === quoteId);
     if (!quote) return problem(404, "quote_not_found", "No existe o no es de tu cuenta.");
     if (action === "confirm") return confirm(quote, (await request.json()) as Record<string, unknown>);
+    if (action === "return-to-cart") return returnToCart(quote);
     if (action === "cancel") {
       if (quote.status !== "in_review" && quote.status !== "priced") return problem(409, "quote_closed", "Esta cotización ya no se puede cancelar.", { quoteStatus: quote.status });
       quote.status = "cancelled";
@@ -270,6 +271,20 @@ export function fakeCart(options: Options = {}) {
       if (state.cancellationsLeftToday === 0) state.submitBlockedBy = "daily_cancellations_limit";
     }
     return json(200, quote, { ETag: '"1"' });
+  }
+
+  /** Como la API: solo abierta y con el carrito vacío; sus cajas pasan apartadas al carrito, con 5 minutos nuevos. */
+  function returnToCart(quote: Quote) {
+    if (quote.status !== "in_review" && quote.status !== "priced") return problem(409, "quote_closed", "Esta cotización ya no se puede ajustar.", { quoteStatus: quote.status });
+    if (Object.keys(state.boxes).length > 0) return problem(409, "cart_not_empty", "Envíalo o vacíalo para ajustar esta cotización.");
+    quote.status = "returned_to_cart";
+    quote.returnedAt = new Date().toISOString();
+    state.branch = branches.find((b) => b.customerId === quote.branch.customerId) ?? state.branch;
+    state.boxes = Object.fromEntries(quote.items.map((item) => [item.presentationId, item.boxes]));
+    state.expiresAt = Date.now() + 300_000;
+    state.returned = [];
+    state.version += 1;
+    return view();
   }
 
   /** Como la API: solo una cotizada, y el pedido copia sus montos. */
