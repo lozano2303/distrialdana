@@ -7,6 +7,7 @@ import { Dialog, dialogActions } from "../../components/Dialog";
 import { Alert, Button, ProblemAlert } from "../../components/ui";
 import { usePageMeta } from "../../layout/usePageMeta";
 import { branchText, deadlineText, formatMoment, formatPesos, taxOf, type Quote } from "../../quotes/queries";
+import { QuoteChat } from "../../quotes/QuoteChat";
 import { QuoteLines, SavedTotals, Totals } from "../../quotes/QuoteParts";
 import { orderKeys } from "../../quotes/orders";
 import { useLiveQuote } from "../../quotes/useLiveQuote";
@@ -23,7 +24,8 @@ const LIST = "/panel/cotizaciones";
 /**
  * Una cotización en el panel (12-ux-ui/quote-pricing.md, P2 y P3). Antes de tomarla ya muestra el cliente, la sucursal y
  * los productos. Quien la tomó le pone precios o la devuelve a pendientes; los demás solo la ven. Ya pedido, muestra el
- * pedido (12-ux-ui/quote-confirm.md, C4), que cambia solo cuando se paga.
+ * pedido (12-ux-ui/quote-confirm.md, C4), que cambia solo cuando se paga. Quien la tomó conversa con el cliente al lado
+ * (12-ux-ui/quote-chat.md, C3).
  */
 export function DeskQuotePage() {
   const { quoteId = "" } = useParams();
@@ -73,7 +75,11 @@ export function DeskQuotePage() {
     setBusy(true);
     setNotice(null);
     setFailed(null);
-    const { data: done, error, response } = await api.quotes
+    const {
+      data: done,
+      error,
+      response,
+    } = await api.quotes
       .POST(action === "take" ? "/quotes/{quoteId}/take" : "/quotes/{quoteId}/release", { params: { path: { quoteId } } })
       .catch((reason: unknown) => ({ data: undefined, error: reason, response: undefined }));
     setBusy(false);
@@ -92,61 +98,70 @@ export function DeskQuotePage() {
   const pricing = takenByMe && data.status === "in_review";
 
   return (
-    <div className={styles.page}>
-      <p>
-        <Link to={LIST}>Volver a cotizaciones</Link>
-      </p>
-      <div className={styles.head}>
-        <h1>{data.quoteNumber}</h1>
-        <span ref={status} tabIndex={-1} className={styles.status}>
-          {pricing ? "Tomada por ti" : statusText(data, takenByMe)}
-        </span>
-      </div>
-      <p className={styles.meta}>
-        {`${data.customerName ?? ""} · ${boxesAndProducts(data)}`}
-        <br />
-        {`Para: ${branchText(data)} · enviada el ${formatMoment(data.requestedAt)}`}
-        {data.pricedAt && (
+    <div className={takenByMe ? `${styles.page} ${styles.withChat}` : styles.page}>
+      <div className={styles.main}>
+        <p>
+          <Link to={LIST}>Volver a cotizaciones</Link>
+        </p>
+        <div className={styles.head}>
+          <h1>{data.quoteNumber}</h1>
+          <span ref={status} tabIndex={-1} className={styles.status}>
+            {pricing ? "Tomada por ti" : statusText(data, takenByMe)}
+          </span>
+        </div>
+        <p className={styles.meta}>
+          {`${data.customerName ?? ""} · ${boxesAndProducts(data)}`}
+          <br />
+          {`Para: ${branchText(data)} · enviada el ${formatMoment(data.requestedAt)}`}
+          {data.pricedAt && (
+            <>
+              <br />
+              {`Cotizada el ${formatMoment(data.pricedAt)}`}
+            </>
+          )}
+        </p>
+        {notice && <Alert tone="info">{notice}</Alert>}
+        {failed !== null && <ProblemAlert problem={problemOf(failed)} />}
+        {pricing && data.reviewExpiresAt && <p className={styles.deadline}>{`Ponle precios antes ${before(data.reviewExpiresAt)} o se cancela.`}</p>}
+        {data.status === "priced" && data.offerExpiresAt && <p className={styles.deadline}>{`El cliente tiene hasta ${deadlineText(data.offerExpiresAt)}.`}</p>}
+        {data.cancelReason && EXPIRED[data.cancelReason] && <p className={styles.deadline}>{EXPIRED[data.cancelReason]}</p>}
+        {data.status === "returned_to_cart" && <p className={styles.deadline}>El cliente la devolvió a su carrito para ajustar las cantidades.</p>}
+        {pricing ? (
+          <PricingForm
+            quote={data}
+            etag={quote.data.etag}
+            focusFirst={justTaken}
+            onReleased={() => void act("release")}
+            busy={busy}
+            onPriced={() => setTimeout(() => status.current?.focus())}
+            onClosed={(text) => {
+              setNotice(text);
+              void queryClient.invalidateQueries({ queryKey: deskKeys.one(quoteId) });
+            }}
+          />
+        ) : (
           <>
-            <br />
-            {`Cotizada el ${formatMoment(data.pricedAt)}`}
+            {orderId && <DeskOrder orderId={orderId} mine={takenByMe} />}
+            <QuoteLines quote={data} references />
+            <SavedTotals quote={data} />
+            {takes && data.status === "in_review" && !data.advisorName && (
+              <Button onClick={() => void act("take")} disabled={busy} aria-label={`Tomar ${data.quoteNumber}`}>
+                {busy ? "Tomando…" : "Tomar"}
+              </Button>
+            )}
           </>
         )}
-      </p>
-      {notice && <Alert tone="info">{notice}</Alert>}
-      {failed !== null && <ProblemAlert problem={problemOf(failed)} />}
-      {pricing && data.reviewExpiresAt && (
-        <p className={styles.deadline}>{`Ponle precios antes ${before(data.reviewExpiresAt)} o se cancela.`}</p>
-      )}
-      {data.status === "priced" && data.offerExpiresAt && (
-        <p className={styles.deadline}>{`El cliente tiene hasta ${deadlineText(data.offerExpiresAt)}.`}</p>
-      )}
-      {data.cancelReason && EXPIRED[data.cancelReason] && <p className={styles.deadline}>{EXPIRED[data.cancelReason]}</p>}
-      {data.status === "returned_to_cart" && <p className={styles.deadline}>El cliente la devolvió a su carrito para ajustar las cantidades.</p>}
-      {pricing ? (
-        <PricingForm
-          quote={data}
-          etag={quote.data.etag}
-          focusFirst={justTaken}
-          onReleased={() => void act("release")}
-          busy={busy}
-          onPriced={() => setTimeout(() => status.current?.focus())}
-          onClosed={(text) => {
-            setNotice(text);
-            void queryClient.invalidateQueries({ queryKey: deskKeys.one(quoteId) });
-          }}
-        />
-      ) : (
-        <>
-          {orderId && <DeskOrder orderId={orderId} mine={takenByMe} />}
-          <QuoteLines quote={data} references />
-          <SavedTotals quote={data} />
-          {takes && data.status === "in_review" && !data.advisorName && (
-            <Button onClick={() => void act("take")} disabled={busy} aria-label={`Tomar ${data.quoteNumber}`}>
-              {busy ? "Tomando…" : "Tomar"}
-            </Button>
-          )}
-        </>
+      </div>
+      {takenByMe && (
+        <div className={styles.side}>
+          <QuoteChat
+            quoteId={quoteId}
+            role="advisor"
+            title="Chat con el cliente"
+            open={data.status === "in_review" || data.status === "priced"}
+            closedText="Esta cotización terminó."
+          />
+        </div>
       )}
     </div>
   );

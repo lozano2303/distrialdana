@@ -5,6 +5,42 @@
   margin: 0 auto;
 }
 
+/* Con el chat: en el celular va arriba, después del encabezado; en el escritorio, a la derecha */
+.withChat {
+  display: grid;
+  grid-template-areas: "top" "side" "main";
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-6);
+}
+
+.top {
+  grid-area: top;
+}
+
+.side {
+  grid-area: side;
+  margin-bottom: var(--space-4);
+}
+
+.main {
+  grid-area: main;
+}
+
+@media (min-width: 1024px) {
+  .withChat {
+    max-width: 1160px;
+    grid-template-areas: "top side" "main side";
+    grid-template-columns: minmax(0, 1fr) 380px;
+  }
+
+  .side {
+    position: sticky;
+    top: var(--space-4);
+    margin-bottom: 0;
+  }
+}
+
 /* ---- El estado: siempre en texto, con un color de apoyo ---- */
 .status {
   display: inline-block;

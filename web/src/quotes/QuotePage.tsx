@@ -12,6 +12,7 @@ import { usePageMeta } from "../layout/usePageMeta";
 import { useSession } from "../session/SessionProvider";
 import { branchText, formatMoment, isOpen, quoteKeys, quoteQuery, STATUS_TEXT, type Quote } from "./queries";
 import { ConfirmOrder } from "./ConfirmOrder";
+import { QuoteChat } from "./QuoteChat";
 import { QuoteLines, SavedTotals } from "./QuoteParts";
 import { useLiveQuote } from "./useLiveQuote";
 import styles from "./Quotes.module.css";
@@ -32,6 +33,7 @@ export interface ReturnedState {
  * (12-ux-ui/quote-pricing.md, P4); cambia sola mientras está abierta. Cotizada, se confirma como pedido
  * (12-ux-ui/quote-confirm.md, C1); ya pedido, enlaza al recibo. Abierta, dice hasta cuándo, y vencida, por qué se
  * canceló (12-ux-ui/quote-deadlines.md, Q1). Abierta, también se ajusta: vuelve al carrito (12-ux-ui/quote-adjust.md, A1).
+ * Al lado, el chat con el asesor, con atajos a lo mismo (12-ux-ui/quote-chat.md, C2).
  * La ruta usa el identificador; una ajena o que no existe se ve igual.
  */
 export function QuotePage() {
@@ -80,86 +82,111 @@ export function QuotePage() {
   }
   if (!data) return <p className={styles.page}>Cargando…</p>;
 
+  const chatOpen = data.status === "priced" || (data.status === "in_review" && data.advisorName != null);
+
   return (
-    <div className={styles.page}>
-      {sent && (
-        <div ref={received} tabIndex={-1} className={styles.received}>
-          <Alert tone="success">{`Recibimos tu solicitud ${data.quoteNumber}. Tu asesor te responde en horario hábil.`}</Alert>
-        </div>
-      )}
-      <div className={styles.head}>
-        <h1>{data.quoteNumber}</h1>
-        <span ref={status} tabIndex={-1} className={`${styles.status} ${styles[data.status]}`}>
-          {STATUS_TEXT[data.status]}
-        </span>
-      </div>
-      {data.advisorName && data.status === "in_review" && <p className={styles.advisor}>{`${data.advisorName} está revisando tu solicitud.`}</p>}
-      {data.advisorName && data.pricedAt && <p className={styles.advisor}>{`Te atiende ${data.advisorName} · cotizada el ${formatMoment(data.pricedAt)}`}</p>}
-      <p className={styles.meta}>
-        Enviada el {formatMoment(data.requestedAt)}
-        <br />
-        Para: {branchText(data)}
-        {data.cancelledAt && (
-          <>
-            <br />
-            Cancelada el {formatMoment(data.cancelledAt)}
-          </>
-        )}
-        {data.returnedAt && (
-          <>
-            <br />
-            La devolviste a tu carrito el {formatMoment(data.returnedAt)}
-          </>
-        )}
-      </p>
-      <p role="status" className={styles.hint}>
-        {data.cancelReason ? (EXPIRED_TEXT[data.cancelReason] ?? "") : ""}
-      </p>
-      {closed && <Alert tone="info">{closed}</Alert>}
-      {data.orderId && data.orderNumber && (
-        <p className={styles.orderLink}>
-          <Link to={`/pedidos/${data.orderId}`}>{`Ver el pedido ${data.orderNumber}`}</Link>
-        </p>
-      )}
-      <QuoteLines quote={data} />
-      <SavedTotals quote={data} />
-      <p className={styles.total}>{`${boxesText(data.totalBoxes)} · ${data.items.length === 1 ? "1 producto" : `${data.items.length} productos`}`}</p>
-      {confirming && data.status === "priced" ? (
-        <ConfirmOrder
-          quote={data}
-          onClosed={(reason) => {
-            setConfirming(false);
-            if (reason) {
-              setClosed(reason);
-              focusStatus.current = true;
-            }
-          }}
-        />
-      ) : (
-        isOpen(data.status) && (
-          <div className={styles.actions}>
-            {data.status === "in_review" && <p className={styles.hint}>Tus cajas están apartadas mientras te respondemos.</p>}
-            {data.status === "in_review" && data.reviewExpiresAt && (
-              <p className={styles.hint}>
-                {`Un asesor la revisa en horario laboral. Si no alcanzamos a responderte antes del ${formatMoment(data.reviewExpiresAt)}, se cancela y te avisamos.`}
-              </p>
-            )}
-            {data.status === "priced" && data.offerExpiresAt && (
-              <p className={styles.hint}>{`Confírmala antes del ${formatMoment(data.offerExpiresAt)}. Después se cancela y tus cajas quedan libres.`}</p>
-            )}
-            {data.status === "priced" && <Button onClick={() => setConfirming(true)}>Confirmar como pedido</Button>}
-            <Button variant="secondary" onClick={() => setAdjusting(true)}>
-              Ajustar cantidades
-            </Button>
-            <Button variant="secondary" onClick={() => setCancelling(true)}>
-              Cancelar solicitud
-            </Button>
+    <div className={`${styles.page} ${styles.withChat}`}>
+      <div className={styles.top}>
+        {sent && (
+          <div ref={received} tabIndex={-1} className={styles.received}>
+            <Alert tone="success">{`Recibimos tu solicitud ${data.quoteNumber}. Tu asesor te responde en horario hábil.`}</Alert>
           </div>
-        )
-      )}
-      <p>
-        <Link to="/cotizaciones">Ver mis cotizaciones</Link>
-      </p>
+        )}
+        <div className={styles.head}>
+          <h1>{data.quoteNumber}</h1>
+          <span ref={status} tabIndex={-1} className={`${styles.status} ${styles[data.status]}`}>
+            {STATUS_TEXT[data.status]}
+          </span>
+        </div>
+        {data.advisorName && data.status === "in_review" && <p className={styles.advisor}>{`${data.advisorName} está revisando tu solicitud.`}</p>}
+        {data.advisorName && data.pricedAt && <p className={styles.advisor}>{`Te atiende ${data.advisorName} · cotizada el ${formatMoment(data.pricedAt)}`}</p>}
+        <p className={styles.meta}>
+          Enviada el {formatMoment(data.requestedAt)}
+          <br />
+          Para: {branchText(data)}
+          {data.cancelledAt && (
+            <>
+              <br />
+              Cancelada el {formatMoment(data.cancelledAt)}
+            </>
+          )}
+          {data.returnedAt && (
+            <>
+              <br />
+              La devolviste a tu carrito el {formatMoment(data.returnedAt)}
+            </>
+          )}
+        </p>
+        <p role="status" className={styles.hint}>
+          {data.cancelReason ? (EXPIRED_TEXT[data.cancelReason] ?? "") : ""}
+        </p>
+        {closed && <Alert tone="info">{closed}</Alert>}
+      </div>
+      <div className={styles.side}>
+        <QuoteChat
+          quoteId={data.quoteId}
+          role="customer"
+          title="Chat con tu asesor"
+          open={chatOpen}
+          waiting={data.status === "in_review" && data.advisorName == null}
+          closedText="Esta cotización terminó. Si necesitas algo, escríbele a tu asesor por WhatsApp."
+          quickActions={
+            chatOpen && !confirming
+              ? {
+                  onConfirm: data.status === "priced" ? () => setConfirming(true) : undefined,
+                  onAdjust: () => setAdjusting(true),
+                  onCancel: () => setCancelling(true),
+                }
+              : undefined
+          }
+        />
+      </div>
+      <div className={styles.main}>
+        {data.orderId && data.orderNumber && (
+          <p className={styles.orderLink}>
+            <Link to={`/pedidos/${data.orderId}`}>{`Ver el pedido ${data.orderNumber}`}</Link>
+          </p>
+        )}
+        <QuoteLines quote={data} />
+        <SavedTotals quote={data} />
+        <p className={styles.total}>{`${boxesText(data.totalBoxes)} · ${data.items.length === 1 ? "1 producto" : `${data.items.length} productos`}`}</p>
+        {confirming && data.status === "priced" ? (
+          <ConfirmOrder
+            quote={data}
+            onClosed={(reason) => {
+              setConfirming(false);
+              if (reason) {
+                setClosed(reason);
+                focusStatus.current = true;
+              }
+            }}
+          />
+        ) : (
+          isOpen(data.status) && (
+            <div className={styles.actions}>
+              {data.status === "in_review" && <p className={styles.hint}>Tus cajas están apartadas mientras te respondemos.</p>}
+              {data.status === "in_review" && data.reviewExpiresAt && (
+                <p className={styles.hint}>
+                  {`Un asesor la revisa en horario laboral. Si no alcanzamos a responderte antes del ${formatMoment(data.reviewExpiresAt)}, se cancela y te avisamos.`}
+                </p>
+              )}
+              {data.status === "priced" && data.offerExpiresAt && (
+                <p className={styles.hint}>{`Confírmala antes del ${formatMoment(data.offerExpiresAt)}. Después se cancela y tus cajas quedan libres.`}</p>
+              )}
+              {data.status === "priced" && <Button onClick={() => setConfirming(true)}>Confirmar como pedido</Button>}
+              <Button variant="secondary" onClick={() => setAdjusting(true)}>
+                Ajustar cantidades
+              </Button>
+              <Button variant="secondary" onClick={() => setCancelling(true)}>
+                Cancelar solicitud
+              </Button>
+            </div>
+          )
+        )}
+        <p>
+          <Link to="/cotizaciones">Ver mis cotizaciones</Link>
+        </p>
+      </div>
       {adjusting && (
         <AdjustDialog
           quote={data}

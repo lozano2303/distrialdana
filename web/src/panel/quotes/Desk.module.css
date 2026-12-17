@@ -4,6 +4,31 @@
   max-width: 860px;
 }
 
+/* Quien la tomó tiene el chat: al lado de los precios en el escritorio, debajo en el celular */
+.withChat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.main,
+.side {
+  min-width: 0;
+}
+
+@media (min-width: 1100px) {
+  .withChat {
+    max-width: 1240px;
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+
+  .side {
+    position: sticky;
+    top: var(--space-4);
+  }
+}
+
 .tabs {
   display: flex;
   gap: var(--space-2);

@@ -1,5 +1,6 @@
 import type { QuotesSchemas } from "@distrialdana/api-client";
 
+import { fakeChat } from "./fakeChat";
 import { json } from "./fakeServer";
 
 type Cart = QuotesSchemas["Cart"];
@@ -149,6 +150,8 @@ export function fakeCart(options: Options = {}) {
     cancellationsLeftToday: options.cancellationsLeftToday ?? 3,
     /** "after": el envío llega, pero la respuesta se pierde. "before": no alcanza a llegar. */
     dropSubmit: null as "after" | "before" | null,
+    /** El chat de las cotizaciones, del lado del cliente. */
+    chat: fakeChat("customer"),
     registration: options.registration === undefined ? registration("approved", branches.map((b, i) => registrationBranch(b, i + 1))) : options.registration,
   };
   const skew = options.skew ?? 0;
@@ -260,6 +263,7 @@ export function fakeCart(options: Options = {}) {
     }
     const quote = state.quotes.find((q) => q.quoteId === quoteId);
     if (!quote) return problem(404, "quote_not_found", "No existe o no es de tu cuenta.");
+    if (action === "messages") return state.chat.handle(request, quote);
     if (action === "confirm") return confirm(quote, (await request.json()) as Record<string, unknown>);
     if (action === "return-to-cart") return returnToCart(quote);
     if (action === "cancel") {

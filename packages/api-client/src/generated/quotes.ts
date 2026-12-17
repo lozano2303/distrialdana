@@ -323,13 +323,20 @@ export interface paths {
         };
         /**
          * Mensajes de una cotización
-         * @description Solo el cliente de la cotización y el asesor que la tomó.
+         * @description Solo el cliente de la cotización y el asesor que la tomó; cualquier otro recibe 404, como si no
+         *     existiera. Trae también los mensajes del sistema, que quedan al cambiar de estado. Una cotización
+         *     que nadie ha tomado responde la lista vacía. La web pide limit=30 y, con after, los anteriores
+         *     (12-ux-ui/quote-chat.md).
          */
         get: operations["listQuoteMessages"];
         put?: never;
         /**
          * Escribir en el chat
-         * @description Se guarda y llega a la otra persona por tiempo real; si no está conectada, le llega un aviso.
+         * @description El cliente de la cotización o el asesor que la tomó, mientras esté en revisión tomada o cotizada.
+         *     El texto se guarda sin los espacios del inicio y del final, y no se edita ni se borra. Llega a la
+         *     otra persona por tiempo real (quote_message_created); si al minuto sigue sin leer, le llega un
+         *     aviso, uno por conversación. Hasta 20 mensajes por minuto por persona (por confirmar).
+         *     quickAction solo acepta ask: las preguntas listas del cliente (12-ux-ui/quote-chat.md).
          */
         post: operations["sendQuoteMessage"];
         delete?: never;
@@ -347,7 +354,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Marcar como leídos los mensajes de la otra persona */
+        /**
+         * Marcar como leídos los mensajes de la otra persona
+         * @description Marca como leídos los mensajes de la otra persona que no lo estaban; si no hay ninguno, igual 204.
+         *     Los propios y los del sistema no cambian. Quien escribió los ve como "Visto" por tiempo real
+         *     (quote_messages_read). También en una cotización que ya terminó.
+         */
         post: operations["markQuoteMessagesRead"];
         delete?: never;
         options?: never;
@@ -756,10 +768,15 @@ export interface components {
         };
         Message: {
             messageId: components["schemas"]["Uuid"];
-            /** @enum {string} */
+            /**
+             * @description system: los cambios de estado, que ven las dos personas con el mismo texto.
+             * @enum {string}
+             */
             senderType: "customer" | "advisor" | "system";
             body: string;
-            quickAction?: string | null;
+            /** @enum {string|null} */
+            quickAction?: "ask" | null;
+            /** @description Cuándo lo leyó la otra persona. Null sin leer y en los del sistema. */
             readAt?: components["schemas"]["Timestamp"] | null;
             createdAt: components["schemas"]["Timestamp"];
         };
@@ -986,6 +1003,17 @@ export interface components {
             };
             content: {
                 "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description chat_closed. La cotización terminó o nadie la ha tomado; quoteStatus dice en qué está. El mensaje no se guarda. */
+        ChatClosed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    quoteStatus?: components["schemas"]["QuoteStatus"];
+                };
             };
         };
         /**
@@ -1675,6 +1703,9 @@ export interface operations {
                     } & components["schemas"]["CursorInfo"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };
@@ -1690,9 +1721,13 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Sin contar los espacios del inicio y del final; vacío o de más responde 400 validation_failed. */
                     body: string;
-                    /** @enum {string} */
-                    quickAction?: "confirm" | "adjust" | "cancel" | "ask" | "cancel_order";
+                    /**
+                     * @description Solo las preguntas listas del cliente. cancel_order llega con HU-QUO-010.
+                     * @enum {string}
+                     */
+                    quickAction?: "ask";
                 };
             };
         };
@@ -1706,7 +1741,11 @@ export interface operations {
                     "application/json": components["schemas"]["Message"];
                 };
             };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["ChatClosed"];
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -1728,6 +1767,8 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };

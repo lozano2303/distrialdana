@@ -1,5 +1,6 @@
 import type { QuotesSchemas } from "@distrialdana/api-client";
 
+import { fakeChat } from "./fakeChat";
 import { json } from "./fakeServer";
 
 type Quote = QuotesSchemas["Quote"];
@@ -56,6 +57,8 @@ export function fakeDesk(quotes: Quote[], orders: Order[] = []) {
     versions: {} as Record<string, number>,
     /** Lo que mandó la web al poner precios. */
     priced: [] as { ifMatch: string | null; body: unknown }[],
+    /** El chat de las cotizaciones, del lado del asesor. */
+    chat: fakeChat("advisor"),
     /** Para que otro asesor la tome o el cliente la cancele justo antes. */
     beforeNext: undefined as (() => void) | undefined,
   };
@@ -108,6 +111,7 @@ export function fakeDesk(quotes: Quote[], orders: Order[] = []) {
     const quote = state.quotes.find((q) => q.quoteId === quoteId);
     if (!quote) return problem(404, "quote_not_found", "No existe o es de otra agencia.");
     if (!action) return one(quote);
+    if (action === "messages") return state.chat.handle(request, quote);
     if (action === "take") {
       const ended = closed(quote);
       if (ended) return ended;
