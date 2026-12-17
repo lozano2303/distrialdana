@@ -24,6 +24,7 @@ import co.distrialdana.quotes.OrderDeliveryConfirmed;
 import co.distrialdana.quotes.OrderPaid;
 import co.distrialdana.quotes.OrderPlaced;
 import co.distrialdana.quotes.QuoteCancelled;
+import co.distrialdana.quotes.QuoteMessagesUnread;
 import co.distrialdana.quotes.QuoteReturnedToCart;
 import co.distrialdana.quotes.QuoteOfferExpired;
 import co.distrialdana.quotes.QuoteOfferOverdue;
@@ -110,6 +111,16 @@ class QuotesNotices {
 		notifications.send(new Notice("quote_returned_to_cart", event.advisorId(),
 				Map.of("quoteNumber", event.quoteNumber(), "businessName", event.businessName()),
 				panel(event.quoteId()), SOURCE, event.quoteId().toString(), event.eventId()));
+	}
+
+	/** HU-QUO-008: quien no ha leído un mensaje del chat en 1 minuto. Sin el texto del mensaje. */
+	@ApplicationModuleListener
+	void on(QuoteMessagesUnread event) {
+		notifications.send(new Notice("quote_message_received", event.recipientId(),
+				Map.of("sender", event.toCustomer() ? "Tu asesor" : event.businessName(), "quoteNumber",
+						event.quoteNumber()),
+				event.toCustomer() ? "/cotizaciones/" + event.quoteId() : panel(event.quoteId()), SOURCE,
+				event.quoteId().toString(), event.eventId()));
 	}
 
 	@ApplicationModuleListener

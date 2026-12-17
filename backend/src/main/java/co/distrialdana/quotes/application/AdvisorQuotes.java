@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.distrialdana.platform.ApiException;
+import co.distrialdana.quotes.domain.ChatNotes;
 import co.distrialdana.quotes.domain.Quote;
 import co.distrialdana.quotes.domain.QuoteChange;
 import co.distrialdana.quotes.domain.QuotePricing;
@@ -46,10 +47,13 @@ public class AdvisorQuotes {
 
 	private final QuoteDeadlines deadlines;
 
+	private final QuoteChat chat;
+
 	private final BigDecimal taxRate;
 
 	AdvisorQuotes(QuoteStore quotes, QuoteViews views, Advisors advisors, QuoteEvents events, QuoteWatchers watchers,
-			Clock clock, QuoteDeadlines deadlines, @Value("${distrialdana.quotes.tax-rate}") BigDecimal taxRate) {
+			Clock clock, QuoteDeadlines deadlines, QuoteChat chat,
+			@Value("${distrialdana.quotes.tax-rate}") BigDecimal taxRate) {
 		this.quotes = quotes;
 		this.views = views;
 		this.advisors = advisors;
@@ -57,6 +61,7 @@ public class AdvisorQuotes {
 		this.watchers = watchers;
 		this.clock = clock;
 		this.deadlines = deadlines;
+		this.chat = chat;
 		this.taxRate = taxRate;
 	}
 
@@ -117,6 +122,7 @@ public class AdvisorQuotes {
 		}
 		quotes.take(quoteId, advisorId, null, clock.instant());
 		Quote taken = quotes.findAny(quoteId).orElseThrow();
+		chat.note(taken, ChatNotes.TAKEN);
 		events.taken(taken);
 		watchers.changed(taken, QuoteChange.TAKEN, true);
 		return views.of(taken);
@@ -128,6 +134,7 @@ public class AdvisorQuotes {
 		mineToChange(advisorId, quoteId);
 		quotes.release(quoteId, advisorId, clock.instant());
 		QuoteView released = views.of(quotes.findAny(quoteId).orElseThrow());
+		chat.note(released.quote(), ChatNotes.RELEASED);
 		events.released(released.quote(), released.branch().businessName(), advisorId);
 		watchers.changed(released.quote(), QuoteChange.RELEASED, false);
 		return released;
@@ -152,6 +159,7 @@ public class AdvisorQuotes {
 		quotes.price(quoteId, advisorId, priced, now);
 		deadlines.startOffer(quote, now);
 		Quote done = quotes.findAny(quoteId).orElseThrow();
+		chat.note(done, ChatNotes.PRICED);
 		events.priced(done);
 		watchers.changed(done, QuoteChange.PRICED, false);
 		return views.of(done);

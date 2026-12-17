@@ -10,6 +10,7 @@ import co.distrialdana.quotes.OrderDeliveryConfirmed;
 import co.distrialdana.quotes.OrderPaid;
 import co.distrialdana.quotes.OrderPlaced;
 import co.distrialdana.quotes.QuoteCancelled;
+import co.distrialdana.quotes.QuoteMessagesUnread;
 import co.distrialdana.quotes.QuoteReturnedToCart;
 import co.distrialdana.quotes.QuoteOfferExpired;
 import co.distrialdana.quotes.QuoteOfferOverdue;
@@ -110,6 +111,12 @@ class ModuleQuoteEvents implements QuoteEvents {
 	public void offerExpired(Quote quote, String businessName) {
 		events.publishEvent(new QuoteOfferExpired(UUID.randomUUID(), quote.quoteId(), quote.number(), businessName,
 				quote.advisorId(), quote.requestedBy()));
+	}
+
+	@Override
+	public void messagesUnread(Quote quote, String businessName, UUID recipientId, boolean toCustomer) {
+		events.publishEvent(new QuoteMessagesUnread(UUID.randomUUID(), quote.quoteId(), quote.number(), businessName,
+				recipientId, toCustomer));
 	}
 
 }
