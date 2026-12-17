@@ -167,9 +167,11 @@ class QuotesNoticesTests {
 		UUID quoteId = UUID.randomUUID();
 
 		tx.executeWithoutResult(t -> events.publishEvent(
-				new QuoteCancelled(UUID.randomUUID(), quoteId, "COT-2026-000132", "Tienda de Ejemplo", advisor)));
+				new QuoteCancelled(UUID.randomUUID(), quoteId, "COT-2026-000132", "Tienda de Ejemplo", advisor,
+						UUID.randomUUID(), UUID.randomUUID(), null, null)));
 		tx.executeWithoutResult(t -> events.publishEvent(
-				new QuoteCancelled(UUID.randomUUID(), UUID.randomUUID(), "COT-2026-000133", "Tienda de Ejemplo", null)));
+				new QuoteCancelled(UUID.randomUUID(), UUID.randomUUID(), "COT-2026-000133", "Tienda de Ejemplo", null,
+						UUID.randomUUID(), UUID.randomUUID(), null, null)));
 
 		await().atMost(Duration.ofSeconds(10))
 			.untilAsserted(() -> assertThat(notices(advisor, "quote_cancelled")).hasSize(1));

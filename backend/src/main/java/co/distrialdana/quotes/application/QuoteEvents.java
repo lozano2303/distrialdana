@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.jmolecules.architecture.hexagonal.SecondaryPort;
 
+import co.distrialdana.quotes.domain.AdvisorCancelReason;
 import co.distrialdana.quotes.domain.Order;
 import co.distrialdana.quotes.domain.Quote;
 
@@ -22,6 +23,9 @@ public interface QuoteEvents {
 
 	/** El cliente la canceló. */
 	void cancelled(Quote quote, String businessName);
+
+	/** La canceló el asesor que la tomó (HU-QUO-014). {@code note} null si no escribió nada. */
+	void cancelledByAdvisor(Quote quote, String businessName, AdvisorCancelReason reason, String note);
 
 	/** El cliente la devolvió a su carrito para ajustar las cantidades. */
 	void returnedToCart(Quote quote, String businessName);

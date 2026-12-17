@@ -21,6 +21,7 @@ import co.distrialdana.quotes.QuoteReviewExpired;
 import co.distrialdana.quotes.QuoteReviewOverdue;
 import co.distrialdana.quotes.QuoteTaken;
 import co.distrialdana.quotes.application.QuoteEvents;
+import co.distrialdana.quotes.domain.AdvisorCancelReason;
 import co.distrialdana.quotes.domain.Order;
 import co.distrialdana.quotes.domain.Quote;
 
@@ -60,8 +61,17 @@ class ModuleQuoteEvents implements QuoteEvents {
 
 	@Override
 	public void cancelled(Quote quote, String businessName) {
+		cancelled(quote, businessName, null, null);
+	}
+
+	@Override
+	public void cancelledByAdvisor(Quote quote, String businessName, AdvisorCancelReason reason, String note) {
+		cancelled(quote, businessName, reason.code(), note);
+	}
+
+	private void cancelled(Quote quote, String businessName, String advisorReason, String note) {
 		events.publishEvent(new QuoteCancelled(UUID.randomUUID(), quote.quoteId(), quote.number(), businessName,
-				quote.advisorId()));
+				quote.advisorId(), quote.customerId(), quote.requestedBy(), advisorReason, note));
 	}
 
 	@Override

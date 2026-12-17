@@ -23,11 +23,10 @@ public final class ChatNotes {
 		return "Se confirmó como el pedido " + orderNumber + ".";
 	}
 
-	/** Con el motivo en palabras. */
+	/** Con el motivo en palabras. El cliente también lo lee: la posible orden falsa dice lo mismo que la inactividad. */
 	public static String cancelled(String reason) {
 		String why = switch (reason) {
-			case "customer_inactive" -> "el cliente no respondió";
-			case "possible_false_order" -> "posible orden falsa";
+			case "customer_inactive", "possible_false_order" -> "el cliente no respondió";
 			default -> "la canceló el cliente";
 		};
 		return "Se canceló: " + why + ".";

@@ -320,8 +320,7 @@ class LiveQuotesTests {
 		assertThat(next(customer, "quote_status_changed")).containsEntry("type", "quote_status_changed");
 
 		QuoteView confirmed = orders.confirmDelivery(laura, order).quote();
-		Map<String, Object> message = next(customer);
-		assertThat(message).containsEntry("type", "quote_status_changed");
+		Map<String, Object> message = next(customer, "quote_status_changed");
 		assertThat(data(message)).containsEntry("version", (int) confirmed.quote().version());
 		nothingMore(pending);
 	}

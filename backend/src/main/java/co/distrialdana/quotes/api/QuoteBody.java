@@ -37,14 +37,23 @@ record QuoteBody(UUID quoteId, String quoteNumber, String status, BranchBody bra
 			int boxes, String pricePerBox, String lineTotal) {
 	}
 
-	static QuoteBody of(QuoteView view) {
+	/** Para el personal, con el motivo real si la canceló el asesor. */
+	static QuoteBody forStaff(QuoteView view) {
+		return of(view, view.quote().cancelReason());
+	}
+
+	static QuoteBody forCustomer(QuoteView view) {
+		return of(view, view.quote().cancelReasonForCustomer());
+	}
+
+	private static QuoteBody of(QuoteView view, String cancelReason) {
 		Quote quote = view.quote();
 		Quote.Amounts amounts = quote.amounts();
 		return new QuoteBody(quote.quoteId(), quote.number(), status(quote), BranchBody.of(view), quote.totalBoxes(),
 				quote.items().size(), quote.agencyId(), view.branch().businessName(),
 				amounts == null ? null : money(amounts.subtotal()), amounts == null ? null : money(amounts.tax()),
 				total(quote), money(view.taxRate()), quote.requestedAt(),
-				view.advisorName(), quote.takenAt(), quote.pricedAt(), quote.cancelReason(), quote.cancelledAt(),
+				view.advisorName(), quote.takenAt(), quote.pricedAt(), cancelReason, quote.cancelledAt(),
 				quote.returnedAt(), orderId(view), orderNumber(view), quote.deadlines().reviewExpiresAt(),
 				quote.deadlines().offerExpiresAt(), items(quote));
 	}
