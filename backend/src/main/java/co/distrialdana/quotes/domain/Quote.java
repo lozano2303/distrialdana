@@ -13,11 +13,12 @@ import java.util.UUID;
  * @param advisorId el asesor que la tomó; null mientras nadie la toma, igual que {@code takenAt}
  * @param amounts null mientras no tiene precios
  * @param cancelReason null si no está cancelada, igual que {@code cancelledAt}
+ * @param returnedAt cuándo el cliente la devolvió a su carrito; null salvo en {@link QuoteStatus#RETURNED_TO_CART}
  * @param deadlines los plazos que corren; {@link Deadlines#NONE} si no corre ninguno
  */
 public record Quote(UUID quoteId, String number, QuoteStatus status, UUID customerId, UUID requestedBy, int agencyId,
 		Instant requestedAt, UUID advisorId, Instant takenAt, Instant pricedAt, Amounts amounts, String cancelReason,
-		Instant cancelledAt, List<QuoteItem> items, long version, Deadlines deadlines) {
+		Instant cancelledAt, Instant returnedAt, List<QuoteItem> items, long version, Deadlines deadlines) {
 
 	/** Los montos que calculó la plataforma al ponerle precios (12-ux-ui/quote-pricing.md#reglas). */
 	public record Amounts(BigDecimal subtotal, BigDecimal tax, BigDecimal total, BigDecimal taxRate) {

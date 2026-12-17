@@ -230,8 +230,11 @@ class LiveQuotesTests {
 	/** HU-QUO-013: la que vence sin que nadie la tome sale de pendientes, igual que si el cliente la cancela. */
 	@Test
 	void anUntakenRequestThatExpiresLeavesThePendingOnes() throws Exception {
-		UUID quote = request();
+		// Suscrito antes de enviarla: el aviso de la nueva viaja por pg_notify y puede llegar tarde
 		BlockingQueue<Map<String, Object>> pending = subscribe(connectAs(advisor(agency), "sales_advisor"), REQUESTS);
+		settle();
+		UUID quote = request();
+		assertThat(next(pending)).containsEntry("type", "quote_request_created");
 		BlockingQueue<Map<String, Object>> customer = subscribe(connectAs(buyer, "customer"), "/topic/quotes/" + quote);
 		settle();
 
@@ -242,6 +245,24 @@ class LiveQuotesTests {
 		Map<String, Object> cancelled = next(pending);
 		assertThat(cancelled).containsEntry("type", "quote_request_cancelled");
 		assertThat(data(cancelled)).containsEntry("quoteId", quote.toString());
+		assertThat(next(customer)).containsEntry("type", "quote_status_changed");
+	}
+
+	/** HU-QUO-005: la que vuelve al carrito sin que nadie la tome también sale de pendientes. */
+	@Test
+	void anUntakenRequestThatGoesBackToTheCartLeavesThePendingOnes() throws Exception {
+		BlockingQueue<Map<String, Object>> pending = subscribe(connectAs(advisor(agency), "sales_advisor"), REQUESTS);
+		settle();
+		UUID quote = request();
+		assertThat(next(pending)).containsEntry("type", "quote_request_created");
+		BlockingQueue<Map<String, Object>> customer = subscribe(connectAs(buyer, "customer"), "/topic/quotes/" + quote);
+		settle();
+
+		carts.returnQuote(buyer, quote);
+
+		Map<String, Object> gone = next(pending);
+		assertThat(gone).containsEntry("type", "quote_request_cancelled");
+		assertThat(data(gone)).containsEntry("quoteId", quote.toString());
 		assertThat(next(customer)).containsEntry("type", "quote_status_changed");
 	}
 

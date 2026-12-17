@@ -156,6 +156,18 @@ class JdbcReservationStore implements ReservationStore {
 	}
 
 	@Override
+	public void moveToCart(UUID quoteId, UUID cartId, Instant expiresAt, Instant now) {
+		jdbc.update("""
+				update catalog.stock_reservation
+				set status = 'in_cart', cart_id = :cartId, quote_id = null, expires_at = :expiresAt,
+				    in_review_since = null, updated_at = :now
+				where quote_id = :quoteId""",
+				new MapSqlParameterSource("quoteId", quoteId).addValue("cartId", cartId)
+					.addValue("expiresAt", Timestamp.from(expiresAt))
+					.addValue("now", Timestamp.from(now)));
+	}
+
+	@Override
 	public List<StockItem> releaseQuote(UUID quoteId) {
 		return jdbc.query("""
 				delete from catalog.stock_reservation where quote_id = :quoteId returning agency_id, presentation_id""",

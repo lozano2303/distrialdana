@@ -24,6 +24,7 @@ import co.distrialdana.quotes.OrderDeliveryConfirmed;
 import co.distrialdana.quotes.OrderPaid;
 import co.distrialdana.quotes.OrderPlaced;
 import co.distrialdana.quotes.QuoteCancelled;
+import co.distrialdana.quotes.QuoteReturnedToCart;
 import co.distrialdana.quotes.QuoteOfferExpired;
 import co.distrialdana.quotes.QuoteOfferOverdue;
 import co.distrialdana.quotes.QuotePriced;
@@ -96,6 +97,17 @@ class QuotesNotices {
 			return;
 		}
 		notifications.send(new Notice("quote_cancelled", event.advisorId(),
+				Map.of("quoteNumber", event.quoteNumber(), "businessName", event.businessName()),
+				panel(event.quoteId()), SOURCE, event.quoteId().toString(), event.eventId()));
+	}
+
+	/** HU-QUO-005: si nadie la había tomado, no hay a quién avisarle. */
+	@ApplicationModuleListener
+	void on(QuoteReturnedToCart event) {
+		if (event.advisorId() == null) {
+			return;
+		}
+		notifications.send(new Notice("quote_returned_to_cart", event.advisorId(),
 				Map.of("quoteNumber", event.quoteNumber(), "businessName", event.businessName()),
 				panel(event.quoteId()), SOURCE, event.quoteId().toString(), event.eventId()));
 	}

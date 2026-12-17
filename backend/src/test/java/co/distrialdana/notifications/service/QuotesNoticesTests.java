@@ -25,6 +25,7 @@ import co.distrialdana.quotes.OrderDeliveryConfirmed;
 import co.distrialdana.quotes.OrderPaid;
 import co.distrialdana.quotes.OrderPlaced;
 import co.distrialdana.quotes.QuoteCancelled;
+import co.distrialdana.quotes.QuoteReturnedToCart;
 import co.distrialdana.quotes.QuotePriced;
 import co.distrialdana.quotes.QuoteReleased;
 import co.distrialdana.quotes.QuoteRequested;
@@ -174,6 +175,27 @@ class QuotesNoticesTests {
 			.untilAsserted(() -> assertThat(notices(advisor, "quote_cancelled")).hasSize(1));
 		assertThat(notices(advisor, "quote_cancelled").getFirst())
 			.containsEntry("body", "Tienda de Ejemplo canceló la cotización COT-2026-000132.")
+			.containsEntry("link_path", "/panel/cotizaciones/" + quoteId);
+	}
+
+	/** HU-QUO-005: si nadie la había tomado, no hay a quién avisarle. */
+	@Test
+	void theAdvisorWhoTookItHearsThatItWentBackToTheCart() {
+		UUID advisor = staff("sales_advisor", agency());
+		UUID quoteId = UUID.randomUUID();
+		QuoteReturnedToCart event = new QuoteReturnedToCart(UUID.randomUUID(), quoteId, "COT-2026-000134",
+				"Tienda de Ejemplo", advisor);
+
+		tx.executeWithoutResult(t -> events.publishEvent(event));
+		tx.executeWithoutResult(t -> events.publishEvent(event));
+		tx.executeWithoutResult(t -> events.publishEvent(new QuoteReturnedToCart(UUID.randomUUID(), UUID.randomUUID(),
+				"COT-2026-000135", "Tienda de Ejemplo", null)));
+
+		await().atMost(Duration.ofSeconds(10))
+			.untilAsserted(() -> assertThat(notices(advisor, "quote_returned_to_cart")).hasSize(1));
+		assertThat(notices(advisor, "quote_returned_to_cart").getFirst())
+			.containsEntry("body",
+					"COT-2026-000134 de Tienda de Ejemplo volvió al carrito: el cliente va a ajustar las cantidades.")
 			.containsEntry("link_path", "/panel/cotizaciones/" + quoteId);
 	}
 

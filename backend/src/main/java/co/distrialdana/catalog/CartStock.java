@@ -67,6 +67,11 @@ public class CartStock {
 		reservations.moveToReview(cartId, quoteId);
 	}
 
+	/** Lo de la cotización vuelve al carrito, apartado por {@code duration} (HU-QUO-005). */
+	public void moveToCart(UUID quoteId, UUID cartId, Duration duration) {
+		reservations.moveToCart(quoteId, cartId, duration);
+	}
+
 	/** La cotización se volvió pedido: sus cajas salen del stock (HU-QUO-004). */
 	public void sellQuote(UUID quoteId) {
 		reservations.sellQuote(quoteId);

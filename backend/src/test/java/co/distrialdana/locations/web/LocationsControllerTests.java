@@ -189,6 +189,9 @@ class LocationsControllerTests {
 		int pitalito = municipality("41551");
 		int garzon = municipality("41298");
 		int laPlata = municipality("41396");
+		// Otras pruebas toman cualquier municipio sin cobertura: estos tres empiezan sin agencia, corra antes la que corra
+		jdbc.update("delete from locations.agency_coverage where municipality_id in (?, ?, ?)", pitalito, garzon,
+				laPlata);
 		int first = createAgency(name(), "41551");
 		int second = createAgency(name(), "41298");
 		String admin = token("admin");

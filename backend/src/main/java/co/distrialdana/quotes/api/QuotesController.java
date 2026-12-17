@@ -23,7 +23,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import co.distrialdana.platform.ApiException;
+import co.distrialdana.quotes.api.MyCartController.CartBody;
 import co.distrialdana.quotes.application.AdvisorQuotes;
+import co.distrialdana.quotes.application.MyCart;
 import co.distrialdana.quotes.application.MyOrders;
 import co.distrialdana.quotes.application.MyQuotes;
 import co.distrialdana.quotes.application.OrderView;
@@ -63,7 +65,10 @@ class QuotesController {
 
 	private final MyOrders orders;
 
-	QuotesController(MyQuotes quotes, AdvisorQuotes advisors, MyOrders orders) {
+	private final MyCart carts;
+
+	QuotesController(MyQuotes quotes, AdvisorQuotes advisors, MyOrders orders, MyCart carts) {
+		this.carts = carts;
 		this.quotes = quotes;
 		this.advisors = advisors;
 		this.orders = orders;
@@ -172,6 +177,18 @@ class QuotesController {
 		CancelMotive motive = request == null || request.motive() == null ? null
 				: CancelMotive.valueOf(request.motive().toUpperCase(Locale.ROOT));
 		return body(quotes.cancel(userId(auth), quoteId, motive), response);
+	}
+
+	/**
+	 * El cliente la devuelve a su carrito para ajustar las cantidades (HU-QUO-005). Responde el carrito, con su versión en
+	 * el ETag para el siguiente cambio.
+	 */
+	@PostMapping("/{quoteId}/return-to-cart")
+	@PreAuthorize("hasRole('customer')")
+	CartBody returnToCart(Authentication auth, @PathVariable UUID quoteId, HttpServletResponse response) {
+		var cart = carts.returnQuote(userId(auth), quoteId);
+		response.setHeader(HttpHeaders.ETAG, "\"" + cart.version() + "\"");
+		return CartBody.of(cart);
 	}
 
 	/** El cliente la confirma como pedido (HU-QUO-004). */
