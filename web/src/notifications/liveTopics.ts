@@ -7,7 +7,7 @@ export interface LiveConnection {
 }
 
 interface Listener {
-  onData(data: unknown): void;
+  onData(data: unknown, type: string): void;
   onReconnect?(): void;
 }
 
@@ -31,8 +31,8 @@ export class LiveTopics {
    * pedirlo por REST
    * @returns cómo dejar de escuchar
    */
-  listen<T>(destination: string, onData: (data: T) => void, onReconnect?: () => void): () => void {
-    const listener: Listener = { onData: (data) => onData(data as T), onReconnect };
+  listen<T>(destination: string, onData: (data: T, type: string) => void, onReconnect?: () => void): () => void {
+    const listener: Listener = { onData: (data, type) => onData(data as T, type), onReconnect };
     let topic = this.topics.get(destination);
     if (!topic) {
       topic = { listeners: new Set(), subscription: null };
@@ -78,8 +78,8 @@ export class LiveTopics {
   private subscribe(destination: string, topic: Topic): void {
     if (!this.connection) return;
     topic.subscription = this.connection.subscribe(destination, (frame) => {
-      const { data } = JSON.parse(frame.body) as { data: unknown };
-      for (const listener of [...topic.listeners]) listener.onData(data);
+      const { type, data } = JSON.parse(frame.body) as { type: string; data: unknown };
+      for (const listener of [...topic.listeners]) listener.onData(data, type);
     });
   }
 }

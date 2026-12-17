@@ -43,7 +43,7 @@ describe("LiveTopics", () => {
     expect(c.unsubscribed).toEqual([]);
     c.open.get("/topic/a")!(frame({ n: 1 }));
     expect(one).not.toHaveBeenCalled();
-    expect(two).toHaveBeenCalledWith({ n: 1 });
+    expect(two).toHaveBeenCalledWith({ n: 1 }, "algo");
     stopTwo();
     stopTwo();
     expect(c.unsubscribed).toEqual(["/topic/a"]);

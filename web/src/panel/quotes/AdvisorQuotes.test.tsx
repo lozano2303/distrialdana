@@ -172,7 +172,8 @@ describe("Poner precios (P3)", () => {
         body: { items: [{ quoteItemId: 10, pricePerBox: "45000.00" }, { quoteItemId: 11, pricePerBox: "38000.00" }] },
       },
     ]);
-    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    // Ya no hay precios por escribir; queda el chat
+    expect(screen.queryByRole("textbox", { name: /^Precio por caja/ })).not.toBeInTheDocument();
     expect(screen.getByText("$ 152.320")).toBeInTheDocument();
   });
 
