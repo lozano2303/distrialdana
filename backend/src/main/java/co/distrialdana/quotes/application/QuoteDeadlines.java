@@ -13,6 +13,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import co.distrialdana.quotes.application.QuoteStore.Due;
+import co.distrialdana.quotes.domain.ChatNotes;
 import co.distrialdana.quotes.domain.Quote;
 import co.distrialdana.quotes.domain.QuoteChange;
 import co.distrialdana.quotes.domain.QuoteStatus;
@@ -52,8 +53,10 @@ public class QuoteDeadlines {
 
 	private final TransactionTemplate transaction;
 
+	private final QuoteChat chat;
+
 	QuoteDeadlines(QuoteStore quotes, BusinessCalendar calendar, QuoteViews views, Stock stock, QuoteEvents events,
-			QuoteWatchers watchers, Clock clock, PlatformTransactionManager transactions) {
+			QuoteWatchers watchers, Clock clock, PlatformTransactionManager transactions, QuoteChat chat) {
 		this.quotes = quotes;
 		this.calendar = calendar;
 		this.views = views;
@@ -62,6 +65,7 @@ public class QuoteDeadlines {
 		this.watchers = watchers;
 		this.clock = clock;
 		this.transaction = new TransactionTemplate(transactions);
+		this.chat = chat;
 	}
 
 	/** Al enviarla: el primer recordatorio y el vencimiento del asesor. Quien llama tiene la transacción. */
@@ -134,6 +138,7 @@ public class QuoteDeadlines {
 		stock.releaseQuote(quote.quoteId());
 		Quote expired = quotes.findAny(quote.quoteId()).orElseThrow();
 		String businessName = views.of(expired).branch().businessName();
+		chat.note(expired, ChatNotes.EXPIRED);
 		if (review) {
 			events.reviewExpired(expired, businessName);
 		}

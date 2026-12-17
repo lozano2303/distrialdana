@@ -33,6 +33,7 @@ import co.distrialdana.quotes.application.AdvisorQuotes;
 import co.distrialdana.quotes.application.MyCart;
 import co.distrialdana.quotes.application.MyOrders;
 import co.distrialdana.quotes.application.MyQuotes;
+import co.distrialdana.quotes.application.QuoteChat;
 import co.distrialdana.quotes.application.QuoteDeadlines;
 import co.distrialdana.quotes.application.QuoteView;
 import co.distrialdana.quotes.domain.QuotePricing.PriceLine;
@@ -79,6 +80,9 @@ class LiveQuotesTests {
 
 	@Autowired
 	private QuoteDeadlines deadlines;
+
+	@Autowired
+	private QuoteChat chat;
 
 	private StompTestClient client;
 
@@ -245,7 +249,7 @@ class LiveQuotesTests {
 		Map<String, Object> cancelled = next(pending);
 		assertThat(cancelled).containsEntry("type", "quote_request_cancelled");
 		assertThat(data(cancelled)).containsEntry("quoteId", quote.toString());
-		assertThat(next(customer)).containsEntry("type", "quote_status_changed");
+		assertThat(next(customer, "quote_status_changed")).containsEntry("type", "quote_status_changed");
 	}
 
 	/** HU-QUO-005: la que vuelve al carrito sin que nadie la tome también sale de pendientes. */
@@ -263,7 +267,7 @@ class LiveQuotesTests {
 		Map<String, Object> gone = next(pending);
 		assertThat(gone).containsEntry("type", "quote_request_cancelled");
 		assertThat(data(gone)).containsEntry("quoteId", quote.toString());
-		assertThat(next(customer)).containsEntry("type", "quote_status_changed");
+		assertThat(next(customer, "quote_status_changed")).containsEntry("type", "quote_status_changed");
 	}
 
 	@Test
@@ -273,7 +277,7 @@ class LiveQuotesTests {
 		settle();
 
 		QuoteView taken = advisors.take(laura, quote);
-		Map<String, Object> message = next(customer);
+		Map<String, Object> message = next(customer, "quote_status_changed");
 		assertThat(message).containsEntry("type", "quote_status_changed");
 		assertThat(data(message)).isEqualTo(
 				Map.of("quoteId", quote.toString(), "version", (int) taken.quote().version()));
@@ -283,11 +287,11 @@ class LiveQuotesTests {
 		long itemId = taken.quote().items().getFirst().quoteItemId();
 		advisors.price(laura, quote, "\"" + taken.quote().version() + "\"",
 				List.of(new PriceLine(itemId, new BigDecimal("45000"))));
-		assertThat(next(customer)).containsEntry("type", "quote_status_changed");
-		assertThat(next(advisor)).containsEntry("type", "quote_status_changed");
+		assertThat(next(customer, "quote_status_changed")).containsEntry("type", "quote_status_changed");
+		assertThat(next(advisor, "quote_status_changed")).containsEntry("type", "quote_status_changed");
 
 		quotes.cancel(buyer, quote, null);
-		assertThat(next(advisor)).containsEntry("type", "quote_status_changed");
+		assertThat(next(advisor, "quote_status_changed")).containsEntry("type", "quote_status_changed");
 	}
 
 	@Test
@@ -312,14 +316,53 @@ class LiveQuotesTests {
 				new MyOrders.Confirmation("bank_transfer", true, "Carrera 9 # 10-11", town, null))
 			.order()
 			.orderId();
-		assertThat(next(advisor)).containsEntry("type", "quote_status_changed");
-		assertThat(next(customer)).containsEntry("type", "quote_status_changed");
+		assertThat(next(advisor, "quote_status_changed")).containsEntry("type", "quote_status_changed");
+		assertThat(next(customer, "quote_status_changed")).containsEntry("type", "quote_status_changed");
 
 		QuoteView confirmed = orders.confirmDelivery(laura, order).quote();
 		Map<String, Object> message = next(customer);
 		assertThat(message).containsEntry("type", "quote_status_changed");
 		assertThat(data(message)).containsEntry("version", (int) confirmed.quote().version());
 		nothingMore(pending);
+	}
+
+	/** El siguiente de ese tipo; los demás se saltan. */
+	private static Map<String, Object> next(BlockingQueue<Map<String, Object>> received, String type)
+			throws InterruptedException {
+		while (true) {
+			Map<String, Object> message = next(received);
+			if (type.equals(message.get("type"))) {
+				return message;
+			}
+		}
+	}
+
+	/** HU-QUO-008: el mensaje llega completo a la otra persona, y quien escribió ve cuándo lo leyeron. */
+	@Test
+	void theOtherPersonGetsTheMessageAndTheWriterSeesItRead() throws Exception {
+		UUID quote = request();
+		BlockingQueue<Map<String, Object>> customer = subscribe(connectAs(buyer, "customer"), "/topic/quotes/" + quote);
+		settle();
+		advisors.take(laura, quote);
+		Map<String, Object> taken = next(customer, "quote_message_created");
+		assertThat(data(taken)).containsEntry("senderType", "system").containsEntry("body", "Un asesor tomó la solicitud.");
+		BlockingQueue<Map<String, Object>> advisor = subscribe(connectAs(laura, "sales_advisor"), "/topic/quotes/" + quote);
+		settle();
+
+		var sent = chat.send(laura, false, quote, "Hola, ya te envío los precios.", null);
+
+		Map<String, Object> message = next(customer, "quote_message_created");
+		assertThat(data(message)).containsEntry("quoteId", quote.toString())
+			.containsEntry("messageId", sent.messageId().toString())
+			.containsEntry("senderType", "advisor")
+			.containsEntry("body", "Hola, ya te envío los precios.")
+			.containsEntry("readAt", null)
+			.containsKey("createdAt");
+		chat.markRead(buyer, true, quote);
+		Map<String, Object> read = next(advisor, "quote_messages_read");
+		assertThat(data(read)).containsEntry("quoteId", quote.toString())
+			.containsEntry("readerType", "customer")
+			.containsKey("readAt");
 	}
 
 	@Test

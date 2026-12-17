@@ -44,4 +44,10 @@ public interface QuoteEvents {
 
 	void offerExpired(Quote quote, String businessName);
 
+	/**
+	 * Un mensaje del chat lleva 1 minuto sin leer (HU-QUO-008).
+	 * @param toCustomer si lo escribió el asesor y el aviso es para el cliente
+	 */
+	void messagesUnread(Quote quote, String businessName, UUID recipientId, boolean toCustomer);
+
 }

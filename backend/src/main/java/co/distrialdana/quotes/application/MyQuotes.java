@@ -19,6 +19,7 @@ import co.distrialdana.platform.ApiException;
 import co.distrialdana.quotes.application.QuoteStore.NewItem;
 import co.distrialdana.quotes.domain.Branch;
 import co.distrialdana.quotes.domain.CancelMotive;
+import co.distrialdana.quotes.domain.ChatNotes;
 import co.distrialdana.quotes.domain.Quote;
 import co.distrialdana.quotes.domain.QuoteActivity;
 import co.distrialdana.quotes.domain.QuoteChange;
@@ -52,8 +53,10 @@ public class MyQuotes {
 
 	private final QuoteDeadlines deadlines;
 
+	private final QuoteChat chat;
+
 	MyQuotes(QuoteStore quotes, QuoteViews views, Stock stock, QuoteEvents events, QuoteWatchers watchers, Clock clock,
-			QuoteDeadlines deadlines,
+			QuoteDeadlines deadlines, QuoteChat chat,
 			@Value("${distrialdana.quotes.max-open}") int maxOpen,
 			@Value("${distrialdana.quotes.max-cancellations-per-day}") int maxCancellations) {
 		this.quotes = quotes;
@@ -64,6 +67,7 @@ public class MyQuotes {
 		this.clock = clock;
 		this.limits = new QuoteLimits(maxOpen, maxCancellations);
 		this.deadlines = deadlines;
+		this.chat = chat;
 	}
 
 	public QuoteLimits limits() {
@@ -110,6 +114,7 @@ public class MyQuotes {
 		quotes.cancelByCustomer(quoteId, userId, motive, clock.instant());
 		stock.releaseQuote(quoteId);
 		QuoteView cancelled = views.of(quotes.find(userId, quoteId).orElseThrow());
+		chat.note(cancelled.quote(), ChatNotes.cancelled(cancelled.quote().cancelReason()));
 		events.cancelled(cancelled.quote(), cancelled.branch().businessName());
 		watchers.changed(cancelled.quote(), QuoteChange.CANCELLED,
 				quote.advisorId() == null && quote.status() == QuoteStatus.IN_REVIEW);
@@ -134,6 +139,7 @@ public class MyQuotes {
 		quotes.returnToCart(quote.quoteId(), userId, clock.instant());
 		stock.moveToCart(quote.quoteId(), cartId, reservation);
 		QuoteView returned = views.of(quotes.find(userId, quote.quoteId()).orElseThrow());
+		chat.note(returned.quote(), ChatNotes.RETURNED);
 		events.returnedToCart(returned.quote(), returned.branch().businessName());
 		watchers.changed(returned.quote(), QuoteChange.RETURNED_TO_CART,
 				quote.advisorId() == null && quote.status() == QuoteStatus.IN_REVIEW);

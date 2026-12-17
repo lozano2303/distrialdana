@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.distrialdana.platform.ApiException;
+import co.distrialdana.quotes.domain.ChatNotes;
 import co.distrialdana.quotes.domain.Delivery;
 import co.distrialdana.quotes.domain.Order;
 import co.distrialdana.quotes.domain.PaymentMethod;
@@ -66,8 +67,10 @@ public class MyOrders {
 
 	private final Clock clock;
 
+	private final QuoteChat chat;
+
 	MyOrders(QuoteStore quotes, OrderStore orders, QuoteViews views, Stock stock, Places places, PaymentStore payments,
-			Advisors advisors, QuoteEvents events, QuoteWatchers watchers, Clock clock) {
+			Advisors advisors, QuoteEvents events, QuoteWatchers watchers, Clock clock, QuoteChat chat) {
 		this.quotes = quotes;
 		this.orders = orders;
 		this.views = views;
@@ -78,6 +81,7 @@ public class MyOrders {
 		this.events = events;
 		this.watchers = watchers;
 		this.clock = clock;
+		this.chat = chat;
 	}
 
 	/**
@@ -104,6 +108,7 @@ public class MyOrders {
 		quotes.markOrdered(quoteId, userId, now);
 		stock.sellQuote(quoteId);
 		OrderView view = view(order);
+		chat.note(view.quote().quote(), ChatNotes.ordered(order.number()));
 		events.ordered(order, view.quote().quote(), view.quote().branch().businessName());
 		watchers.changed(view.quote().quote(), QuoteChange.ORDERED, false);
 		return view;
