@@ -30,6 +30,7 @@ import co.distrialdana.quotes.application.MyOrders;
 import co.distrialdana.quotes.application.MyQuotes;
 import co.distrialdana.quotes.application.OrderView;
 import co.distrialdana.quotes.application.QuoteView;
+import co.distrialdana.quotes.domain.AdvisorCancelReason;
 import co.distrialdana.quotes.domain.CancelMotive;
 import co.distrialdana.quotes.domain.QuotePricing.PriceLine;
 import co.distrialdana.quotes.domain.QuoteStatus;
@@ -83,7 +84,10 @@ class QuotesController {
 	}
 
 	record CancelRequest(@Pattern(regexp = "wrong_order|not_needed|slow_response|other",
-			message = "Escoge uno de los motivos.") String motive) {
+			message = "Escoge uno de los motivos.") String motive,
+			@Pattern(regexp = "customer_inactive|possible_false_order",
+					message = "Escoge uno de los motivos.") String reason,
+			@Size(max = 250, message = "La nota va hasta 250 caracteres.") String note) {
 	}
 
 	record PriceRequest(@NotEmpty(message = "Pon el precio de cada producto.") List<@Valid PriceItem> items) {
@@ -166,17 +170,33 @@ class QuotesController {
 	@PreAuthorize("hasAnyRole('customer', 'sales_advisor', 'admin')")
 	QuoteBody see(Authentication auth, @PathVariable UUID quoteId, HttpServletResponse response) {
 		UUID userId = userId(auth);
-		return body(has(auth, CUSTOMER) ? quotes.see(userId, quoteId)
-				: advisors.see(userId, has(auth, ADMIN), quoteId), response);
+		return has(auth, CUSTOMER) ? customerBody(quotes.see(userId, quoteId), response)
+				: staffBody(advisors.see(userId, has(auth, ADMIN), quoteId), response);
 	}
 
+	/** El cliente, con {@code motive} si quiere; el asesor que la tomó, con {@code reason} (HU-QUO-014). */
 	@PostMapping("/{quoteId}/cancel")
-	@PreAuthorize("hasRole('customer')")
+	@PreAuthorize("hasAnyRole('customer', 'sales_advisor')")
 	QuoteBody cancel(Authentication auth, @PathVariable UUID quoteId,
 			@Valid @RequestBody(required = false) CancelRequest request, HttpServletResponse response) {
-		CancelMotive motive = request == null || request.motive() == null ? null
-				: CancelMotive.valueOf(request.motive().toUpperCase(Locale.ROOT));
-		return body(quotes.cancel(userId(auth), quoteId, motive), response);
+		CancelRequest sent = request == null ? new CancelRequest(null, null, null) : request;
+		if (has(auth, CUSTOMER)) {
+			if (sent.reason() != null || sent.note() != null) {
+				throw invalid("El motivo del asesor y la nota no van en la cancelación del cliente.");
+			}
+			CancelMotive motive = sent.motive() == null ? null
+					: CancelMotive.valueOf(sent.motive().toUpperCase(Locale.ROOT));
+			return customerBody(quotes.cancel(userId(auth), quoteId, motive), response);
+		}
+		if (sent.reason() == null || sent.motive() != null) {
+			throw invalid("Escoge un motivo: el cliente no respondió o posible orden falsa.");
+		}
+		AdvisorCancelReason reason = AdvisorCancelReason.valueOf(sent.reason().toUpperCase(Locale.ROOT));
+		String note = sent.note() == null || sent.note().isBlank() ? null : sent.note().strip();
+		if (note != null && reason != AdvisorCancelReason.POSSIBLE_FALSE_ORDER) {
+			throw invalid("La nota solo va con posible orden falsa.");
+		}
+		return staffBody(advisors.cancel(userId(auth), quoteId, reason, note), response);
 	}
 
 	/**
@@ -207,13 +227,13 @@ class QuotesController {
 	@PostMapping("/{quoteId}/take")
 	@PreAuthorize("hasRole('sales_advisor')")
 	QuoteBody take(Authentication auth, @PathVariable UUID quoteId, HttpServletResponse response) {
-		return body(advisors.take(userId(auth), quoteId), response);
+		return staffBody(advisors.take(userId(auth), quoteId), response);
 	}
 
 	@PostMapping("/{quoteId}/release")
 	@PreAuthorize("hasRole('sales_advisor')")
 	QuoteBody release(Authentication auth, @PathVariable UUID quoteId, HttpServletResponse response) {
-		return body(advisors.release(userId(auth), quoteId), response);
+		return staffBody(advisors.release(userId(auth), quoteId), response);
 	}
 
 	@PostMapping("/{quoteId}/price")
@@ -225,7 +245,7 @@ class QuotesController {
 			.stream()
 			.map(item -> new PriceLine(item.quoteItemId(), amount(item.pricePerBox())))
 			.toList();
-		return body(advisors.price(userId(auth), quoteId, ifMatch, lines), response);
+		return staffBody(advisors.price(userId(auth), quoteId, ifMatch, lines), response);
 	}
 
 	private static BigDecimal amount(String text) {
@@ -237,9 +257,18 @@ class QuotesController {
 		}
 	}
 
-	private static QuoteBody body(QuoteView view, HttpServletResponse response) {
-		response.setHeader(HttpHeaders.ETAG, "\"" + view.quote().version() + "\"");
-		return QuoteBody.of(view);
+	private static QuoteBody staffBody(QuoteView view, HttpServletResponse response) {
+		response.setHeader(HttpHeaders.ETAG, etag(view));
+		return QuoteBody.forStaff(view);
+	}
+
+	private static QuoteBody customerBody(QuoteView view, HttpServletResponse response) {
+		response.setHeader(HttpHeaders.ETAG, etag(view));
+		return QuoteBody.forCustomer(view);
+	}
+
+	private static String etag(QuoteView view) {
+		return "\"" + view.quote().version() + "\"";
 	}
 
 	static UUID userId(Authentication auth) {
@@ -252,6 +281,10 @@ class QuotesController {
 
 	static boolean has(Authentication auth, String authority) {
 		return auth.getAuthorities().stream().anyMatch(granted -> authority.equals(granted.getAuthority()));
+	}
+
+	private static ApiException invalid(String detail) {
+		return new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "Revisa los datos", detail);
 	}
 
 	private static ApiException forbidden(String detail) {

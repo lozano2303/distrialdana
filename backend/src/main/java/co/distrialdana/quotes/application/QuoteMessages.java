@@ -27,6 +27,12 @@ public interface QuoteMessages {
 	List<ChatMessage> page(UUID quoteId, Instant afterAt, UUID afterId, int limit);
 
 	/**
+	 * Cuándo escribió ese asesor el primer mensaje que el cliente no ha contestado, desde {@code since}. Vacío si no le ha
+	 * escrito o si lo último es del cliente.
+	 */
+	Optional<Instant> unansweredSince(UUID quoteId, UUID advisorId, Instant since);
+
+	/**
 	 * Marca como leídos los de {@code from} que no lo estaban.
 	 * @return cuántos marcó
 	 */

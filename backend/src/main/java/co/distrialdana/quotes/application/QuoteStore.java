@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.jmolecules.architecture.hexagonal.SecondaryPort;
 
+import co.distrialdana.quotes.domain.AdvisorCancelReason;
 import co.distrialdana.quotes.domain.CancelMotive;
 import co.distrialdana.quotes.domain.Quote;
 import co.distrialdana.quotes.domain.QuoteActivity;
@@ -56,6 +57,9 @@ public interface QuoteStore {
 
 	/** El cliente la cancela. {@code motive} null si no quiso decirlo. */
 	void cancelByCustomer(UUID quoteId, UUID userId, CancelMotive motive, Instant now);
+
+	/** La cancela el asesor que la tomó, sin plazos (HU-QUO-014). */
+	void cancelByAdvisor(UUID quoteId, UUID advisorId, AdvisorCancelReason reason, Instant now);
 
 	/** Queda devuelta al carrito, sin plazos (HU-QUO-005). */
 	void returnToCart(UUID quoteId, UUID userId, Instant now);

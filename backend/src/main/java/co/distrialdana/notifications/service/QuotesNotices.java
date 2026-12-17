@@ -94,6 +94,13 @@ class QuotesNotices {
 
 	@ApplicationModuleListener
 	void on(QuoteCancelled event) {
+		if (event.advisorReason() != null) {
+			// El mismo texto con los dos motivos: no se le dice que parecía una orden falsa (HU-QUO-014)
+			notifications.send(new Notice("quote_cancelled_by_advisor", event.customerUserId(),
+					Map.of("quoteNumber", event.quoteNumber()), "/cotizaciones/" + event.quoteId(), SOURCE,
+					event.quoteId().toString(), event.eventId()));
+			return;
+		}
 		if (event.advisorId() == null) {
 			return;
 		}

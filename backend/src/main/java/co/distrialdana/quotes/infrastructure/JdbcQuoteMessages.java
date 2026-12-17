@@ -68,6 +68,20 @@ class JdbcQuoteMessages implements QuoteMessages {
 	}
 
 	@Override
+	public Optional<Instant> unansweredSince(UUID quoteId, UUID advisorId, Instant since) {
+		return Optional.ofNullable(jdbc.queryForObject("""
+				select min(m.created_at) from quotes.quote_message m
+				where m.quote_id = :quoteId and m.sender_type = 'advisor' and m.sender_app_user_id = :advisorId
+				  and m.created_at >= :since
+				  and not exists (select 1 from quotes.quote_message answer
+				                  where answer.quote_id = m.quote_id and answer.sender_type = 'customer'
+				                    and (answer.created_at, answer.quote_message_id) > (m.created_at, m.quote_message_id))""",
+				new MapSqlParameterSource("quoteId", quoteId).addValue("advisorId", advisorId)
+					.addValue("since", Timestamp.from(since)),
+				Timestamp.class)).map(Timestamp::toInstant);
+	}
+
+	@Override
 	public int markRead(UUID quoteId, Sender from, Instant now) {
 		return jdbc.update("""
 				update quotes.quote_message set read_at = :now

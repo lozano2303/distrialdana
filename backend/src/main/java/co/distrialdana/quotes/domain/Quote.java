@@ -48,6 +48,12 @@ public record Quote(UUID quoteId, String number, QuoteStatus status, UUID custom
 		return items.stream().mapToInt(QuoteItem::boxes).sum();
 	}
 
+	/** El motivo que se le dice al cliente: nunca que la marcaron como posible orden falsa (HU-QUO-014). */
+	public String cancelReasonForCustomer() {
+		return AdvisorCancelReason.POSSIBLE_FALSE_ORDER.code().equals(cancelReason)
+				? AdvisorCancelReason.CUSTOMER_INACTIVE.code() : cancelReason;
+	}
+
 	/** Si la tomó esa persona. */
 	public boolean isTakenBy(UUID userId) {
 		return userId.equals(advisorId);

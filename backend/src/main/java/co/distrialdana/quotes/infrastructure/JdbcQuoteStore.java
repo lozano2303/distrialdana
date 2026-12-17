@@ -19,6 +19,7 @@ import org.springframework.jdbc.core.namedparam.SqlParameterSource;
 import org.springframework.stereotype.Repository;
 
 import co.distrialdana.quotes.application.QuoteStore;
+import co.distrialdana.quotes.domain.AdvisorCancelReason;
 import co.distrialdana.quotes.domain.CancelMotive;
 import co.distrialdana.quotes.domain.Quote;
 import co.distrialdana.quotes.domain.QuoteActivity;
@@ -172,6 +173,19 @@ class JdbcQuoteStore implements QuoteStore {
 					.addValue("motive", motive == null ? null : motive.name().toLowerCase(Locale.ROOT))
 					.addValue("now", Timestamp.from(now)));
 		addToHistory(quoteId, userId, null, now);
+	}
+
+	@Override
+	public void cancelByAdvisor(UUID quoteId, UUID advisorId, AdvisorCancelReason reason, Instant now) {
+		jdbc.update("""
+				update quotes.quote
+				set quote_status_id = (select quote_status_id from quotes.quote_status where code = 'cancelled'),
+				    cancel_reason = cast(:reason as quotes.quote_cancel_reason_enum), cancelled_by = :advisorId,
+				    cancelled_at = :now, version = version + 1, updated_at = :now, """ + NO_DEADLINES + """
+				where quote_id = :quoteId""", new MapSqlParameterSource("quoteId", quoteId).addValue("advisorId", advisorId)
+			.addValue("reason", reason.code())
+			.addValue("now", Timestamp.from(now)));
+		addToHistory(quoteId, advisorId, null, now);
 	}
 
 	@Override

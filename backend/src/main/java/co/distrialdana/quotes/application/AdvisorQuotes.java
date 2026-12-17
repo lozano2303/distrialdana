@@ -2,6 +2,7 @@ package co.distrialdana.quotes.application;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import co.distrialdana.platform.ApiException;
+import co.distrialdana.quotes.domain.AdvisorCancelReason;
 import co.distrialdana.quotes.domain.ChatNotes;
 import co.distrialdana.quotes.domain.Quote;
 import co.distrialdana.quotes.domain.QuoteChange;
@@ -26,12 +28,15 @@ import co.distrialdana.quotes.domain.QuoteStatus;
 
 /**
  * Las cotizaciones del personal (HU-QUO-003, 12-ux-ui/quote-pricing.md): las pendientes de la agencia, tomar una,
- * devolverla a pendientes y ponerle precios. El asesor sin agencia atiende todas (Q-054); el administrador solo mira.
- * Quien llama ya revisó el rol.
+ * devolverla a pendientes, ponerle precios y cancelarla si el cliente no contesta (HU-QUO-014). El asesor sin agencia
+ * atiende todas (Q-054); el administrador solo mira. Quien llama ya revisó el rol.
  */
 @Service
 @PrimaryPort
 public class AdvisorQuotes {
+
+	/** Corridos, no en horario laboral (por confirmar). */
+	static final Duration CUSTOMER_INACTIVE = Duration.ofMinutes(15);
 
 	private final QuoteStore quotes;
 
@@ -49,10 +54,14 @@ public class AdvisorQuotes {
 
 	private final QuoteChat chat;
 
+	private final QuoteMessages messages;
+
+	private final Stock stock;
+
 	private final BigDecimal taxRate;
 
 	AdvisorQuotes(QuoteStore quotes, QuoteViews views, Advisors advisors, QuoteEvents events, QuoteWatchers watchers,
-			Clock clock, QuoteDeadlines deadlines, QuoteChat chat,
+			Clock clock, QuoteDeadlines deadlines, QuoteChat chat, QuoteMessages messages, Stock stock,
 			@Value("${distrialdana.quotes.tax-rate}") BigDecimal taxRate) {
 		this.quotes = quotes;
 		this.views = views;
@@ -62,6 +71,8 @@ public class AdvisorQuotes {
 		this.clock = clock;
 		this.deadlines = deadlines;
 		this.chat = chat;
+		this.messages = messages;
+		this.stock = stock;
 		this.taxRate = taxRate;
 	}
 
@@ -165,6 +176,42 @@ public class AdvisorQuotes {
 		return views.of(done);
 	}
 
+	/**
+	 * La cancela porque el cliente no le contesta (HU-QUO-014), 15 minutos después de su primer mensaje sin contestar. Las
+	 * cajas quedan libres y se le avisa al cliente. {@code note} null si no escribió nada.
+	 */
+	@Transactional
+	public QuoteView cancel(UUID advisorId, UUID quoteId, AdvisorCancelReason reason, String note) {
+		Quote quote = quotes.lockAny(quoteId).orElseThrow(AdvisorQuotes::notFound);
+		if (!quote.isTakenBy(advisorId)) {
+			throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", "No la tomaste tú",
+					"Solo el asesor que la tomó puede cancelarla.");
+		}
+		requireOpen(quote);
+		Instant now = clock.instant();
+		requireInactiveCustomer(quote, now);
+		quotes.cancelByAdvisor(quoteId, advisorId, reason, now);
+		stock.releaseQuote(quoteId);
+		QuoteView cancelled = views.of(quotes.findAny(quoteId).orElseThrow());
+		chat.note(cancelled.quote(), ChatNotes.cancelled(reason.code()));
+		events.cancelledByAdvisor(cancelled.quote(), cancelled.branch().businessName(), reason, note);
+		watchers.changed(cancelled.quote(), QuoteChange.CANCELLED, false);
+		return cancelled;
+	}
+
+	/** Desde que la tomó: mientras estuvo en pendientes, el cliente no podía contestar. */
+	private void requireInactiveCustomer(Quote quote, Instant now) {
+		Instant cancellableAt = messages.unansweredSince(quote.quoteId(), quote.advisorId(), quote.takenAt())
+			.orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "customer_not_asked", "No hay un mensaje sin contestar",
+					"Escríbele al cliente por el chat. Si no responde, podrás cancelarla 15 minutos después."))
+			.plus(CUSTOMER_INACTIVE);
+		if (now.isBefore(cancellableAt)) {
+			throw new ApiException(HttpStatus.CONFLICT, "customer_not_inactive", "Todavía puede responder",
+					"Dale 15 minutos al cliente para contestar tu mensaje.")
+				.with("cancellableAt", cancellableAt);
+		}
+	}
+
 	/** Para los precios que ni siquiera son números. */
 	public static ApiException invalidPrices(String detail) {
 		return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "invalid_prices", "Revisa los precios", detail);
@@ -183,12 +230,16 @@ public class AdvisorQuotes {
 		return quote;
 	}
 
-	private static void requireInReview(Quote quote) {
+	private static void requireOpen(Quote quote) {
 		if (!quote.status().isOpen()) {
 			throw new ApiException(HttpStatus.CONFLICT, "quote_closed", "La cotización ya terminó",
 					"El cliente la canceló o ya terminó.")
 				.with("quoteStatus", code(quote.status()));
 		}
+	}
+
+	private static void requireInReview(Quote quote) {
+		requireOpen(quote);
 		if (quote.status() != QuoteStatus.IN_REVIEW) {
 			throw new ApiException(HttpStatus.CONFLICT, "quote_not_in_review", "Ya tiene precios",
 					"Esta cotización ya se envió con precios y no se puede cambiar.")
