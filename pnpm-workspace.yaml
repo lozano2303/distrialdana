@@ -15,3 +15,10 @@ supportedArchitectures:
     - current
   libc:
     - glibc
+
+# Versiones corregidas de librerías que llegan por otras. Cada una se quita cuando la que la usa ya pida la corregida.
+overrides:
+  # @expo/cli y @expo/code-signing-certificates (CVE-2026-159117 y otras)
+  node-forge@<1.5.0: ^1.7.0
+  # react-native-svg > css-select pide domutils 3 (CVE-2026-145164 y CVE-2026-145165)
+  domutils@<4.1.0: ^4.1.2
