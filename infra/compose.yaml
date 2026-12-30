@@ -85,7 +85,7 @@ services:
 
   # Archivos compatibles con S3 (ADR-011). API en el 9000 y consola en http://localhost:9001
   rustfs:
-    image: rustfs/rustfs:1.0.7
+    image: rustfs/rustfs:1.1.0
     # Vuelve sola si se cae o si se reinicia Docker (hallazgo F-02 de las pruebas de ruptura)
     restart: unless-stopped
     environment:

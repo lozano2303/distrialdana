@@ -61,6 +61,9 @@ class FileCleanupTests {
 	@Autowired
 	private MutableClock clock;
 
+	/** Como en S3, a quien no puede listar el bucket se le responde 403 por un archivo que ya no existe. */
+	private static final int GONE = 403;
+
 	private final Viewer admin = new Viewer(UUID.randomUUID(), Set.of("admin"));
 
 	@BeforeEach
@@ -103,7 +106,7 @@ class FileCleanupTests {
 		assertThat(result.ran()).isTrue();
 		assertThat(result.orphans()).isPositive();
 
-		assertThat(status(orphan.file().publicUrl())).isEqualTo(404);
+		assertThat(status(orphan.file().publicUrl())).isEqualTo(GONE);
 		Tagged retired = files.get(orphan.file().fileId(), admin);
 		assertThat(retired.file().removedAt()).isNotNull();
 		assertThat(retired.file().currentVersion().contentAvailable()).isFalse();
@@ -130,7 +133,7 @@ class FileCleanupTests {
 
 		clock.advance(Duration.ofDays(2));
 		cleanup.run();
-		assertThat(status(first.file().publicUrl())).isEqualTo(404);
+		assertThat(status(first.file().publicUrl())).isEqualTo(GONE);
 		assertThat(status(second.file().publicUrl())).isEqualTo(200);
 		assertThat(files.versions(first.file().fileId(), admin).items())
 			.extracting(FileViews.FileVersionView::contentAvailable)
@@ -149,7 +152,7 @@ class FileCleanupTests {
 
 		clock.advance(Duration.ofDays(46));
 		cleanup.run();
-		assertThat(status(image.file().publicUrl())).isEqualTo(404);
+		assertThat(status(image.file().publicUrl())).isEqualTo(GONE);
 		assertThat(files.downloadLink(resume.file().fileId(), applicant).url()).isNotNull();
 
 		clock.advance(Duration.ofDays(45));
