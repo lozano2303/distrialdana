@@ -149,7 +149,7 @@ services:
 
   # Recibe las trazas por OTLP en el 4318 y se queda con el 10 % y todas las que fallan (TD-017, perfil observability)
   alloy:
-    image: grafana/alloy:v1.22.1
+    image: grafana/alloy:v1.23.0
     profiles: [observability]
     # Solo local: el exportador de depuración (otelcol.exporter.debug) es experimental en Alloy
     command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--stability.level=experimental", "/etc/alloy/config.alloy"]
