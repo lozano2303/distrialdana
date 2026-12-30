@@ -30,6 +30,11 @@ updates:
       - dependency-name: "react-native"
       - dependency-name: "react-native-*"
       - dependency-name: "jest-expo"
+      - dependency-name: "@react-native-community/*"
+      # Con jsdom 31.3, Vitest 5.1 no puede leer los archivos y fallan las pruebas que suben uno (vitest-dev/vitest#12288).
+      # Quitar cuando salga Vitest 5.2, y volver a "^" en web/package.json
+      - dependency-name: "jsdom"
+        versions: [">=31.3.0"]
     commit-message:
       prefix: chore
       include: scope
