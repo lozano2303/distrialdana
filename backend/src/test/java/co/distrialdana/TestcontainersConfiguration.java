@@ -29,7 +29,7 @@ public class TestcontainersConfiguration {
 	/** El mismo RustFS que en local y en el VPS (ADR-011). */
 	@Bean
 	GenericContainer<?> rustfsContainer() {
-		return new GenericContainer<>(DockerImageName.parse("rustfs/rustfs:1.0.5"))
+		return new GenericContainer<>(DockerImageName.parse("rustfs/rustfs:1.1.0"))
 			.withEnv("RUSTFS_ACCESS_KEY", STORAGE_ACCESS_KEY)
 			.withEnv("RUSTFS_SECRET_KEY", STORAGE_SECRET_KEY)
 			.withExposedPorts(9000)
