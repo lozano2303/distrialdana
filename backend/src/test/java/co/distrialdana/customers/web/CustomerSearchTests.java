@@ -199,6 +199,31 @@ class CustomerSearchTests {
 	}
 
 	@Test
+	void theMarketingCoordinatorSeesTheCustomerWithoutItsIncidentsNorItsAccount() {
+		String coordinator = token("marketing_coordinator");
+		UUID id = customer(code(), "Surtidora " + tag, 1, true);
+		jdbc.update("insert into customers.customer_reservation_suspension (customer_id, reason) values (?, 'Prueba')",
+				id);
+
+		JsonNode listed = read(get(coordinator, CUSTOMERS + "?q=" + tag)).get("items").get(0);
+		JsonNode detail = read(get(coordinator, CUSTOMERS + "/" + id));
+		for (JsonNode customer : List.of(listed, detail)) {
+			assertThat(customer.get("businessName").asString()).isEqualTo("Surtidora " + tag);
+			for (String hidden : List.of("deliveryRejections", "falseOrders", "reservationsSuspended", "account")) {
+				assertThat(customer.has(hidden)).as(hidden).isFalse();
+			}
+		}
+		assertThat(get(coordinator, CUSTOMERS + "/" + id + "/incidents")).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(get(coordinator, CUSTOMERS + "/" + id + "/reservation-suspensions")).hasStatus(HttpStatus.FORBIDDEN);
+		// Con otro rol que sí las ve, las ve
+		UUID both = tx.execute(t -> users.save(new AppUser(statuses.findByCode("active").orElseThrow(),
+				UserType.INTERNAL, "personal-" + UUID.randomUUID() + "@example.com")).getId());
+		String advisorToo = "Bearer "
+				+ testSessions.issue(both, List.of("marketing_coordinator", "sales_advisor"), clock.instant());
+		assertThat(read(get(advisorToo, CUSTOMERS + "/" + id)).get("reservationsSuspended").asBoolean()).isTrue();
+	}
+
+	@Test
 	void onlyTheStaffThatServesCustomersSeesThem() {
 		UUID id = customer(code(), "Surtidora " + tag, 1, true);
 

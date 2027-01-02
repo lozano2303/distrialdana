@@ -152,6 +152,15 @@ class LocationsControllerTests {
 
 		// CA4: quien no es administrador no cambia nada
 		int agency = createAgency(name(), "41001");
+		String coordinator = token("marketing_coordinator");
+		assertThat(mvc.get().uri(BASE + "/agencies").header(HttpHeaders.AUTHORIZATION, coordinator).exchange())
+			.hasStatus(HttpStatus.OK);
+		assertThat(mvc.get().uri(BASE + "/agencies/" + agency).header(HttpHeaders.AUTHORIZATION, coordinator).exchange())
+			.hasStatus(HttpStatus.OK);
+		assertThat(mvc.get()
+			.uri(BASE + "/agencies/" + agency + "/staff")
+			.header(HttpHeaders.AUTHORIZATION, coordinator)
+			.exchange()).hasStatus(HttpStatus.FORBIDDEN);
 		String advisor = token("sales_advisor");
 		assertThat(send("POST", "/agencies", advisor, "{\"name\": \"X\", \"municipalityId\": 1}", null))
 			.hasStatus(HttpStatus.FORBIDDEN);

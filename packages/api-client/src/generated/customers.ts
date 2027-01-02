@@ -10,7 +10,7 @@ export interface paths {
         };
         /**
          * Buscar clientes
-         * @description Solo lectura: los datos vienen del ERP. El coordinador de mercadeo entra cuando exista su rol (Q-002). Errores. 400 invalid_sort, invalid_query (q de más de 100 caracteres) o invalid_page.
+         * @description Solo lectura: los datos vienen del ERP. Al coordinador de mercadeo no le llegan deliveryRejections, falseOrders ni reservationsSuspended. Errores. 400 invalid_sort, invalid_query (q de más de 100 caracteres) o invalid_page.
          */
         get: operations["searchCustomers"];
         put?: never;
@@ -30,7 +30,7 @@ export interface paths {
         };
         /**
          * Ver un cliente
-         * @description Trae la sucursal del registro y, solo al administrador, la cuenta. El coordinador de mercadeo entra cuando exista su rol (Q-002). Errores. 404 customer_not_found.
+         * @description Trae la sucursal del registro y, solo al administrador, la cuenta. Al coordinador de mercadeo no le llegan la cuenta, los contadores ni si tiene las reservas suspendidas. Errores. 404 customer_not_found.
          */
         get: operations["getCustomer"];
         put?: never;
@@ -554,6 +554,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description deliveryRejections, falseOrders y reservationsSuspended vienen siempre, menos al coordinador de mercadeo. */
         Customer: {
             customerId: components["schemas"]["Uuid"];
             /** @example C-00123 */
@@ -578,11 +579,11 @@ export interface components {
             salesChannel?: string | null;
             active: boolean;
             /** @description Pedidos que no recibió en la entrega, desde siempre. */
-            deliveryRejections: number;
+            deliveryRejections?: number;
             /** @description Cotizaciones de esta sucursal que le cancelaron por posible orden falsa, desde siempre. El límite para suspender mira todo el negocio y 90 días (Q-018). */
-            falseOrders: number;
+            falseOrders?: number;
             /** @description De todo el negocio: si una sucursal llegó al límite, todas salen suspendidas (HU-CUS-003). */
-            reservationsSuspended: boolean;
+            reservationsSuspended?: boolean;
             /** @description Su sucursal en el registro aprobado (HU-CUS-007). Solo al ver un cliente; no viene si no tiene cuenta. */
             branch?: {
                 branchId: number;
