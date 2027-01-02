@@ -107,8 +107,14 @@ function RegistrationStatusPanel({ registration }: { registration: MyRegistratio
         </Alert>
       )}
       {registration.status === "approved" && registration.branches.some((branch) => !branch.disabled) && (
-        <Alert tone="success" title="Tu negocio está aprobado">
-          Ya puedes armar tu carrito y pedir cotizaciones desde el <Link to="/catalogo">catálogo</Link>.
+        <Alert tone={registration.branches.some((branch) => branch.canReserve) ? "success" : "info"} title="Tu negocio está aprobado">
+          {registration.branches.some((branch) => branch.canReserve) ? (
+            <>
+              Ya puedes armar tu carrito y pedir cotizaciones desde el <Link to="/catalogo">catálogo</Link>.
+            </>
+          ) : (
+            "Por ahora no puedes apartar cajas. Escríbele a tu asesor."
+          )}
         </Alert>
       )}
       {(registration.status === "rejected" || registration.status === "revoked") && (

@@ -9,10 +9,12 @@ import { canManageAccounts } from "../access";
 import { panelStyles as styles } from "../PanelLayout";
 import { AccountPanel, BranchPanel } from "./CustomerControls";
 import { activeBadge, placeOf } from "./CustomersPage";
+import { IncidentsPanel } from "./Incidents";
 
 /**
  * HU-CUS-001: un cliente con su agencia, su estado y sus incidencias. Los datos son solo lectura (CA3). El administrador
- * además suspende la cuenta (HU-CUS-006) y deshabilita la sucursal (HU-CUS-007).
+ * además suspende la cuenta (HU-CUS-006), deshabilita la sucursal (HU-CUS-007) y levanta la suspensión de las reservas
+ * (HU-CUS-003).
  */
 export function CustomerPage() {
   const { customerId = "" } = useParams();
@@ -69,15 +71,7 @@ export function CustomerPage() {
           {data.branch && <BranchPanel customer={data} branch={data.branch} />}
           {isAdmin && <AccountPanel account={data.account} />}
 
-          <section className={styles.panel} aria-labelledby="customer-incidents">
-            <h2 id="customer-incidents">Incidencias</h2>
-            <dl className={styles.facts}>
-              <dt>Pedidos que no recibió</dt>
-              <dd>{data.deliveryRejections}</dd>
-              <dt>Cancelaciones por posible orden falsa</dt>
-              <dd>{data.falseOrders}</dd>
-            </dl>
-          </section>
+          <IncidentsPanel customer={data} isAdmin={isAdmin} />
         </>
       )}
     </>

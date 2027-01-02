@@ -278,6 +278,15 @@ describe("Mi negocio", () => {
     expect(screen.queryByText(/Ya puedes armar tu carrito/)).not.toBeInTheDocument();
   });
 
+  it("si ninguna sucursal puede reservar, no dice que ya puede pedir (HU-CUS-003)", async () => {
+    const branches = [{ ...mine.branches[0], canReserve: false, disabled: false }];
+    serve((request) => shared(request) ?? (pathOf(request) === `${API}/me/business-registration` ? json(200, { ...mine, status: "approved", branches }) : undefined));
+    renderAt("/mi-negocio");
+
+    expect(await screen.findByText("Por ahora no puedes apartar cajas. Escríbele a tu asesor.")).toBeInTheDocument();
+    expect(screen.queryByText(/Ya puedes armar tu carrito/)).not.toBeInTheDocument();
+  });
+
   it("un rechazo muestra el motivo y deja registrarse otra vez", async () => {
     serve((request) => {
       const own = shared(request);
@@ -489,8 +498,9 @@ describe("Clientes", () => {
     serve(
       (request) => {
         if (pathOf(request) === `${API}/customers/${erpId}`) {
-          return json(200, { ...erpCustomer, falseOrders: 2, deliveryRejections: 1, reservationsSuspended: true });
+          return json(200, { ...erpCustomer, reservationsSuspended: true });
         }
+        if (pathOf(request) === `${API}/customers/${erpId}/incidents`) return json(200, { items: [], nextCursor: null });
         return shared(request);
       },
       { me: advisor },
@@ -500,7 +510,7 @@ describe("Clientes", () => {
     expect(await screen.findByRole("heading", { name: "Tienda Vieja" })).toBeInTheDocument();
     expect(screen.getByText(/Los datos vienen del ERP/)).toBeInTheDocument();
     expect(screen.getByText("Reservas suspendidas")).toBeInTheDocument();
-    expect(screen.getByText("2")).toBeInTheDocument();
+    expect(await screen.findByText("Sin incidencias.")).toBeInTheDocument();
     // CA3: no hay cómo cambiarlo
     expect(screen.queryByRole("button", { name: /guardar|editar/i })).not.toBeInTheDocument();
   });

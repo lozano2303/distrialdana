@@ -61,24 +61,39 @@ export const TextField = forwardRef<HTMLInputElement, FieldProps>(function TextF
   );
 });
 
-/** Un texto de varias líneas, con su etiqueta y su ayuda, igual que TextField. */
-export function TextAreaField({ label, hint, id, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; hint?: string }) {
+type TextAreaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string; error?: string; hint?: string };
+
+/** Un texto de varias líneas, con su etiqueta, su ayuda y su error, igual que TextField. */
+export const TextAreaField = forwardRef<HTMLTextAreaElement, TextAreaProps>(function TextAreaField({ label, error, hint, id, ...props }, ref) {
   const generated = useId();
   const areaId = id ?? generated;
+  const describedBy = [hint ? `${areaId}-hint` : "", error ? `${areaId}-error` : ""].join(" ").trim();
   return (
     <div className={styles.field}>
       <label className={styles.label} htmlFor={areaId}>
         {label}
       </label>
-      <textarea id={areaId} className={`${styles.input} ${styles.textarea}`} aria-describedby={hint ? `${areaId}-hint` : undefined} {...props} />
+      <textarea
+        ref={ref}
+        id={areaId}
+        className={`${styles.input} ${styles.textarea}`}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy || undefined}
+        {...props}
+      />
       {hint && (
         <span id={`${areaId}-hint`} className={styles.hint}>
           {hint}
         </span>
       )}
+      {error && (
+        <span id={`${areaId}-error`} role="alert" className={styles.fieldError}>
+          {error}
+        </span>
+      )}
     </div>
   );
-}
+});
 
 type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & { label: string; error?: string; children: ReactNode };
 

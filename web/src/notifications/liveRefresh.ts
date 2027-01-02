@@ -12,12 +12,15 @@ const STALE: Record<string, QueryKey[]> = {
   business_branch_enabled: [["customers", "my-registration"], ["quotes", "cart"]],
   business_change_approved: [["customers", "my-registration"], ["quotes", "cart"]],
   business_change_rejected: [["customers", "my-registration"]],
+  // Le levantaron la suspensión de las reservas (HU-CUS-003)
+  customer_reservations_restored: [["customers", "my-registration"], ["quotes", "cart"]],
   // El personal: hay un registro nuevo o que cambió de bandeja
   business_registration_submitted: [["customers", "registrations"], ["customers", "registration"]],
   quick_review_requested: [["customers", "registrations"], ["customers", "registration"]],
   new_customer_sent_to_credit: [["customers", "registrations"], ["customers", "registration"], ["customers", "erp-changes"]],
   business_change_submitted: [["customers", "business-changes"], ["customers", "business-change"]],
   business_change_sent_to_credit: [["customers", "business-changes"], ["customers", "business-change"]],
+  customer_reservations_suspended: [["customers", "customer"], ["customers", "incidents"], ["customers", "suspensions"]],
   erp_import_failed: [["erp"]],
   // Las cotizaciones: la solicitud nueva o que volvió y la que canceló el cliente, al asesor; los precios, al cliente
   quote_requested: [["quotes", "desk"]],

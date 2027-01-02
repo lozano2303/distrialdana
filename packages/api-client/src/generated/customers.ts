@@ -491,8 +491,11 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Incidencias de un cliente
-         * @description Rechazos en la entrega y cancelaciones por posible orden falsa. De aquí salen los contadores.
+         * Incidencias del negocio de un cliente
+         * @description Pedidos que no recibió en la entrega y cancelaciones por posible orden falsa, de todas las sucursales
+         *     del negocio. Si el cliente no está unido a un negocio aprobado, solo las suyas. Siguen saliendo
+         *     aunque ya no cuenten para suspender.
+         *     404 customer_not_found.
          */
         get: operations["listCustomerIncidents"];
         put?: never;
@@ -510,7 +513,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Historial de suspensiones de reservas */
+        /**
+         * Historial de suspensiones de reservas
+         * @description Las de todo el negocio. Si está suspendido, la activa viene de primera, sin liftedAt.
+         *     404 customer_not_found.
+         */
         get: operations["listReservationSuspensions"];
         put?: never;
         post?: never;
@@ -531,7 +538,10 @@ export interface paths {
         put?: never;
         /**
          * Levantar la suspensión de reservas
-         * @description Publica CustomerReservationsRestored y queda en la auditoría.
+         * @description La de todo el negocio, desde cualquiera de sus sucursales. Las posibles órdenes falsas anteriores ya
+         *     no cuentan para suspenderlo otra vez. Una sucursal deshabilitada o inactiva sigue sin poder pedir.
+         *     Publica CustomerReservationsRestored, le avisa al cliente y queda en la auditoría.
+         *     404 customer_not_found. 409 reservations_not_suspended si no está suspendido o ya la levantaron.
          */
         post: operations["liftReservationSuspension"];
         delete?: never;
@@ -569,8 +579,9 @@ export interface components {
             active: boolean;
             /** @description Pedidos que no recibió en la entrega, desde siempre. */
             deliveryRejections: number;
-            /** @description Cotizaciones que le cancelaron por posible orden falsa, desde siempre (el límite va en Q-018). */
+            /** @description Cotizaciones de esta sucursal que le cancelaron por posible orden falsa, desde siempre. El límite para suspender mira todo el negocio y 90 días (Q-018). */
             falseOrders: number;
+            /** @description De todo el negocio: si una sucursal llegó al límite, todas salen suspendidas (HU-CUS-003). */
             reservationsSuspended: boolean;
             /** @description Su sucursal en el registro aprobado (HU-CUS-007). Solo al ver un cliente; no viene si no tiene cuenta. */
             branch?: {
@@ -769,16 +780,30 @@ export interface components {
             createdAt: components["schemas"]["Timestamp"];
         };
         Incident: {
+            incidentId: number;
             /** @enum {string} */
             incidentType: "delivery_rejection" | "false_order";
+            /** @description La sucursal del negocio en la que pasó. */
+            customerId: components["schemas"]["Uuid"];
+            /** @description La de esa sucursal. Dato personal. */
+            address?: string | null;
+            /** @description La cotización que se canceló, o el pedido que no recibió. */
             sourceId: components["schemas"]["Uuid"];
+            /** @description Lo que escribió quien la marcó. El cliente no lo ve. */
             reason?: string | null;
+            /** @description Quién la marcó. */
+            createdByName?: string | null;
             createdAt: components["schemas"]["Timestamp"];
         };
         Suspension: {
+            suspensionId: number;
+            /** @example 3 cancelaciones por posible orden falsa en 90 días */
             reason: string;
-            suspendedBySystem?: boolean;
+            /** @description Hoy siempre es true. */
+            suspendedBySystem: boolean;
             liftedAt?: components["schemas"]["Timestamp"] | null;
+            /** @description El administrador que la levantó. */
+            liftedByName?: string | null;
             liftNote?: string | null;
             createdAt: components["schemas"]["Timestamp"];
         };
@@ -1638,6 +1663,7 @@ export interface operations {
                     } & components["schemas"]["CursorInfo"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
@@ -1653,7 +1679,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Suspensiones, la más nueva primero. */
+            /** @description Suspensiones, la más nueva primero. Vacío si nunca lo han suspendido. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1665,6 +1691,7 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     liftReservationSuspension: {
@@ -1679,6 +1706,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description Qué revisó el administrador. El cliente no la ve. */
                     note: string;
                 };
             };
@@ -1691,7 +1719,9 @@ export interface operations {
                 };
                 content?: never;
             };
+            400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
         };
     };
