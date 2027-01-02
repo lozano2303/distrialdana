@@ -37,6 +37,13 @@ export function useMySessions() {
 
 const dateFormat = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium", timeStyle: "short" });
 
+const dayFormat = new Intl.DateTimeFormat("es-CO", { dateStyle: "medium" });
+
+/** Solo el día, sin la hora. */
+export function formatDay(value: string): string {
+  return dayFormat.format(new Date(value));
+}
+
 export function formatDate(value: string): string {
   return dateFormat.format(new Date(value));
 }

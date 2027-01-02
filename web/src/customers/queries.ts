@@ -1,5 +1,5 @@
 import type { CustomersSchemas } from "@distrialdana/api-client";
-import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { api, problemOf } from "../api/api";
 import { coverageQuery, type CoverageAgency } from "../api/coverage";
@@ -10,6 +10,8 @@ export type RegistrationStatus = CustomersSchemas["RegistrationStatus"];
 export type RegistrationSummary = CustomersSchemas["BusinessRegistrationSummary"];
 export type RegistrationReview = CustomersSchemas["BusinessRegistrationReview"];
 export type ErpCustomer = CustomersSchemas["Customer"];
+export type Incident = CustomersSchemas["Incident"];
+export type Suspension = CustomersSchemas["Suspension"];
 export type ErpChange = CustomersSchemas["ErpChange"];
 
 export const customerKeys = {
@@ -19,6 +21,11 @@ export const customerKeys = {
   erpChanges: (exported: boolean, page: number) => ["customers", "erp-changes", exported, page] as const,
   customers: (filters: CustomerFilters) => ["customers", "list", filters] as const,
   customer: (id: string) => ["customers", "customer", id] as const,
+  /** Las fichas de todos los clientes que se hayan visto. */
+  anyCustomer: ["customers", "customer"] as const,
+  incidents: (id: string) => ["customers", "incidents", id] as const,
+  suspensions: (id: string) => ["customers", "suspensions", id] as const,
+  anySuspensions: ["customers", "suspensions"] as const,
 };
 
 /** Los filtros de la lista de clientes, como van en la URL. */
@@ -145,6 +152,34 @@ export function useCustomer(id: string) {
       const { data, error } = await api.customers.GET("/customers/{customerId}", { params: { path: { customerId: id } } });
       if (!data) throw problemOf(error);
       return data;
+    },
+  });
+}
+
+/** Los casos del negocio de ese cliente, los más nuevos primero (HU-CUS-003). */
+export function useIncidents(id: string) {
+  return useInfiniteQuery({
+    queryKey: customerKeys.incidents(id),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) => {
+      const { data, error } = await api.customers.GET("/customers/{customerId}/incidents", {
+        params: { path: { customerId: id }, query: { limit: 20, after: pageParam } },
+      });
+      if (!data) throw problemOf(error);
+      return data;
+    },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+}
+
+/** Las suspensiones de las reservas del negocio, la activa primero. Solo para el administrador. */
+export function useSuspensions(id: string) {
+  return useQuery({
+    queryKey: customerKeys.suspensions(id),
+    queryFn: async () => {
+      const { data, error } = await api.customers.GET("/customers/{customerId}/reservation-suspensions", { params: { path: { customerId: id } } });
+      if (!data) throw problemOf(error);
+      return data.items;
     },
   });
 }
