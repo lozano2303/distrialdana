@@ -125,8 +125,8 @@ class CustomerLinker {
 				        where i.customer_id = c.customer_id and i.incident_type = 'delivery_rejection') as rejections,
 				       (select count(*) from customers.customer_incident i
 				        where i.customer_id = c.customer_id and i.incident_type = 'false_order') as false_orders,
-				       exists (select 1 from customers.customer_reservation_suspension x
-				               where x.customer_id = c.customer_id and x.lifted_at is null) as suspended
+				       """ + BusinessCustomers.suspended("c.customer_id") + """
+				       as suspended
 				from customers.customer c
 				left join customers.sales_channel s using (sales_channel_id)
 				where customers.document_key(c.tax_id) = customers.document_key(:taxId)

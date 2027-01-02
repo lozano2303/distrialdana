@@ -347,7 +347,7 @@ class MyCartTests {
 				"inactiva");
 		blocks.put("""
 				insert into customers.customer_reservation_suspension (customer_id, reason)
-				values (?, 'Posible orden falsa')""", "suspendidas");
+				values (?, 'Posible orden falsa')""", "Tu cuenta no puede apartar cajas por ahora");
 		blocks.forEach((sql, reason) -> {
 			Shopper blocked = shopper(NORTH);
 			put(blocked, oats, 1);

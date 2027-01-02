@@ -74,6 +74,21 @@ public class Accounts {
 		return List.copyOf(found.values());
 	}
 
+	/** El nombre de esas cuentas, aunque ya estén inactivas, para decir quién hizo algo. Las que no tienen perfil no salen. */
+	@Transactional(readOnly = true)
+	public Map<UUID, String> names(Collection<UUID> userIds) {
+		if (userIds.isEmpty()) {
+			return Map.of();
+		}
+		Map<UUID, String> names = new LinkedHashMap<>();
+		jdbc.query("""
+				select app_user_id, trim(first_name || ' ' || last_name) as name from security.user_profile
+				where app_user_id in (:ids)""", new MapSqlParameterSource("ids", Set.copyOf(userIds)), row -> {
+			names.put(row.getObject("app_user_id", UUID.class), row.getString("name"));
+		});
+		return names;
+	}
+
 	/** Las cuentas internas y activas que tienen alguno de esos roles. */
 	@Transactional(readOnly = true)
 	public Set<UUID> staffWithAnyRole(Collection<String> roles) {

@@ -386,6 +386,36 @@ class AdvisorCancelTests {
 		assertThat(notices(customer, "quote_cancelled_by_advisor")).hasSize(1);
 	}
 
+	/** HU-CUS-003: la tercera suspende las reservas, y lo que ya tenía cotizado sigue su curso. */
+	@Test
+	void aSuspendedBusinessFinishesItsOpenQuoteButDoesNotReserveMore() {
+		JsonNode open = taken();
+		UUID branch = UUID.fromString(open.get("branch").get("customerId").asString());
+		assertThat(price(laura, open)).hasStatusOk();
+		JsonNode falseOne = request(customer);
+		assertThat(post(laura, falseOne, "take", null)).hasStatusOk();
+		jdbc.update("""
+				insert into customers.customer_incident (customer_id, incident_type, source_module, source_id,
+				  source_event_id, created_at)
+				select ?, 'false_order', 'quotes', uuidv7(), uuidv7(), ? from generate_series(1, 2)""", branch,
+				Timestamp.from(clock.instant()));
+		say(laura, falseOne, "¿Sigues ahí?");
+		clock.advance(Duration.ofMinutes(15));
+
+		assertThat(cancel(laura, falseOne, "possible_false_order")).hasStatusOk();
+
+		await().atMost(Duration.ofSeconds(10))
+			.untilAsserted(() -> assertProblem(cart("PUT", "/items/" + oats, customer, "{\"boxes\": 1}"),
+					HttpStatus.CONFLICT, "branch_cannot_reserve"));
+		assertThat(cart("PUT", "/items/" + oats, customer, "{\"boxes\": 1}")).bodyJson().extractingPath("$.detail")
+			.isEqualTo("Tu cuenta no puede apartar cajas por ahora. Escríbele a tu asesor.");
+		assertProblem(post(customer, open, "return-to-cart", null), HttpStatus.CONFLICT, "branch_cannot_reserve");
+		assertThat(say(customer, open, "La confirmo")).hasStatus(HttpStatus.CREATED);
+		assertThat(post(customer, open, "confirm",
+				"{\"paymentMethod\": \"cash_on_delivery\", \"deliveryType\": \"registered_address\"}"))
+			.hasStatus(HttpStatus.CREATED);
+	}
+
 	@Test
 	void itDoesNotCountAsACancellationOfTheCustomer() {
 		JsonNode quote = unanswered();

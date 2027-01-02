@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import co.distrialdana.customers.service.BusinessCustomers;
 import co.distrialdana.locations.Municipalities;
 
 /**
@@ -28,7 +29,7 @@ public class CustomerAccounts {
 		DISABLED,
 		/** Está inactiva en el ERP. */
 		INACTIVE,
-		/** Tiene las reservas suspendidas (HU-CUS-003). */
+		/** El negocio tiene las reservas suspendidas, en todas sus sucursales (HU-CUS-003). */
 		SUSPENDED
 
 	}
@@ -65,8 +66,8 @@ public class CustomerAccounts {
 				select c.customer_id, c.agency_id, b.address, b.municipality_id,
 				       case when b.disabled_at is not null then 'DISABLED'
 				            when not c.is_active then 'INACTIVE'
-				            when exists (select 1 from customers.customer_reservation_suspension x
-				                         where x.customer_id = c.customer_id and x.lifted_at is null) then 'SUSPENDED'
+				            when\s""" + BusinessCustomers.suspended("c.customer_id") + """
+				                 then 'SUSPENDED'
 				       end as block
 				from customers.business_registration r
 				join customers.business_registration_branch b using (business_registration_id)

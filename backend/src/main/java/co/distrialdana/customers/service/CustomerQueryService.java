@@ -111,8 +111,8 @@ public class CustomerQueryService {
 			        where i.customer_id = c.customer_id and i.incident_type = 'delivery_rejection') as delivery_rejections,
 			       (select count(*) from customers.customer_incident i
 			        where i.customer_id = c.customer_id and i.incident_type = 'false_order') as false_orders,
-			       exists (select 1 from customers.customer_reservation_suspension s
-			               where s.customer_id = c.customer_id and s.lifted_at is null) as reservations_suspended
+			       """ + BusinessCustomers.suspended("c.customer_id") + """
+			       as reservations_suspended
 			from customers.customer c
 			left join customers.sales_channel sc using (sales_channel_id)
 			""";
@@ -176,6 +176,19 @@ public class CustomerQueryService {
 					withAccount ? new AccountRef(rs.getObject("app_user_id", UUID.class), rs.getInt("branch_count"),
 							rs.getInt("enabled_branch_count")) : null);
 		}).stream().findFirst().orElseGet(() -> new CustomerDetail(found, null, null)));
+	}
+
+	static ApiException notFound() {
+		return new ApiException(HttpStatus.NOT_FOUND, "customer_not_found", "No encontramos el cliente",
+				"El cliente no existe.");
+	}
+
+	static void requireCustomer(NamedParameterJdbcTemplate jdbc, UUID customerId) {
+		if (!Boolean.TRUE.equals(
+				jdbc.queryForObject("select exists (select 1 from customers.customer where customer_id = :customerId)",
+						new MapSqlParameterSource("customerId", customerId), Boolean.class))) {
+			throw notFound();
+		}
 	}
 
 	/** Los nombres de los municipios los da locations, por su interfaz pública. */

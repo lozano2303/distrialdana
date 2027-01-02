@@ -27,8 +27,6 @@ class ContractRoutesTests {
 	 */
 	private static final String NOTICES_PANEL = "v0.2: el panel de avisos del administrador (/panel/avisos, HU-NOT-001)";
 
-	private static final String ABUSE = "v0.2: incidencias y suspensión de reservas (HU-CUS-003)";
-
 
 	private static final String ERP_LATER = "Otras tajadas de HU-ERP-001: ventas y aviso de datos viejos en v0.4; webhooks solo si el ERP los tiene (Q-030)";
 
@@ -49,9 +47,6 @@ class ContractRoutesTests {
 			Map.entry("GET /api/v1/erp/imports/latest", ERP_LATER),
 			Map.entry("GET /api/v1/erp/sales", ERP_LATER),
 			Map.entry("POST /api/v1/erp/webhooks", ERP_LATER),
-			Map.entry("GET /api/v1/customers/customers/{}/incidents", ABUSE),
-			Map.entry("GET /api/v1/customers/customers/{}/reservation-suspensions", ABUSE),
-			Map.entry("POST /api/v1/customers/customers/{}/reservation-suspensions/lift", ABUSE),
 			Map.entry("GET /api/v1/notifications/types", NOTICES_PANEL),
 			Map.entry("PATCH /api/v1/notifications/types/{}", NOTICES_PANEL),
 			Map.entry("GET /api/v1/notifications/types/{}/templates/{}", NOTICES_PANEL),

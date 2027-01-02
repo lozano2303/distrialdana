@@ -28,6 +28,7 @@ public class AuditTrail {
 	}
 
 	/**
+	 * @param userId quién lo hizo, o null si fue la plataforma
 	 * @param module el módulo que hizo el cambio, por ejemplo {@code locations}
 	 * @param action qué se hizo, por ejemplo {@code agency.update}
 	 * @param oldValues y {@code newValues}: JSON con lo de antes y lo de después, o null
@@ -35,8 +36,8 @@ public class AuditTrail {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void record(UUID userId, String module, String action, String entityName, String entityId,
 			String oldValues, String newValues, InetAddress ipAddress) {
-		audit.save(new AuditLog(users.getReferenceById(userId), module, action, entityName, entityId, oldValues,
-				newValues, ipAddress));
+		audit.save(new AuditLog(userId == null ? null : users.getReferenceById(userId), module, action, entityName,
+				entityId, oldValues, newValues, ipAddress));
 	}
 
 }

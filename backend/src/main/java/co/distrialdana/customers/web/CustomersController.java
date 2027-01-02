@@ -18,18 +18,23 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import co.distrialdana.customers.service.CustomerBranchService;
+import co.distrialdana.customers.service.CustomerIncidentQueries;
+import co.distrialdana.customers.service.CustomerIncidentQueries.IncidentPage;
 import co.distrialdana.customers.service.CustomerQueryService;
 import co.distrialdana.customers.service.CustomerQueryService.CustomerPage;
 import co.distrialdana.customers.service.CustomerQueryService.CustomerDetail;
 import co.distrialdana.customers.service.CustomerQueryService.Filter;
 import co.distrialdana.customers.service.CustomerQueryService.Sort;
+import co.distrialdana.customers.service.ReservationSuspensions;
+import co.distrialdana.customers.service.ReservationSuspensions.SuspensionView;
 import co.distrialdana.platform.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 
 /**
  * Consultar los clientes (contracts/06-customers.yaml, HU-CUS-001). Los datos son solo lectura: vienen del ERP
- * (CA3). El administrador, además, ve la cuenta (HU-CUS-006) y deshabilita la sucursal (HU-CUS-007). El coordinador de
+ * (CA3). El administrador, además, ve la cuenta (HU-CUS-006) y deshabilita la sucursal (HU-CUS-007), y
+ * levanta la suspensión de las reservas (HU-CUS-003). El coordinador de
  * mercadeo entra cuando exista su rol (Q-002).
  */
 @RestController
@@ -43,9 +48,24 @@ class CustomersController {
 
 	private final CustomerBranchService branches;
 
-	CustomersController(CustomerQueryService customers, CustomerBranchService branches) {
+	private final CustomerIncidentQueries incidents;
+
+	private final ReservationSuspensions suspensions;
+
+	CustomersController(CustomerQueryService customers, CustomerBranchService branches,
+			CustomerIncidentQueries incidents, ReservationSuspensions suspensions) {
 		this.customers = customers;
 		this.branches = branches;
+		this.incidents = incidents;
+		this.suspensions = suspensions;
+	}
+
+	record SuspensionList(List<SuspensionView> items) {
+
+		SuspensionList {
+			items = List.copyOf(items);
+		}
+
 	}
 
 	@GetMapping
@@ -84,6 +104,31 @@ class CustomersController {
 	ResponseEntity<Void> enableBranch(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID customerId,
 			@Valid @RequestBody BranchStatusRequest request, HttpServletRequest http) {
 		branches.enable(userId(jwt), customerId, request.reason(), request.syncErp(), ip(http));
+		return ResponseEntity.noContent().build();
+	}
+
+	/** Las de todo el negocio (HU-CUS-003). */
+	@GetMapping("/{customerId}/incidents")
+	IncidentPage incidents(@PathVariable UUID customerId, @RequestParam(defaultValue = "20") int limit,
+			@RequestParam(required = false) String after) {
+		if (limit < 1 || limit > MAX_PAGE_SIZE) {
+			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_paging", "La paginación no es válida",
+					"limit va de 1 a 100.");
+		}
+		return incidents.page(customerId, limit, after);
+	}
+
+	@GetMapping("/{customerId}/reservation-suspensions")
+	@PreAuthorize("hasRole('admin')")
+	SuspensionList suspensions(@PathVariable UUID customerId) {
+		return new SuspensionList(suspensions.history(customerId));
+	}
+
+	@PostMapping("/{customerId}/reservation-suspensions/lift")
+	@PreAuthorize("hasRole('admin')")
+	ResponseEntity<Void> liftSuspension(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID customerId,
+			@Valid @RequestBody LiftSuspensionRequest request, HttpServletRequest http) {
+		suspensions.lift(userId(jwt), customerId, request.note(), ip(http));
 		return ResponseEntity.noContent().build();
 	}
 

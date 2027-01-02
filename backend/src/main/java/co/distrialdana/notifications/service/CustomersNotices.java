@@ -17,6 +17,8 @@ import co.distrialdana.customers.BusinessChangeSubmitted;
 import co.distrialdana.customers.BusinessRegistrationApproved;
 import co.distrialdana.customers.BusinessRegistrationRejected;
 import co.distrialdana.customers.BusinessRegistrationSubmitted;
+import co.distrialdana.customers.CustomerReservationsRestored;
+import co.distrialdana.customers.CustomerReservationsSuspended;
 import co.distrialdana.customers.NewCustomerSentToCredit;
 import co.distrialdana.customers.QuickReviewRequested;
 import co.distrialdana.locations.AgencyStaff;
@@ -30,7 +32,8 @@ import co.distrialdana.security.Accounts;
  * CA10), cuando deshabilitan o habilitan una de sus sucursales (HU-CUS-007) y cuando aprueban o rechazan un cambio que
  * pidió (HU-CUS-005). Al personal (Q-054): el registro nuevo, la verificación rápida y el cambio de un negocio, a los
  * asesores y administradores de la agencia de cada sucursal y a los que no tienen agencia; el cliente o la sucursal que
- * no está en el ERP, a todos los de cartera.
+ * no está en el ERP, a todos los de cartera. Cuando se suspenden las reservas de un negocio, a los administradores de sus
+ * agencias, y al cliente cuando se las levantan (HU-CUS-003).
  */
 @Component
 class CustomersNotices {
@@ -43,7 +46,11 @@ class CustomersNotices {
 
 	private static final String CHANGE_LINK = REVIEW_LINK + "cambios/";
 
+	private static final String CUSTOMER_LINK = "/panel/clientes/";
+
 	private static final Set<String> REVIEWERS = Set.of("sales_advisor", "admin");
+
+	private static final Set<String> ADMINS = Set.of("admin");
 
 	private static final Set<String> CREDIT = Set.of("billing");
 
@@ -145,10 +152,33 @@ class CustomersNotices {
 				event.changeId().toString(), event.eventId()));
 	}
 
+	@ApplicationModuleListener
+	void on(CustomerReservationsSuspended event) {
+		for (UUID recipient : staffOf(event.agencyIds(), ADMINS)) {
+			notifications.send(new Notice("customer_reservations_suspended", recipient,
+					Map.of("businessName", event.businessName(), "count", String.valueOf(event.count()), "days",
+							String.valueOf(event.days())),
+					CUSTOMER_LINK + event.customerId(), MODULE, event.customerId().toString(), event.eventId()));
+		}
+	}
+
+	/** Sin cuenta no hay a quién avisarle. */
+	@ApplicationModuleListener
+	void on(CustomerReservationsRestored event) {
+		if (event.userId() != null) {
+			notifications.send(new Notice("customer_reservations_restored", event.userId(), Map.of(), "/catalogo", MODULE,
+					event.customerId().toString(), event.eventId()));
+		}
+	}
+
 	/** Los asesores y administradores de las agencias de esos municipios, y los que no tienen agencia. */
 	private Set<UUID> reviewers(Set<Integer> municipalityIds) {
-		Set<Integer> agencies = Set.copyOf(municipalities.agencies(municipalityIds).values());
-		Set<UUID> candidates = accounts.staffWithAnyRole(REVIEWERS);
+		return staffOf(Set.copyOf(municipalities.agencies(municipalityIds).values()), REVIEWERS);
+	}
+
+	/** Los de esos roles que trabajan en alguna de esas agencias, y los que no tienen agencia. */
+	private Set<UUID> staffOf(Set<Integer> agencies, Set<String> roles) {
+		Set<UUID> candidates = accounts.staffWithAnyRole(roles);
 		Map<UUID, Integer> assigned = agencyStaff.agencyOf(candidates);
 		return candidates.stream()
 			.filter(userId -> !assigned.containsKey(userId) || agencies.contains(assigned.get(userId)))

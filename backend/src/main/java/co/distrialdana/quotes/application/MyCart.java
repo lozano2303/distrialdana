@@ -288,11 +288,12 @@ public class MyCart {
 		}
 		Branch branch = chosen.orElseGet(branches::getFirst);
 		branch.block().ifPresent(block -> {
-			throw new ApiException(HttpStatus.CONFLICT, "branch_cannot_reserve", "Esta sucursal no puede pedir",
+			throw new ApiException(HttpStatus.CONFLICT, "branch_cannot_reserve",
+					block == Branch.Block.SUSPENDED ? "Tu cuenta no puede pedir" : "Esta sucursal no puede pedir",
 					switch (block) {
 						case DISABLED -> "Esta sucursal está deshabilitada. Escríbele a tu asesor.";
 						case INACTIVE -> "Esta sucursal está inactiva. Escríbele a tu asesor.";
-						case SUSPENDED -> "Esta sucursal tiene las reservas suspendidas. Escríbele a tu asesor.";
+						case SUSPENDED -> "Tu cuenta no puede apartar cajas por ahora. Escríbele a tu asesor.";
 					});
 		});
 		return branch;
