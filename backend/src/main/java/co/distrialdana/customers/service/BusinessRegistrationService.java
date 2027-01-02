@@ -131,7 +131,7 @@ public class BusinessRegistrationService {
 				changes.visibleToOwner(registration.getId()).stream().map(ChangeViews::mine).toList());
 	}
 
-	/** La agencia de cada cliente unido y si puede reservar: activo y sin reservas suspendidas (CA10). */
+	/** La agencia de cada cliente unido y si puede reservar: activo y sin reservas suspendidas en el negocio (CA10). */
 	private Map<UUID, RegistrationViews.CustomerState> states(List<UUID> customerIds) {
 		Map<UUID, RegistrationViews.CustomerState> states = new HashMap<>();
 		List<UUID> ids = customerIds.stream().filter(Objects::nonNull).toList();
@@ -140,8 +140,8 @@ public class BusinessRegistrationService {
 		}
 		jdbc.query("""
 				select c.customer_id, c.agency_id, c.is_active
-				       and not exists (select 1 from customers.customer_reservation_suspension x
-				                       where x.customer_id = c.customer_id and x.lifted_at is null) as can_reserve
+				       and not\s""" + BusinessCustomers.suspended("c.customer_id") + """
+				       as can_reserve
 				from customers.customer c where c.customer_id in (:ids)""", new MapSqlParameterSource("ids", ids),
 				row -> {
 					states.put(row.getObject("customer_id", UUID.class),

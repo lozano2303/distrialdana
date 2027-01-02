@@ -102,6 +102,12 @@ distrialdana:
     max-products: 100
     # Cada cuánto el worker borra las reservas vencidas. Es limpieza: una vencida ya no cuenta
     expire-every: 1m
+  customers:
+    # Con cuántas posibles órdenes falsas del negocio, y en cuántos días, se suspenden sus reservas
+    # (12-ux-ui/reservation-suspension.md). Los dos por confirmar (Q-018)
+    false-orders:
+      limit: 3
+      window: 90d
   quotes:
     # Por cuenta, contra el acaparamiento (12-ux-ui/quote-request.md). Cancelaciones al día: por confirmar (Q-071)
     max-open: 2
