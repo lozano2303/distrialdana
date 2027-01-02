@@ -59,6 +59,10 @@ export function fakeDesk(quotes: Quote[], orders: Order[] = []) {
     priced: [] as { ifMatch: string | null; body: unknown }[],
     /** El chat de las cotizaciones, del lado del asesor. */
     chat: fakeChat("advisor"),
+    /** Lo que mandó la web al cancelar. */
+    cancelled: [] as unknown[],
+    /** La respuesta de la siguiente cancelación, para simular una falla. */
+    nextCancel: undefined as Response | undefined,
     /** Para que otro asesor la tome o el cliente la cancele justo antes. */
     beforeNext: undefined as (() => void) | undefined,
   };
@@ -130,6 +134,22 @@ export function fakeDesk(quotes: Quote[], orders: Order[] = []) {
       if (ended) return ended;
       quote.advisorName = null;
       quote.takenAt = null;
+      bump(quoteId);
+      return one(quote);
+    }
+    if (action === "cancel") {
+      const body = (await request.json()) as { reason: "customer_inactive" | "possible_false_order" };
+      state.cancelled.push(body);
+      const next = state.nextCancel;
+      state.nextCancel = undefined;
+      if (next) return next;
+      if (quote.status !== "priced") {
+        const ended = closed(quote);
+        if (ended) return ended;
+      }
+      const last = state.chat.state.messages.filter((m) => m.senderType !== "system").at(-1);
+      if (last?.senderType !== "advisor") return problem(409, "customer_not_asked", "Escríbele al cliente por el chat.");
+      Object.assign(quote, { status: "cancelled", cancelReason: body.reason, cancelledAt: new Date().toISOString() });
       bump(quoteId);
       return one(quote);
     }

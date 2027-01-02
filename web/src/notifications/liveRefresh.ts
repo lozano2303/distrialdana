@@ -23,6 +23,8 @@ const STALE: Record<string, QueryKey[]> = {
   quote_requested: [["quotes", "desk"]],
   quote_cancelled: [["quotes", "desk"]],
   quote_priced: [["quotes", "quotes"]],
+  // La canceló el asesor: también libera el límite de abiertas del carrito
+  quote_cancelled_by_advisor: [["quotes", "quotes"], ["quotes", "cart"]],
   // Los roles también cambian el menú: la sesión se renueva aparte (ver rolesChanged)
   roles_changed: [["account", "me"]],
 };

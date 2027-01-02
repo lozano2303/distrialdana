@@ -70,6 +70,14 @@ export function conflictText(error: unknown): string | null {
   return null;
 }
 
+export type CancelReason = "customer_inactive" | "possible_false_order";
+
+/** Los motivos del asesor para cancelar (12-ux-ui/quote-advisor-cancel.md, V2). */
+export const CANCEL_REASONS: readonly { value: CancelReason; label: string }[] = [
+  { value: "customer_inactive", label: "El cliente no respondió" },
+  { value: "possible_false_order", label: "Posible orden falsa" },
+];
+
 export const boxesAndProducts = (quote: { totalBoxes: number; totalItems?: number }) => {
   const boxes = quote.totalBoxes === 1 ? "1 caja" : `${quote.totalBoxes} cajas`;
   const items = quote.totalItems ?? 0;

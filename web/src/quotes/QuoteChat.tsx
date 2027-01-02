@@ -1,5 +1,5 @@
 import type { QuotesSchemas } from "@distrialdana/api-client";
-import { useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
+import { infiniteQueryOptions, useInfiniteQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { api, problemOf } from "../api/api";
@@ -30,6 +30,21 @@ const NEAR = 200;
 export const QUESTIONS = ["¿Tienen otra marca?", "¿Cuándo me llega?", "¿Me pueden dar un mejor precio?"] as const;
 
 export const chatKey = (quoteId: string) => ["quotes", "chat", quoteId] as const;
+
+/** Los mensajes, del más nuevo al más viejo. También los lee la cancelación del asesor, sin pedirlos otra vez. */
+export const chatQuery = (quoteId: string) =>
+  infiniteQueryOptions({
+    queryKey: chatKey(quoteId),
+    queryFn: async ({ pageParam }) => {
+      const { data, error } = await api.quotes.GET("/quotes/{quoteId}/messages", {
+        params: { path: { quoteId }, query: { limit: PAGE, ...(pageParam ? { after: pageParam } : {}) } },
+      });
+      if (!data) throw problemOf(error);
+      return data as Page;
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
 
 /** Los atajos del cliente a lo que ya existe en la página (CA4). Confirmar solo si está cotizada. */
 export interface QuickActions {
@@ -77,19 +92,7 @@ export function QuoteChat({ quoteId, role, title, open, waiting = false, closedT
   const otherName = role === "customer" ? "Tu asesor" : "Cliente";
   const key = chatKey(quoteId);
 
-  const messages = useInfiniteQuery({
-    queryKey: key,
-    queryFn: async ({ pageParam }) => {
-      const { data, error } = await api.quotes.GET("/quotes/{quoteId}/messages", {
-        params: { path: { quoteId }, query: { limit: PAGE, ...(pageParam ? { after: pageParam } : {}) } },
-      });
-      if (!data) throw problemOf(error);
-      return data as Page;
-    },
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
-    enabled: !waiting,
-  });
+  const messages = useInfiniteQuery({ ...chatQuery(quoteId), enabled: !waiting });
 
   /** Del más viejo al más nuevo. */
   const shown = (messages.data?.pages ?? []).flatMap((page) => page.items).toReversed();
