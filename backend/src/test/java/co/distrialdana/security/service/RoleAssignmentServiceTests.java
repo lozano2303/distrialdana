@@ -171,7 +171,7 @@ class RoleAssignmentServiceTests {
 
 	@Test
 	void theCatalogListsEveryRole() {
-		assertThat(assignments.catalog()).hasSize(7)
+		assertThat(assignments.catalog()).hasSize(8)
 			.first()
 			.isEqualTo(new RoleView("admin", "Administrador",
 					"Gestiona usuarios, roles y configuración, e importa los datos del ERP", "internal", List.of()));

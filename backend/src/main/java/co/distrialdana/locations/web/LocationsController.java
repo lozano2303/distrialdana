@@ -89,13 +89,13 @@ class LocationsController {
 	}
 
 	@GetMapping("/agencies")
-	@PreAuthorize("hasAnyRole('admin', 'sales_advisor', 'merchandiser')")
+	@PreAuthorize("hasAnyRole('admin', 'sales_advisor', 'merchandiser', 'marketing_coordinator')")
 	Items<AgencyView> agencies() {
 		return new Items<>(territory.agencies());
 	}
 
 	@GetMapping("/agencies/{agencyId}")
-	@PreAuthorize("hasAnyRole('admin', 'sales_advisor', 'merchandiser')")
+	@PreAuthorize("hasAnyRole('admin', 'sales_advisor', 'merchandiser', 'marketing_coordinator')")
 	ResponseEntity<AgencyView> agency(@PathVariable int agencyId) {
 		Tagged agency = admin.get(agencyId);
 		return ResponseEntity.ok().eTag(agency.tag()).body(agency.agency());

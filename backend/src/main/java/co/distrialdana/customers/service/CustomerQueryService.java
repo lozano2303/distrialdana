@@ -41,12 +41,21 @@ public class CustomerQueryService {
 		this.municipalities = municipalities;
 	}
 
-	/** Un cliente (contracts/06-customers.yaml, Customer). */
+	/** Un cliente (contracts/06-customers.yaml, Customer). Sin contadores ni suspensión si quien pregunta no los ve. */
 	public record CustomerView(UUID customerId, String erpCode, String businessName, String taxId, String phone,
 			String email, int agencyId, Integer municipalityId, String municipalityName, String zone, String address,
 			BigDecimal latitude,
-			BigDecimal longitude, String salesChannel, boolean active, int deliveryRejections, int falseOrders,
-			boolean reservationsSuspended, Instant syncedAt) {
+			BigDecimal longitude, String salesChannel, boolean active,
+			@JsonInclude(JsonInclude.Include.NON_NULL) Integer deliveryRejections,
+			@JsonInclude(JsonInclude.Include.NON_NULL) Integer falseOrders,
+			@JsonInclude(JsonInclude.Include.NON_NULL) Boolean reservationsSuspended, Instant syncedAt) {
+
+		CustomerView withoutIncidents() {
+			return new CustomerView(customerId, erpCode, businessName, taxId, phone, email, agencyId, municipalityId,
+					municipalityName, zone, address, latitude, longitude, salesChannel, active, null, null, null,
+					syncedAt);
+		}
+
 	}
 
 	public record CustomerPage(List<CustomerView> items, PageInfo page) {
@@ -122,20 +131,10 @@ public class CustomerQueryService {
 	 * documento sin puntos, guiones ni espacios, activos e inactivos salvo que se filtre.
 	 */
 	@Transactional(readOnly = true)
-	public CustomerPage search(Filter filter, Sort sort, int page, int size) {
+	public CustomerPage search(Filter filter, Sort sort, int page, int size, boolean withIncidents) {
 		List<String> conditions = new ArrayList<>();
 		MapSqlParameterSource params = new MapSqlParameterSource("limit", size).addValue("offset", (long) page * size);
-		String q = filter.q() == null ? "" : filter.q().strip();
-		if (!q.isEmpty()) {
-			// El documento, desde 3 caracteres y solo con sus letras y números: "900.000.001-0" lo encuentra "900000001"
-			String document = q.replaceAll("[^0-9A-Za-z]", "");
-			String byDocument = document.length() < 3 ? ""
-					: " or customers.document_key(c.tax_id) like lower(:document) || '%'";
-			conditions.add("""
-					(customers.search_key(c.business_name) like '%' || customers.search_key(:q) || '%' escape '\\'
-					 or lower(c.erp_code) like lower(:q) || '%' escape '\\'""" + byDocument + ")");
-			params.addValue("q", likeLiteral(q)).addValue("document", document);
-		}
+		CustomerTextSearch.condition(filter.q(), params).ifPresent(conditions::add);
 		if (filter.agencyId() != null) {
 			conditions.add("c.agency_id = :agencyId");
 			params.addValue("agencyId", filter.agencyId());
@@ -149,17 +148,19 @@ public class CustomerQueryService {
 				jdbc.queryForObject("select count(*) from customers.customer c" + where, params, Long.class), 0L);
 		List<CustomerView> items = withMunicipalityNames(jdbc.query(SELECT + where + " order by " + sort.orderBy
 				+ " limit :limit offset :offset", params, (rs, n) -> view(rs)));
-		return new CustomerPage(items, new PageInfo(page, size, total, (total + size - 1) / size));
+		return new CustomerPage(withIncidents ? items : items.stream().map(CustomerView::withoutIncidents).toList(),
+				new PageInfo(page, size, total, (total + size - 1) / size));
 	}
 
-	/** La ficha, con su sucursal y, solo si {@code withAccount}, la cuenta a la que pertenece. */
+	/** La ficha, con su sucursal; la cuenta y las incidencias, solo si se piden. */
 	@Transactional(readOnly = true)
-	public Optional<CustomerDetail> find(UUID customerId, boolean withAccount) {
+	public Optional<CustomerDetail> find(UUID customerId, boolean withAccount, boolean withIncidents) {
 		MapSqlParameterSource params = new MapSqlParameterSource("id", customerId);
 		Optional<CustomerView> customer = withMunicipalityNames(
 				jdbc.query(SELECT + " where c.customer_id = :id", params, (rs, n) -> view(rs)))
 			.stream()
-			.findFirst();
+			.findFirst()
+			.map(found -> withIncidents ? found : found.withoutIncidents());
 		return customer.map(found -> jdbc.query("""
 				select b.business_registration_branch_id, b.disabled_reason, r.app_user_id,
 				       (select count(*) from customers.business_registration_branch o
@@ -202,11 +203,6 @@ public class CustomerQueryService {
 					c.address(), c.latitude(), c.longitude(), c.salesChannel(), c.active(), c.deliveryRejections(),
 					c.falseOrders(), c.reservationsSuspended(), c.syncedAt()))
 			.toList();
-	}
-
-	/** Un % o un _ que escriba el usuario se busca tal cual, no como comodín. */
-	private static String likeLiteral(String value) {
-		return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 	}
 
 	private static CustomerView view(java.sql.ResultSet rs) throws java.sql.SQLException {

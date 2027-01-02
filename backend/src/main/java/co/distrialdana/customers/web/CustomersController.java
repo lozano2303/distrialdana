@@ -35,11 +35,11 @@ import jakarta.validation.Valid;
  * Consultar los clientes (contracts/06-customers.yaml, HU-CUS-001). Los datos son solo lectura: vienen del ERP
  * (CA3). El administrador, además, ve la cuenta (HU-CUS-006) y deshabilita la sucursal (HU-CUS-007), y
  * levanta la suspensión de las reservas (HU-CUS-003). El coordinador de
- * mercadeo entra cuando exista su rol (Q-002).
+ * mercadeo ve los datos del cliente, sin sus incidencias, sus contadores ni su cuenta (HU-MER-001).
  */
 @RestController
 @RequestMapping("/api/v1/customers/customers")
-@PreAuthorize("hasAnyRole('sales_advisor', 'admin')")
+@PreAuthorize("hasAnyRole('sales_advisor', 'marketing_coordinator', 'admin')")
 class CustomersController {
 
 	private static final int MAX_PAGE_SIZE = 100;
@@ -69,7 +69,8 @@ class CustomersController {
 	}
 
 	@GetMapping
-	CustomerPage search(@RequestParam(required = false) String q, @RequestParam(required = false) Integer agencyId,
+	CustomerPage search(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String q,
+			@RequestParam(required = false) Integer agencyId,
 			@RequestParam(required = false) Boolean active, @RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size, @RequestParam(required = false) String sort) {
 		if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
@@ -80,13 +81,12 @@ class CustomersController {
 			throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_query", "La búsqueda es muy larga",
 					"q tiene hasta 100 caracteres.");
 		}
-		return customers.search(new Filter(q, agencyId, active), Sort.parse(sort), page, size);
+		return customers.search(new Filter(q, agencyId, active), Sort.parse(sort), page, size, seesIncidents(jwt));
 	}
 
 	@GetMapping("/{customerId}")
 	CustomerDetail get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID customerId) {
-		List<String> roles = jwt.getClaimAsStringList("roles");
-		return customers.find(customerId, roles != null && roles.contains("admin"))
+		return customers.find(customerId, hasAnyRole(jwt, "admin"), seesIncidents(jwt))
 			.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "customer_not_found", "No encontramos el cliente",
 					"El cliente no existe."));
 	}
@@ -109,6 +109,7 @@ class CustomersController {
 
 	/** Las de todo el negocio (HU-CUS-003). */
 	@GetMapping("/{customerId}/incidents")
+	@PreAuthorize("hasAnyRole('sales_advisor', 'admin')")
 	IncidentPage incidents(@PathVariable UUID customerId, @RequestParam(defaultValue = "20") int limit,
 			@RequestParam(required = false) String after) {
 		if (limit < 1 || limit > MAX_PAGE_SIZE) {
@@ -130,6 +131,16 @@ class CustomersController {
 			@Valid @RequestBody LiftSuspensionRequest request, HttpServletRequest http) {
 		suspensions.lift(userId(jwt), customerId, request.note(), ip(http));
 		return ResponseEntity.noContent().build();
+	}
+
+	/** Los contadores y la suspensión son para quien atiende las cotizaciones, no para quien planea las visitas. */
+	private static boolean seesIncidents(Jwt jwt) {
+		return hasAnyRole(jwt, "sales_advisor", "admin");
+	}
+
+	private static boolean hasAnyRole(Jwt jwt, String... wanted) {
+		List<String> roles = jwt.getClaimAsStringList("roles");
+		return roles != null && List.of(wanted).stream().anyMatch(roles::contains);
 	}
 
 	private static UUID userId(Jwt jwt) {

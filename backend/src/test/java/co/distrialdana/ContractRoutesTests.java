@@ -34,7 +34,22 @@ class ContractRoutesTests {
 
 	private static final String ORDERS = "v0.6: el ciclo del pedido (HU-QUO-009 a 012)";
 
+	private static final String CALENDAR = "El calendario de mercadeo (HU-MER-002), la entrega que sigue a la ruta base";
+
+	private static final String MERCHANDISING_LATER = "v0.4: ausencias, planillas, mi ruta y recordatorios (HU-MER-003 a 007)";
+
 	private static final Map<String, String> NOT_BUILT_YET = Map.ofEntries(
+			Map.entry("GET /api/v1/merchandising/merchandisers/{}/calendar", CALENDAR),
+			Map.entry("GET /api/v1/merchandising/planned-weeks", MERCHANDISING_LATER),
+			Map.entry("POST /api/v1/merchandising/planned-weeks", MERCHANDISING_LATER),
+			Map.entry("GET /api/v1/merchandising/planned-weeks/{}", MERCHANDISING_LATER),
+			Map.entry("PUT /api/v1/merchandising/planned-weeks/{}/visits", MERCHANDISING_LATER),
+			Map.entry("POST /api/v1/merchandising/planned-weeks/{}/approve", MERCHANDISING_LATER),
+			Map.entry("GET /api/v1/merchandising/planned-weeks/{}/sheet", MERCHANDISING_LATER),
+			Map.entry("POST /api/v1/merchandising/planned-weeks/{}/receive", MERCHANDISING_LATER),
+			Map.entry("POST /api/v1/merchandising/absences", MERCHANDISING_LATER),
+			Map.entry("GET /api/v1/merchandising/me/route", MERCHANDISING_LATER),
+			Map.entry("GET /api/v1/merchandising/reminders", MERCHANDISING_LATER),
 			Map.entry("GET /api/v1/quotes/orders", ORDERS),
 			Map.entry("POST /api/v1/quotes/orders/{}/status", ORDERS),
 			Map.entry("POST /api/v1/quotes/orders/{}/delivery-rejection", ORDERS),

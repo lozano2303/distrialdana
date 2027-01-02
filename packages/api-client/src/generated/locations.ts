@@ -75,7 +75,7 @@ export interface paths {
         };
         /**
          * Agencias con su cobertura
-         * @description La sede principal primero, luego las activas y por nombre. El coordinador de mercadeo entra cuando exista su rol (Q-002).
+         * @description La sede principal primero, luego las activas y por nombre.
          */
         get: operations["listAgencies"];
         put?: never;
