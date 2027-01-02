@@ -213,9 +213,13 @@ export function QuotePage() {
   );
 }
 
-/** Por qué se canceló sola (12-ux-ui/quote-deadlines.md, Q1). La que canceló el cliente ya dice cuándo. */
+/**
+ * Por qué se canceló sola (12-ux-ui/quote-deadlines.md, Q1) o por el asesor (12-ux-ui/quote-advisor-cancel.md, V3). La que
+ * canceló el cliente ya dice cuándo.
+ */
 const EXPIRED_TEXT: Partial<Record<NonNullable<Quote["cancelReason"]>, string>> = {
   review_expired: "Se canceló porque no alcanzamos a atenderla a tiempo. Tus cajas quedaron libres; puedes volver a pedirla.",
+  customer_inactive: "Tu asesor la canceló porque no recibió respuesta. Tus cajas quedaron libres; puedes volver a pedirla.",
   customer_no_response: "Se canceló porque no la confirmaste a tiempo. Tus cajas quedaron libres.",
 };
 

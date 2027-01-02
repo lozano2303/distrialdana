@@ -256,8 +256,10 @@ export interface paths {
          * Cancelar una cotización
          * @description El cliente cancela la suya mientras esté en revisión o cotizada, y puede decir el motivo en motive;
          *     queda con customer_request. El asesor que la tomó manda reason: customer_inactive o
-         *     possible_false_order, solo si el cliente lleva 15 minutos sin responder en el chat; el segundo
-         *     motivo suma al contador de abuso. Libera las cajas.
+         *     possible_false_order, solo si pasaron 15 minutos desde su primer mensaje del chat que el cliente
+         *     no ha contestado; el segundo motivo suma al contador de abuso. Libera las cajas. La del asesor no
+         *     cuenta para el límite de cancelaciones del cliente. Sin If-Match: la cotización se revisa
+         *     bloqueada.
          */
         post: operations["cancelQuote"];
         delete?: never;
@@ -727,7 +729,7 @@ export interface components {
             taxRate?: string | null;
             pricedAt?: components["schemas"]["Timestamp"] | null;
             /**
-             * @description Por qué se canceló. customer_request la canceló el cliente; review_expired venció sin precios; customer_no_response venció cotizada sin respuesta; customer_inactive y possible_false_order las cancela el asesor (HU-QUO-014). Null si no está cancelada.
+             * @description Por qué se canceló. customer_request la canceló el cliente; review_expired venció sin precios; customer_no_response venció cotizada sin respuesta; customer_inactive y possible_false_order las cancela el asesor (HU-QUO-014). El cliente nunca recibe possible_false_order: para él sale customer_inactive. Null si no está cancelada.
              * @enum {string|null}
              */
             cancelReason?: "customer_request" | "review_expired" | "customer_no_response" | "customer_inactive" | "possible_false_order" | null;
@@ -1013,6 +1015,27 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     quoteStatus?: components["schemas"]["QuoteStatus"];
+                };
+            };
+        };
+        /**
+         * @description quote_closed (ya terminó; quoteStatus dice en qué quedó) o los del asesor: customer_not_asked (no
+         *     hay un mensaje suyo sin contestar: no ha escrito, o el cliente ya respondió) y
+         *     customer_not_inactive (no han pasado los 15 minutos; cancellableAt dice desde cuándo puede). En
+         *     todos, nada cambia.
+         */
+        CancelConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    quoteStatus?: components["schemas"]["QuoteStatus"];
+                    /**
+                     * Format: date-time
+                     * @description Solo con customer_not_inactive.
+                     */
+                    cancellableAt?: string;
                 };
             };
         };
@@ -1561,7 +1584,7 @@ export interface operations {
                      * @enum {string}
                      */
                     reason?: "customer_inactive" | "possible_false_order";
-                    /** @description Solo el asesor. */
+                    /** @description Solo el asesor y solo con possible_false_order. Queda en la incidencia del cliente; el cliente no la ve. */
                     note?: string;
                 };
             };
@@ -1577,21 +1600,30 @@ export interface operations {
                     "application/json": components["schemas"]["Quote"];
                 };
             };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            /** @description quote_closed. Ya terminó; quoteStatus dice en qué quedó. */
-            409: {
+            /**
+             * @description validation_failed. El asesor sin reason, con motive, o con note y customer_inactive; el
+             *     cliente con reason o note.
+             */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["Problem"] & {
-                        quoteStatus?: components["schemas"]["QuoteStatus"];
-                    };
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            /** @description forbidden. La cotización la tomó otro asesor, o nadie. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CancelConflict"];
         };
     };
     returnQuoteToCart: {

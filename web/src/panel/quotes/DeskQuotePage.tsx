@@ -13,10 +13,11 @@ import { orderKeys } from "../../quotes/orders";
 import { useLiveQuote } from "../../quotes/useLiveQuote";
 import { useSession } from "../../session/SessionProvider";
 import { canTakeQuotes } from "../access";
+import { CancelInactive } from "./CancelInactive";
 import type { DeskState, TakenState } from "./DeskPage";
 import { DeskOrder } from "./DeskOrder";
 import { parsePesos, priceError } from "./prices";
-import { boxesAndProducts, conflictText, DESK_STATUS, deskKeys, deskQuoteQuery, mineQuery, store } from "./queries";
+import { boxesAndProducts, CANCEL_REASONS, conflictText, DESK_STATUS, deskKeys, deskQuoteQuery, mineQuery, store } from "./queries";
 import styles from "./Desk.module.css";
 
 const LIST = "/panel/cotizaciones";
@@ -25,7 +26,7 @@ const LIST = "/panel/cotizaciones";
  * Una cotización en el panel (12-ux-ui/quote-pricing.md, P2 y P3). Antes de tomarla ya muestra el cliente, la sucursal y
  * los productos. Quien la tomó le pone precios o la devuelve a pendientes; los demás solo la ven. Ya pedido, muestra el
  * pedido (12-ux-ui/quote-confirm.md, C4), que cambia solo cuando se paga. Quien la tomó conversa con el cliente al lado
- * (12-ux-ui/quote-chat.md, C3).
+ * (12-ux-ui/quote-chat.md, C3), y la cancela si no le responde (12-ux-ui/quote-advisor-cancel.md).
  */
 export function DeskQuotePage() {
   const { quoteId = "" } = useParams();
@@ -49,7 +50,7 @@ export function DeskQuotePage() {
   useLiveQuote(
     quoteId,
     orderId ? [deskKeys.one(quoteId), orderKeys.one(orderId)] : [deskKeys.one(quoteId)],
-    takenByMe && (data?.status === "in_review" || data?.status === "ordered"),
+    takenByMe && (data?.status === "in_review" || data?.status === "priced" || data?.status === "ordered"),
   );
 
   if (quote.error) {
@@ -96,6 +97,7 @@ export function DeskQuotePage() {
   };
 
   const pricing = takenByMe && data.status === "in_review";
+  const cancelled = cancelText(data, takenByMe);
 
   return (
     <div className={takenByMe ? `${styles.page} ${styles.withChat}` : styles.page}>
@@ -123,8 +125,8 @@ export function DeskQuotePage() {
         {notice && <Alert tone="info">{notice}</Alert>}
         {failed !== null && <ProblemAlert problem={problemOf(failed)} />}
         {pricing && data.reviewExpiresAt && <p className={styles.deadline}>{`Ponle precios antes ${before(data.reviewExpiresAt)} o se cancela.`}</p>}
-        {data.status === "priced" && data.offerExpiresAt && <p className={styles.deadline}>{`El cliente tiene hasta ${deadlineText(data.offerExpiresAt)}.`}</p>}
-        {data.cancelReason && EXPIRED[data.cancelReason] && <p className={styles.deadline}>{EXPIRED[data.cancelReason]}</p>}
+        {data.status === "priced" && data.offerExpiresAt && <p className={styles.deadline}>{`El cliente tiene hasta ${deadlineText(data.offerExpiresAt)}`}</p>}
+        {cancelled && <p className={styles.deadline}>{cancelled}</p>}
         {data.status === "returned_to_cart" && <p className={styles.deadline}>El cliente la devolvió a su carrito para ajustar las cantidades.</p>}
         {pricing ? (
           <PricingForm
@@ -161,6 +163,9 @@ export function DeskQuotePage() {
             open={data.status === "in_review" || data.status === "priced"}
             closedText="Esta cotización terminó."
           />
+          {(data.status === "in_review" || data.status === "priced") && (
+            <CancelInactive quote={data} onCancelled={() => setTimeout(() => status.current?.focus())} onClosed={setNotice} />
+          )}
         </div>
       )}
     </div>
@@ -178,6 +183,14 @@ const EXPIRED: Partial<Record<NonNullable<Quote["cancelReason"]>, string>> = {
   review_expired: "Venció sin precios.",
   customer_no_response: "Venció sin respuesta del cliente.",
 };
+
+/** Por qué se canceló: sola, o quién y con qué motivo si fue el asesor (12-ux-ui/quote-advisor-cancel.md, V2). */
+function cancelText(quote: Quote, takenByMe: boolean): string | undefined {
+  if (!quote.cancelReason) return undefined;
+  const reason = CANCEL_REASONS.find(({ value }) => value === quote.cancelReason);
+  if (!reason) return EXPIRED[quote.cancelReason];
+  return `${takenByMe ? "La cancelaste" : "La canceló el asesor"}: ${reason.label.charAt(0).toLowerCase()}${reason.label.slice(1)}.`;
+}
 
 function statusText(quote: Quote, takenByMe: boolean): string {
   if (quote.status === "in_review" && quote.advisorName) return takenByMe ? "Tomada por ti" : `Tomada por ${quote.advisorName}`;

@@ -75,6 +75,14 @@ describe("Los plazos del cliente (Q1)", () => {
     expect(screen.getByText("Cancelada")).toBeInTheDocument();
   });
 
+  it("cancelada por el asesor, dice que no recibió respuesta (HU-QUO-014)", async () => {
+    open(PATH, fakeCart({ quotes: [quoteOf(124, { status: "cancelled", cancelReason: "customer_inactive", cancelledAt: REVIEW })] }));
+
+    expect(
+      await screen.findByText("Tu asesor la canceló porque no recibió respuesta. Tus cajas quedaron libres; puedes volver a pedirla."),
+    ).toBeInTheDocument();
+  });
+
   it("vencida cotizada, dice que no la confirmó a tiempo", async () => {
     open(
       PATH,

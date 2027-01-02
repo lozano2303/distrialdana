@@ -218,6 +218,36 @@
 }
 
 
+/* ---- Cancelar si el cliente no responde (12-ux-ui/quote-advisor-cancel.md) ---- */
+.inactive {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  margin-top: var(--space-3);
+}
+
+.inactive > p {
+  margin: 0;
+  color: var(--color-text-soft);
+}
+
+.reasons {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+  padding: 0;
+  border: 0;
+}
+
+.reasons legend {
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+
+.reasons p {
+  margin: 0;
+}
+
 /* ---- El pedido (12-ux-ui/quote-confirm.md, C4) ---- */
 .order {
   display: grid;
